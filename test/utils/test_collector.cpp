@@ -60,8 +60,8 @@ void collect_tests(std::vector<TestCase>& cases, const fs::path& root, const Run
     for (const auto& path : files)
     {
         // Loaded when the test runs: loading a whole tree up front costs far more.
-        cases.push_back({path.string(), [path, &options, &vm, &vm_ctx] {
-                             return run_fixture_file(path, options, vm, vm_ctx);
+        cases.push_back({path.string(), [path, &options, &vm, &vm_ctx](const Observer& observer) {
+                             return run_fixture_file(path, options, vm, vm_ctx, observer);
                          }});
     }
 }
