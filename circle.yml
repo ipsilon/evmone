@@ -503,8 +503,8 @@ jobs:
       #     ignore_filename_regex: lib/evmone/(advanced|cpu_check|lru_cache|tracing)|test/(experimental|unittests)
       #     binaries: evmone
       - run_execution_spec_tests: &execution-specs-tests
-          release: tests@v21.0.3
-          sha256: 46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24
+          release: &execution-specs-release tests@v21.0.3
+          sha256: &execution-specs-sha256 46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24
       - collect_coverage_clang:
           flags: eest-stable
           ignore_filename_regex: lib/evmone/(advanced|cpu_check|lru_cache|tracing)|test/(experimental|unittests)
@@ -698,28 +698,56 @@ jobs:
     environment:
       CMAKE_GENERATOR: Ninja
       CMAKE_OPTIONS: -DASSERTIONS=ON -DEVMONE_FUZZING=ON
+      EEST_RELEASE: *execution-specs-release
+      EEST_SHA256: *execution-specs-sha256
+      FUZZER_OPTIONS: -max_len=67108864 -timeout=120 -rss_limit_mb=4096
     steps:
       - build
       - restore_cache:
           name: "Restore fuzzing corpus"
-          key: fuzzing-corpus
+          key: fuzzing-state-tests-corpus3
+      - run:
+          name: "Merge new execution-specs state tests"
+          no_output_timeout: 60m
+          working_directory: ~/build
+          command: |
+            mkdir -p ~/corpus
+            # The state tests of a release are merged into the corpus once, or again if the corpus
+            # came out empty.
+            if [ "$(cat ~/corpus-release 2>/dev/null)" = "$EEST_RELEASE" ] && [ -n "$(ls -A ~/corpus)" ]; then
+              echo "$EEST_RELEASE already merged"
+              exit 0
+            fi
+            curl -sSL --fail --retry 3 --output-dir /tmp -O https://github.com/ethereum/execution-specs/releases/download/$EEST_RELEASE/fixtures.tar.gz
+            echo "$EEST_SHA256  /tmp/fixtures.tar.gz" | sha256sum -c
+            tar -xzf /tmp/fixtures.tar.gz -C ~ --exclude=fixtures/state_tests/for_amsterdam fixtures/state_tests
+            python3 ~/project/test/fuzzer/split_fixtures.py ~/fixtures/state_tests ~/state-tests-split
+            bin/evmone-fuzzer -merge=1 $FUZZER_OPTIONS -artifact_prefix=/tmp/merge- ~/corpus ~/state-tests-split 2>&1 | sed '/NEW_FUNC/d'
+            echo $EEST_RELEASE > ~/corpus-release
       - run:
           name: "Run evmone-fuzzer"
           working_directory: ~/build
           command: |
-            bin/evmone-fuzzer -max_total_time=300 -fork=$CMAKE_BUILD_PARALLEL_LEVEL -fork_corpus_groups=1 ~/corpus -create_missing_dirs=1 -entropic_scale_per_exec_time=1 2>&1 | sed '/NEW_FUNC/d'
+            mkdir -p ~/artifacts
+            if ! bin/evmone-fuzzer $FUZZER_OPTIONS -fork=$CMAKE_BUILD_PARALLEL_LEVEL -fork_corpus_groups=1 -entropic_scale_per_exec_time=1 -max_total_time=600 -artifact_prefix=$HOME/artifacts/ ~/corpus 2>&1 | sed '/NEW_FUNC/d'; then
+              touch ~/fuzzing-failed
+            fi
       - run:
           name: "Minimize fuzzing corpus"
+          no_output_timeout: 60m
           working_directory: ~/build
           command: |
-            bin/evmone-fuzzer -merge=1 -create_missing_dirs=1 ~/corpus-min ~/corpus
+            bin/evmone-fuzzer -merge=1 $FUZZER_OPTIONS -create_missing_dirs=1 ~/corpus-min ~/corpus 2>&1 | sed '/NEW_FUNC/d'
             rm -rf ~/corpus
             mv ~/corpus-min ~/corpus
       - save_cache:
           name: "Save fuzzing corpus"
-          key: fuzzing-corpus-{{epoch}}
+          key: fuzzing-state-tests-corpus3-{{epoch}}
           paths:
             - ~/corpus
+            - ~/corpus-release
+      - store_artifacts:
+          path: ~/artifacts
       - run:
           name: "Archive fuzzing corpus"
           command: tar -czf ~/fuzzing-corpus.tar.gz -C ~ corpus
@@ -735,7 +763,7 @@ jobs:
       - run:
           name: "Run fuzzing corpus"
           working_directory: ~/build
-          command: LLVM_PROFILE_FILE=fuzzing.profraw bin/evmone-fuzzer -runs=0 ~/corpus
+          command: LLVM_PROFILE_FILE=fuzzing.profraw bin/evmone-fuzzer -runs=0 $FUZZER_OPTIONS ~/corpus
       - collect_coverage_clang:
           flags: fuzzing
           ignore_filename_regex: test/
@@ -743,6 +771,9 @@ jobs:
           library: ""
           # Uploaded, it would mark the code only the fuzzer runs as covered by the tests.
           upload: false
+      - run:
+          name: "Check for fuzzing findings"
+          command: test ! -e ~/fuzzing-failed
 
   macos-asan:
     executor: macos
