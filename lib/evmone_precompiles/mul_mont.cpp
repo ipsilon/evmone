@@ -4,6 +4,7 @@
 
 #include "modarith.hpp"
 #include "mulmod.hpp"
+#include <algorithm>
 #include <array>
 #include <utility>
 
@@ -885,36 +886,40 @@ template <size_t K, size_t... I>
 }
 
 /// Row r of the lowest chunk: computes q[r] and adds q[r]⋅m[], which makes a[r] 0.
-/// Without ADD_T the window is still empty at row 0.
-template <size_t W, bool ADD_T, size_t r, size_t K, size_t R>
+/// Without ADD_T the window is still empty at row 0. Without PRODUCT the rows only reduce: x and y
+/// are not used.
+template <size_t W, bool ADD_T, bool PRODUCT, size_t r, size_t K, size_t R>
 [[gnu::always_inline]] inline void low_chunk_row(std::array<uint64_t, K>& a,
     std::array<uint64_t, R>& q, const uint64_t* x, const uint64_t* y, const uint64_t* m,
     uint64_t m_inv) noexcept
 {
     static constexpr bool EMPTY = r == 0 && !ADD_T;
-    if constexpr (EMPTY)
-        Row<W>::template set<0>(a, x, y[0]);
-    else
-        Row<W>::template add_new<r>(a, x, y[r]);
+    if constexpr (PRODUCT)
+    {
+        if constexpr (EMPTY)
+            Row<W>::template set<0>(a, x, y[0]);
+        else
+            Row<W>::template add_new<r>(a, x, y[r]);
+    }
     q[r] = a[r] * m_inv;
-    if constexpr (EMPTY)
+    if constexpr (EMPTY || !PRODUCT)
         Row<W>::template add_cancel_new<r>(a, m, q[r]);
     else
         Row<W>::template add_cancel<r>(a, m, q[r]);
 }
 
-template <size_t W, bool ADD_T, size_t K, size_t R, size_t... I>
+template <size_t W, bool ADD_T, bool PRODUCT, size_t K, size_t R, size_t... I>
 [[gnu::always_inline]] inline void low_chunk_rows(std::array<uint64_t, K>& a,
     std::array<uint64_t, R>& q, const uint64_t* x, const uint64_t* y, const uint64_t* m,
     uint64_t m_inv, std::index_sequence<I...>) noexcept
 {
-    (low_chunk_row<W, ADD_T, I>(a, q, x, y, m, m_inv), ...);
+    (low_chunk_row<W, ADD_T, PRODUCT, I>(a, q, x, y, m, m_inv), ...);
 }
 
 /// The lowest chunk of a block of R rows, of W ≥ R words: computes q[] and the carry c[] into
 /// the next chunk. With ADD_T it starts from the accumulator words t[0..W-1], which it shifts by
 /// R words.
-template <size_t W, size_t R, bool ADD_T>
+template <size_t W, size_t R, bool ADD_T, bool PRODUCT = true>
 [[gnu::always_inline]] inline void low_chunk(std::array<uint64_t, R + 1>& c,
     std::array<uint64_t, R>& q, uint64_t* t, const uint64_t* x, const uint64_t* y,
     const uint64_t* m, uint64_t m_inv) noexcept
@@ -926,36 +931,42 @@ template <size_t W, size_t R, bool ADD_T>
         copy_words<0, 0, W>(a, t);
         a[W] = 0;
     }
-    low_chunk_rows<W, ADD_T>(a, q, x, y, m, m_inv, std::make_index_sequence<R>{});
+    low_chunk_rows<W, ADD_T, PRODUCT>(a, q, x, y, m, m_inv, std::make_index_sequence<R>{});
     copy_words<0, R, W - R>(t, a);
     copy_words<0, W, R + 1>(c, a);
 }
 
 /// Row r of a chunk above the lowest: the word a[r] is then done.
-template <size_t W, size_t r, size_t K, size_t R>
+template <size_t W, bool PRODUCT, size_t r, size_t K, size_t R>
 [[gnu::always_inline]] inline void chunk_row(std::array<uint64_t, K>& a, uint64_t* out,
     const uint64_t* x, const uint64_t* y, const uint64_t* m,
     const std::array<uint64_t, R>& q) noexcept
 {
-    Row<W>::template add_new<r>(a, x, y[r]);
-    Row<W>::template add<r>(a, m, q[r]);
+    if constexpr (PRODUCT)
+    {
+        Row<W>::template add_new<r>(a, x, y[r]);
+        Row<W>::template add<r>(a, m, q[r]);
+    }
+    else
+        Row<W>::template add_new<r>(a, m, q[r]);
     if constexpr (r <= W)
         out[r] = a[r];
 }
 
-template <size_t W, size_t K, size_t R, size_t... I>
+template <size_t W, bool PRODUCT, size_t K, size_t R, size_t... I>
 [[gnu::always_inline]] inline void chunk_rows(std::array<uint64_t, K>& a, uint64_t* out,
     const uint64_t* x, const uint64_t* y, const uint64_t* m, const std::array<uint64_t, R>& q,
     std::index_sequence<I...>) noexcept
 {
-    (chunk_row<W, I>(a, out, x, y, m, q), ...);
+    (chunk_row<W, PRODUCT, I>(a, out, x, y, m, q), ...);
 }
 
 /// A chunk of W words of a block of R rows, with the carry c[] from the chunk below.
 /// With ADD_T it adds the accumulator words t[0..W-1]. It stores the words that are done to out[]
 /// and the carry into the next chunk to c[], but the last chunk stores all the words of the
 /// accumulator except its top word, which it adds before and replaces after.
-template <size_t W, size_t R, bool ADD_T, bool LAST>
+/// Without PRODUCT the rows only add q[]⋅m[]: x and y are not used.
+template <size_t W, size_t R, bool ADD_T, bool LAST, bool PRODUCT = true>
 [[gnu::always_inline]] inline void chunk(std::array<uint64_t, R + 1>& c, const uint64_t* t,
     uint64_t* out, const uint64_t* x, const uint64_t* y, const uint64_t* m,
     const std::array<uint64_t, R>& q, uint64_t& top) noexcept
@@ -964,18 +975,24 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
     // The AArch64 rows take the words in registers: load them once, as the stores to out may alias.
     std::array<uint64_t, W> xw;  // NOLINT(*-member-init): copied below.
     std::array<uint64_t, W> mw;  // NOLINT(*-member-init): copied below.
-    copy_words<0, 0, W>(xw, x);
+    if constexpr (PRODUCT)
+    {
+        copy_words<0, 0, W>(xw, x);
+        x = xw.data();
+    }
     copy_words<0, 0, W>(mw, m);
-    x = xw.data();
     m = mw.data();
 #endif
-    std::array<uint64_t, W + R + 1> a;  // NOLINT(*-member-init): the rows set the words.
+    // The addition of t[] works on a[0..4].
+    static constexpr size_t K = std::max<size_t>(W + R + 1, ADD_T ? 5 : 0);
+    static constexpr size_t ZERO_TO = std::max<size_t>(W, ADD_T ? 4 : 0);
+    std::array<uint64_t, K> a;  // NOLINT(*-member-init): the rows set the words.
     copy_words<0, 0, R + 1>(a, c);
-    if constexpr (W > R)
-        copy_words<R + 1, 0, W - R>(a, std::array<uint64_t, W - R>{});
+    if constexpr (ZERO_TO > R)
+        copy_words<R + 1, 0, ZERO_TO - R>(a, std::array<uint64_t, ZERO_TO - R>{});
     if constexpr (ADD_T)
     {
-        static_assert(R == 4);
+        static_assert(R == 4 || !PRODUCT);
         if constexpr (LAST)
             Row<W>::add_t_top(a, t, top);
         else
@@ -989,11 +1006,11 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
         static_assert(LAST);
         std::array<uint64_t, R - W> h{};
         copy_words<0, W + 1, R - W>(h, a);
-        chunk_rows<W>(a, out, x, y, m, q, std::make_index_sequence<R>{});
+        chunk_rows<W, PRODUCT>(a, out, x, y, m, q, std::make_index_sequence<R>{});
         add_high<W>(a, h);
     }
     else
-        chunk_rows<W>(a, out, x, y, m, q, std::make_index_sequence<R>{});
+        chunk_rows<W, PRODUCT>(a, out, x, y, m, q, std::make_index_sequence<R>{});
     if constexpr (W + 1 < R)
         copy_words<W + 1, W + 1, R - W - 1>(out, a);
     if constexpr (LAST)
@@ -1009,23 +1026,28 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
 }
 
 /// A block of R rows for n = 4⋅k + S words, which shifts the accumulator t[] by R words.
-template <size_t R, bool ADD_T, size_t S>
+/// Without PRODUCT the rows only reduce: x and y are not used.
+template <size_t R, bool ADD_T, size_t S, bool PRODUCT = true>
 [[gnu::always_inline]] inline void block(uint64_t* t, const uint64_t* x, const uint64_t* y,
     const uint64_t* m, uint64_t m_inv, size_t k, uint64_t& top) noexcept
 {
 #ifdef __aarch64__
     std::array<uint64_t, R> yw;  // NOLINT(*-member-init): copied below.
-    copy_words<0, 0, R>(yw, y);
-    y = yw.data();
+    if constexpr (PRODUCT)
+    {
+        copy_words<0, 0, R>(yw, y);
+        y = yw.data();
+    }
 #endif
     std::array<uint64_t, R + 1> c;  // NOLINT(*-member-init): set by low_chunk().
     std::array<uint64_t, R> q;      // NOLINT(*-member-init): set by low_chunk().
-    low_chunk<4, R, ADD_T>(c, q, t, x, y, m, m_inv);
+    low_chunk<4, R, ADD_T, PRODUCT>(c, q, t, x, y, m, m_inv);
     static constexpr size_t LAST_W = S == 0 ? 4 : S;
     const auto last = S == 0 ? k - 1 : k;
     for (size_t j = 1; j < last; ++j)
-        chunk<4, R, ADD_T, false>(c, t + 4 * j, t + 4 * j - R, x + 4 * j, y, m + 4 * j, q, top);
-    chunk<LAST_W, R, ADD_T, true>(
+        chunk<4, R, ADD_T, false, PRODUCT>(
+            c, t + 4 * j, t + 4 * j - R, x + 4 * j, y, m + 4 * j, q, top);
+    chunk<LAST_W, R, ADD_T, true, PRODUCT>(
         c, t + 4 * last, t + 4 * last - R, x + 4 * last, y, m + 4 * last, q, top);
 }
 
@@ -1044,6 +1066,23 @@ template <size_t S>
         sub({r, n}, {m, n});
 }
 
+/// The Montgomery reduction for n = 4⋅k + S > 4 words: the blocks of the almost Montgomery
+/// multiplication without the products. The accumulator is t[] and its top word, which is 0 at the
+/// end, as the result is at most m.
+template <size_t S>
+[[gnu::noinline]] void redc_blocks(
+    uint64_t* t, const uint64_t* m, uint64_t m_inv, size_t n) noexcept
+{
+    static constexpr size_t FIRST_R = S == 0 ? 4 : S;
+    const auto k = n / 4;
+    uint64_t top = 0;
+    // The products are not used: x and y are not read.
+    block<FIRST_R, true, S, false>(t, m, m, m, m_inv, k, top);
+    for (size_t i = FIRST_R; i < n; i += 4)
+        block<4, true, S, false>(t, m, m, m, m_inv, k, top);
+    assert(top == 0);
+}
+
 /// The almost Montgomery multiplication for N ≤ 4 words.
 template <size_t N>
 [[gnu::always_inline]] inline void mul_amm_small(
@@ -1055,6 +1094,18 @@ template <size_t N>
     if (c[N] != 0) [[unlikely]]
         sub_words(c, m, std::make_index_sequence<N>{});
     copy_words<0, 0, N>(r, c);
+}
+
+/// The Montgomery reduction for N ≤ 4 words.
+template <size_t N>
+[[gnu::always_inline]] inline void redc_small(
+    uint64_t* t, const uint64_t* m, uint64_t m_inv) noexcept
+{
+    std::array<uint64_t, N + 1> c;  // NOLINT(*-member-init): set by low_chunk().
+    std::array<uint64_t, N> q;      // NOLINT(*-member-init): set by low_chunk().
+    low_chunk<N, N, true, false>(c, q, t, m, m, m, m_inv);
+    assert(c[N] == 0);
+    copy_words<0, 0, N>(t, c);
 }
 
 }  // namespace
@@ -1097,6 +1148,45 @@ EVMONE_PRESERVE_NONE void mul_amm_asm(uint64_t* r, const uint64_t* x, const uint
         break;
     default:
         mul_amm_blocks<3>(r, x, y, mod, mod_inv, n);
+        break;
+    }
+}
+
+EVMONE_PRESERVE_NONE void redc_asm(
+    uint64_t* t, const uint64_t* mod, uint64_t mod_inv, size_t n) noexcept
+{
+    assert(mod[0] * mod_inv == ~uint64_t{0});
+    assert(mod[n - 1] != 0);
+    switch (n)
+    {
+    case 1:
+        redc_small<1>(t, mod, mod_inv);
+        return;
+    case 2:
+        redc_small<2>(t, mod, mod_inv);
+        return;
+    case 3:
+        redc_small<3>(t, mod, mod_inv);
+        return;
+    case 4:
+        redc_small<4>(t, mod, mod_inv);
+        return;
+    default:
+        break;
+    }
+    switch (n % 4)
+    {
+    case 0:
+        redc_blocks<0>(t, mod, mod_inv, n);
+        break;
+    case 1:
+        redc_blocks<1>(t, mod, mod_inv, n);
+        break;
+    case 2:
+        redc_blocks<2>(t, mod, mod_inv, n);
+        break;
+    default:
+        redc_blocks<3>(t, mod, mod_inv, n);
         break;
     }
 }

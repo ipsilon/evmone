@@ -525,6 +525,66 @@ TEST(expmod, mul_amm_saturated_words)
     }
 }
 
+TEST(expmod, redc_saturated_words)
+{
+    // The Montgomery reduction for every n mod 4 and up to 5 chunks of 4 words, with mostly
+    // all-ones words. redc() is the assembly on AArch64, and on x86-64 if the CPU has the BMI2
+    // and ADX instructions.
+    using Uint = intx::uint<64 * 40>;
+    const auto to_uint = [](const std::vector<uint64_t>& v) {
+        Uint u;
+        for (size_t i = 0; i < v.size(); ++i)
+            u[i] = v[i];
+        return u;
+    };
+    std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
+    const auto word = [&rng] {
+        switch (rng() % 8)
+        {
+        case 0:
+            return uint64_t{0};
+        case 1:
+            return uint64_t{rng()};
+        case 2:
+            return ~uint64_t{1};
+        default:
+            return ~uint64_t{0};
+        }
+    };
+    for (size_t n = 1; n <= 20; ++n)
+    {
+        std::vector<uint64_t> m(n);
+        std::vector<uint64_t> x(n);
+        std::vector<uint64_t> one(n);
+        one[0] = 1;
+        for (int i = 0; i < 1000; ++i)
+        {
+            std::ranges::generate(m, word);
+            m[0] |= 1;
+            if (m[n - 1] == 0)
+                m[n - 1] = 1;
+            std::ranges::generate(x, word);
+            const auto mod_inv = -evmone::crypto::modinv_pow2(m[0]);
+
+            auto r = x;
+            auto r_generic = x;
+            std::vector<uint64_t> r_amm(n);
+            evmone::crypto::redc(r.data(), m.data(), mod_inv, n);
+            evmone::crypto::redc_generic(r_generic.data(), m.data(), mod_inv, n);
+            evmone::crypto::mul_amm_generic(
+                r_amm.data(), x.data(), one.data(), m.data(), mod_inv, n);
+
+            const auto mod = to_uint(m);
+            EXPECT_EQ(
+                intx::udivrem(to_uint(r) << (64 * n), mod).rem, intx::udivrem(to_uint(x), mod).rem)
+                << "n=" << n << " i=" << i;
+            EXPECT_LE(to_uint(r), mod) << "n=" << n << " i=" << i;
+            EXPECT_EQ(r_generic, r) << "n=" << n << " i=" << i;
+            EXPECT_EQ(r_amm, r) << "n=" << n << " i=" << i;
+        }
+    }
+}
+
 TEST(expmod, sqr_n_amm_256)
 {
     // The 4-word squaring chain, also in place, against as many mul_amm_generic() squarings,

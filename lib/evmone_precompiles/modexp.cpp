@@ -380,16 +380,14 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
         pos = lo;
     }
 
-    // Convert from Montgomery form: multiply by 1. Reuses precomputed(1) storage.
-    std::ranges::fill(base_mont, uint64_t{0});
-    base_mont[0] = 1;
-    amm(r_tmp, r_cur, base_mont);
+    // Convert from Montgomery form: r_cur⋅R⁻¹ % mod, which the reduction may leave equal to mod.
+    redc(r_cur.data(), mod.data(), mod_inv, n);
 
     // If the result ended up in scratch, copy to result.
-    if (r_tmp.data() != result.data())
-        std::ranges::copy(r_tmp, result.begin());
+    if (r_cur.data() != result.data())
+        std::ranges::copy(r_cur, result.begin());
 
-    // Reduce if necessary: AMM can produce mod <= r < 2*mod.
+    // Reduce if necessary: the reduction can produce r = mod.
     if (!less(result, mod))
         sub(result, mod);
     assert(less(result, mod));

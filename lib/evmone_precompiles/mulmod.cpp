@@ -128,4 +128,33 @@ EVMONE_PRESERVE_NONE void mul_amm_generic(uint64_t* r_ptr, const uint64_t* x_ptr
         sub(r, mod);
 }
 
+EVMONE_PRESERVE_NONE void redc_generic(
+    uint64_t* x_ptr, const uint64_t* mod_ptr, uint64_t mod_inv, size_t n) noexcept
+{
+    const std::span x{x_ptr, n};
+    const std::span mod{mod_ptr, n};
+
+    INTX_REQUIRE(n > 0);
+    INTX_REQUIRE(mod.back() != 0);
+    INTX_REQUIRE(mod[0] * mod_inv + 1 == 0);  // Negative mod inverse identity.
+
+    const auto x_lo = x.subspan(0, n - 1);
+    const auto x_hi = x.subspan(1);
+    const auto mod_hi = mod.subspan(1);
+
+    // The accumulator is x[] and its top bit. Each iteration adds q⋅mod, which cancels x[0],
+    // and shifts the accumulator by a word.
+    bool top = false;
+    for (size_t i = 0; i != n; ++i)
+    {
+        const auto q = x[0] * mod_inv;
+        const auto p = umul(mod[0], q) + x[0];
+        assert(p[0] == 0);  // The lowest word is canceled by q.
+
+        const auto c = addmul(x_lo, x_hi, mod_hi, q, p[1]);
+        std::tie(x[n - 1], top) = intx::addc(c, uint64_t{0}, top);
+    }
+    assert(!top);  // The result is at most mod.
+}
+
 }  // namespace evmone::crypto

@@ -87,6 +87,26 @@ EVMONE_PRESERVE_NONE void mul_amm_asm(uint64_t* r, const uint64_t* x, const uint
     const uint64_t* mod, uint64_t mod_inv, size_t n) noexcept;
 #endif
 
+/// Performs the Montgomery reduction (REDC) of n-word x in place: x = (x + q⋅mod) / R for R =
+/// 2^(64n) and q < R making the sum divisible by R, so x⋅R⁻¹ ≡ result (mod mod). The result is in
+/// [0, mod].
+///
+/// This is mul_amm_generic(x, 1) with the rows of the products left out: it returns the same value.
+///
+/// See P. L. Montgomery, "Modular multiplication without trial division",
+/// Math. Comp. 44 (1985), https://doi.org/10.1090/S0025-5718-1985-0777282-X.
+///
+/// Requires x < R, odd mod with a non-zero top word and mod⋅mod_inv ≡ -1 (mod 2⁶⁴), n > 0.
+EVMONE_PRESERVE_NONE void redc_generic(
+    uint64_t* x, const uint64_t* mod, uint64_t mod_inv, size_t n) noexcept;
+
+#if defined(__x86_64__) || defined(__aarch64__)
+/// Computes redc_generic() with assembly, on x86-64 with the BMI2 and ADX instructions, which the
+/// CPU must have.
+EVMONE_PRESERVE_NONE void redc_asm(
+    uint64_t* x, const uint64_t* mod, uint64_t mod_inv, size_t n) noexcept;
+#endif
+
 /// Computes k ≥ 0 almost Montgomery squarings of x of 4 words: as many mul_amm_generic(r, x, x)
 /// calls, each squaring the result of the previous. r may alias x.
 EVMONE_PRESERVE_NONE void sqr_n_amm_256_generic(
@@ -116,6 +136,24 @@ inline void mul_amm(uint64_t* r, const uint64_t* x, const uint64_t* y, const uin
     }
 #endif
     mul_amm_generic(r, x, y, mod, mod_inv, n);
+#endif
+}
+
+/// Computes redc_generic(), with assembly on AArch64 and on x86-64 if the CPU has the BMI2 and ADX
+/// instructions.
+inline void redc(uint64_t* x, const uint64_t* mod, uint64_t mod_inv, size_t n) noexcept
+{
+#ifdef __aarch64__
+    redc_asm(x, mod, mod_inv, n);
+#else
+#ifdef __x86_64__
+    if (cpu_has_adx)
+    {
+        redc_asm(x, mod, mod_inv, n);
+        return;
+    }
+#endif
+    redc_generic(x, mod, mod_inv, n);
 #endif
 }
 
