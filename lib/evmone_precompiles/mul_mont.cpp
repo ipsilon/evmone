@@ -1230,6 +1230,86 @@ EVMONE_PRESERVE_NONE void sqr_n_amm_256_asm(
 }
 
 #ifdef __x86_64__
+// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// clang-format off
+
+// One word of x[] += y[]⋅m + c with m in rdx: the low half of the product and the high half of
+// the previous one are added on OF, then the word of x on CF.
+#define ADDMUL_WORD(off, lo, hi, prev)                  \
+    "mulxq " #off "(%[y]), %[" #lo "], %[" #hi "]\n\t"  \
+    "adoxq %[" #prev "], %[" #lo "]\n\t"                \
+    "adcxq " #off "(%[x]), %[" #lo "]\n\t"              \
+    "movq %[" #lo "], " #off "(%[x])\n\t"
+
+// The groups of 4 words with the counter in rcx, ending with the pending carries added to c.
+// JRCXZ and LEA keep the flags. The last product's high half goes to c, the first word reads it.
+#define ADDMUL_GROUPS                                                       \
+    "1:\n\t"                                                                \
+    "jrcxz 2f\n\t"                                                          \
+    ADDMUL_WORD(0, lo0, hi0, c) ADDMUL_WORD(8, lo1, hi1, hi0)               \
+    ADDMUL_WORD(16, lo0, hi0, hi1) ADDMUL_WORD(24, lo1, c, hi0)             \
+    "leaq 32(%[x]), %[x]\n\t"                                               \
+    "leaq 32(%[y]), %[y]\n\t"                                               \
+    "leaq -1(%[g]), %[g]\n\t"                                               \
+    "jmp 1b\n\t"                                                            \
+    "2:\n\t"                                                                \
+    "movl $0, %k[lo0]\n\t"                                                  \
+    "adoxq %[lo0], %[c]\n\t"                                                \
+    "adcq %[lo0], %[c]\n\t"
+
+// The words before the groups: advance x and y by W words, the last high half goes to c.
+#define ADDMUL_SKIP(W, hi)                                                  \
+    "movq %[" #hi "], %[c]\n\t"                                             \
+    "leaq " #W "*8(%[x]), %[x]\n\t"                                         \
+    "leaq " #W "*8(%[y]), %[y]\n\t"
+
+#define ADDMUL_OPERANDS                                                     \
+    : [c] "+&r"(c), [x] "+&r"(x), [y] "+&r"(y), [g] "+&c"(g), [lo0] "=&r"(lo0), \
+      [lo1] "=&r"(lo1), [hi0] "=&r"(hi0), [hi1] "=&r"(hi1)                  \
+    : "d"(m)                                                                \
+    : "cc", "memory"
+
+// clang-format on
+
+uint64_t addmul_asm(uint64_t* x, const uint64_t* y, size_t n, uint64_t m, uint64_t c) noexcept
+{
+    // The pair of carry chains runs through the whole row: the high half of a product is added
+    // to the low half of the next on OF, the word of x on CF. The words not in a group of 4 go
+    // first, then the groups in a loop. The last high half absorbs the carries: the sum is the
+    // carry word of the addmul, which fits.
+    // The outputs are early-clobber: c may have the value of m and the same register.
+    size_t g = n / 4;
+    uint64_t lo0 = 0;
+    uint64_t lo1 = 0;
+    uint64_t hi0 = 0;
+    uint64_t hi1 = 0;
+    switch (n % 4)
+    {
+    case 0:
+        asm("xorl %k[lo0], %k[lo0]\n\t" ADDMUL_GROUPS ADDMUL_OPERANDS);
+        break;
+    case 1:
+        asm("xorl %k[lo0], %k[lo0]\n\t" ADDMUL_WORD(0, lo0, hi0, c) ADDMUL_SKIP(1, hi0)
+                ADDMUL_GROUPS ADDMUL_OPERANDS);
+        break;
+    case 2:
+        asm("xorl %k[lo0], %k[lo0]\n\t" ADDMUL_WORD(0, lo0, hi0, c) ADDMUL_WORD(8, lo1, hi1, hi0)
+                ADDMUL_SKIP(2, hi1) ADDMUL_GROUPS ADDMUL_OPERANDS);
+        break;
+    default:
+        asm("xorl %k[lo0], %k[lo0]\n\t" ADDMUL_WORD(0, lo0, hi0, c) ADDMUL_WORD(8, lo1, hi1, hi0)
+                ADDMUL_WORD(16, lo0, hi0, hi1) ADDMUL_SKIP(3, hi0) ADDMUL_GROUPS ADDMUL_OPERANDS);
+        break;
+    }
+    return c;
+}
+
+#undef ADDMUL_WORD
+#undef ADDMUL_GROUPS
+#undef ADDMUL_SKIP
+#undef ADDMUL_OPERANDS
+// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {

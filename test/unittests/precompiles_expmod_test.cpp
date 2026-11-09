@@ -38,6 +38,22 @@ void expect_last_byte(const std::span<const uint8_t> result, uint8_t expected)
 }
 
 
+/// Returns a random word, mostly all-ones: random words almost never take the rarer carries.
+uint64_t saturated_word(std::mt19937_64& rng)
+{
+    switch (rng() % 8)
+    {
+    case 0:
+        return uint64_t{0};
+    case 1:
+        return uint64_t{rng()};
+    case 2:
+        return ~uint64_t{1};
+    default:
+        return ~uint64_t{0};
+    }
+}
+
 /// Function pointer type for expmod execute implementations.
 using ExpmodExecuteFn = ExecutionResult (*)(const uint8_t*, size_t, uint8_t*, size_t) noexcept;
 
@@ -431,6 +447,42 @@ TEST_P(expmod, inputs)
     }
 }
 
+TEST_P(expmod, remainder_of_saturated_words)
+{
+    // base^1 % mod for an odd mod of 3 to 16 words and a base of up to twice as many, mostly
+    // all-ones words. They take the rare paths of the division: the quotient digit overflow and
+    // the add back.
+    using Uint = intx::uint<64 * 32>;
+    const auto to_bytes = [](const std::vector<uint64_t>& words) {
+        evmc::bytes b(words.size() * 8, 0);
+        for (size_t i = 0; i < b.size(); ++i)
+            b[b.size() - 1 - i] = static_cast<uint8_t>(words[i / 8] >> (8 * (i % 8)));
+        return b;
+    };
+    std::mt19937_64 rng{4};  // NOLINT(cert-msc51-cpp)
+    const auto word = [&rng] { return saturated_word(rng); };
+    for (size_t n = 3; n <= 16; ++n)
+    {
+        for (int i = 0; i < 500; ++i)
+        {
+            std::vector<uint64_t> mod(n);
+            std::vector<uint64_t> base(1 + rng() % (2 * n));
+            std::ranges::generate(mod, word);
+            mod[0] |= 1;
+            std::ranges::generate(base, word);
+            Uint m;
+            Uint b;
+            std::ranges::copy(mod, &m[0]);
+            std::ranges::copy(base, &b[0]);
+            const auto rem = intx::udivrem(b, m).rem;
+            std::vector<uint64_t> expected(n);
+            std::ranges::copy_n(&rem[0], static_cast<std::ptrdiff_t>(n), expected.begin());
+            EXPECT_EQ(hex(run(to_bytes(base), {0x01}, to_bytes(mod))), hex(to_bytes(expected)))
+                << "n=" << n << " i=" << i;
+        }
+    }
+}
+
 TEST_P(expmod, large_inputs)
 {
     // Tests with base/mod of 1024 and 1025 bytes, covering all modulus types.
@@ -581,6 +633,40 @@ TEST(expmod, redc_saturated_words)
             EXPECT_LE(to_uint(r), mod) << "n=" << n << " i=" << i;
             EXPECT_EQ(r_generic, r) << "n=" << n << " i=" << i;
             EXPECT_EQ(r_amm, r) << "n=" << n << " i=" << i;
+        }
+    }
+}
+
+TEST(expmod, addmul_row_saturated_words)
+{
+    // x[] += y[] * m + c for n up to 20 words, mostly all-ones words, also with c == m.
+    // addmul_row() is the assembly on x86-64 if the CPU has the BMI2 and ADX instructions.
+    using Uint = intx::uint<64 * 32>;
+    const auto to_uint = [](const std::vector<uint64_t>& v) {
+        Uint u;
+        for (size_t i = 0; i < v.size(); ++i)
+            u[i] = v[i];
+        return u;
+    };
+    std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
+    const auto word = [&rng] { return saturated_word(rng); };
+    for (size_t n = 0; n <= 20; ++n)
+    {
+        std::vector<uint64_t> x(n);
+        std::vector<uint64_t> y(n);
+        for (int i = 0; i < 1000; ++i)
+        {
+            std::ranges::generate(x, word);
+            std::ranges::generate(y, word);
+            const auto m = word();
+            const auto c = (i % 4 == 0) ? m : word();
+            const auto expected = to_uint(x) + to_uint(y) * Uint{m} + Uint{c};
+
+            auto r = x;
+            const auto carry = evmone::crypto::addmul_row(r, y, m, c);
+            EXPECT_EQ(carry, expected[n]) << "n=" << n << " i=" << i;
+            EXPECT_EQ(to_uint(r), expected & ((Uint{1} << (64 * n)) - 1))
+                << "n=" << n << " i=" << i;
         }
     }
 }

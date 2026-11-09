@@ -177,9 +177,65 @@ ModLoad load_mod(std::span<uint64_t> storage, std::span<const uint8_t> data) noe
 }
 
 
+/// Computes the remainder of u[] / d[] in place with Knuth's Algorithm D (TAOCP vol. 2, 4.3.1),
+/// where d[] = ~dnot[] has the most significant bit set. The remainder replaces the d.size()
+/// lowest words of u[], the quotient is discarded.
+/// Requires dnot.size() ≥ 3 and u.size() > dnot.size().
+void udivrem_knuth(std::span<uint64_t> u, std::span<const uint64_t> dnot) noexcept
+{
+    INTX_REQUIRE(dnot.size() >= 3);
+    INTX_REQUIRE(u.size() > dnot.size());
+    assert((dnot.back() >> 63) == 0);
+
+    const auto dlen = dnot.size();
+    const auto d1 = ~dnot[dlen - 1];
+    const auto d0 = ~dnot[dlen - 2];
+    const auto divisor = uint128{d0, d1};
+    const auto reciprocal = intx::reciprocal_3by2(divisor);
+    constexpr auto QHAT_MAX = ~uint64_t{0};
+
+    // The product q⋅d is subtracted from the words of u as the addition of q⋅~d + q:
+    // x - q⋅d = x + q⋅~d + q - q⋅2⁶⁴ᵏ for k words, where the carry word of the addition is
+    // at most q.
+    for (size_t j = u.size() - dlen - 1; true; --j)
+    {
+        const auto u2 = u[j + dlen];
+        const auto u1 = u[j + dlen - 1];
+        const auto u0 = u[j + dlen - 2];
+
+        if (u2 == d1 && u1 == d0) [[unlikely]]  // The quotient digit estimate overflows.
+        {
+            const auto carry = addmul_row(u.subspan(j, dlen), dnot, QHAT_MAX, QHAT_MAX);
+            u[j + dlen] = u2 + carry - QHAT_MAX;
+        }
+        else
+        {
+            const auto [qhat, rhat] = intx::udivrem_3by2(u2, u1, u0, divisor, reciprocal);
+
+            // The two top words of the divisor are subtracted using the remainder rhat.
+            const auto k = dlen - 2;
+            const auto overflow = qhat - addmul_row(u.subspan(j, k), dnot.first(k), qhat, qhat);
+            bool borrow{};
+            std::tie(u[j + k], borrow) = subc(rhat[0], overflow);
+            std::tie(u[j + k + 1], borrow) = subc(rhat[1], borrow);
+
+            if (borrow) [[unlikely]]  // The quotient digit was 1 too large: add d back.
+            {
+                bool carry = false;
+                for (size_t i = 0; i != k + 1; ++i)
+                    std::tie(u[j + i], carry) = addc(u[j + i], ~dnot[i], carry);
+                u[j + k + 1] += d1 + carry;
+            }
+        }
+
+        if (j == 0)
+            break;
+    }
+}
+
 /// Computes r[] = u[] % d[] (remainder only).
 /// The d[] must be non-zero. The r[] size must be >= num significant words in d[].
-/// Scratch space required: 2 * u.size() + 2 words.
+/// Scratch space required: u.size() + d.size() + 1 words.
 void rem(std::span<uint64_t> r, std::span<const uint64_t> u, std::span<const uint64_t> d,
     std::span<uint64_t> scratch) noexcept
 {
@@ -189,29 +245,66 @@ void rem(std::span<uint64_t> r, std::span<const uint64_t> u, std::span<const uin
     INTX_REQUIRE(u.back() != 0);
     INTX_REQUIRE(r.size() >= d.size());
     INTX_REQUIRE(u.size() > d.size());  // Because used only for to-Montgomery conversion.
-    assert(scratch.size() >= 2 * u.size() + 2);
+    assert(scratch.size() >= u.size() + d.size() + 1);
 
     // intx normalizes the operands itself. The quotient is unused but needs storage.
     if (d.size() == 1)
     {
         r[0] = intx::internal::udivrem_by1(scratch.first(u.size()), u, d[0]);
+        std::ranges::fill(r.subspan(1), uint64_t{0});
+        return;
     }
-    else if (d.size() == 2)
+    if (d.size() == 2)
     {
         const auto rem2 =
             intx::internal::udivrem_by2(scratch.first(u.size() - 1), u, uint128{d[0], d[1]});
         r[0] = rem2[0];
         r[1] = rem2[1];
+        std::ranges::fill(r.subspan(2), uint64_t{0});
+        return;
+    }
+
+    // Layout: un[u.size()+1] | dn[d.size()]
+    auto un = scratch.subspan(0, u.size() + 1);
+    const auto dn = scratch.subspan(u.size() + 1, d.size());
+
+    // Normalize: left-shift both u and d so that the MSB of d's top word is set.
+    const auto shift = static_cast<unsigned>(std::countl_zero(d.back()));
+
+    un.back() = 0;  // Only the extra top word needs zeroing; the rest is set by normalization.
+
+    if (shift != 0)
+    {
+        for (size_t i = d.size() - 1; i != 0; --i)
+            dn[i] = (d[i] << shift) | (d[i - 1] >> (64 - shift));
+        dn[0] = d[0] << shift;
+
+        // Normalize numerator into un.
+        un[u.size()] = u.back() >> (64 - shift);
+        for (size_t i = u.size() - 1; i != 0; --i)
+            un[i] = (u[i] << shift) | (u[i - 1] >> (64 - shift));
+        un[0] = u[0] << shift;
     }
     else
     {
-        // Layout: un[u.size() + 1] | dn[d.size()] | q[u.size() + 1 - d.size()]
-        const auto un = scratch.first(u.size() + 1);
-        const auto dn = scratch.subspan(u.size() + 1, d.size());
-        const auto q = scratch.subspan(u.size() + 1 + d.size());
-        intx::internal::udivrem_knuth(q.data(), r.first(d.size()), u, u.size(), d, un.data(), dn);
+        std::ranges::copy(d, dn.begin());
+        std::ranges::copy(u, un.begin());
     }
-    std::ranges::fill(r.subspan(d.size()), uint64_t{0});
+
+    // Shrink off the extra top word if it is not significant for the normalized numerator.
+    if (un.back() == 0 && un[un.size() - 2] < dn.back())
+        un = un.first(un.size() - 1);
+
+    assert(un.size() > dn.size());  // Not possible in the current usage.
+
+    // Knuth's algorithm with the complemented divisor.
+    for (auto& w : dn)
+        w = ~w;
+    udivrem_knuth(un, dn);
+
+    assert(shift < 64);  // Normalization shift is sub-word.
+    shr(r.first(dn.size()), un.first(dn.size()), shift);
+    std::ranges::fill(r.subspan(dn.size()), uint64_t{0});
 }
 
 /// Represents the exponent value of the modular exponentiation operation.

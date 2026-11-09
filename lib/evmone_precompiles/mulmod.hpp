@@ -107,6 +107,26 @@ EVMONE_PRESERVE_NONE void redc_asm(
     uint64_t* x, const uint64_t* mod, uint64_t mod_inv, size_t n) noexcept;
 #endif
 
+#ifdef __x86_64__
+/// Computes x[] += y[] * m + c for n ≥ 0 words with assembly, on x86-64 with the BMI2 and ADX
+/// instructions, which the CPU must have. Returns the carry word. x and y must not overlap.
+uint64_t addmul_asm(uint64_t* x, const uint64_t* y, size_t n, uint64_t m, uint64_t c) noexcept;
+#endif
+
+/// Computes x[] += y[] * m + c, the in-place addmul() of the same size x and y. Returns the carry
+/// word. x and y must not overlap. Uses assembly on x86-64 if the CPU has the BMI2 and ADX
+/// instructions.
+inline uint64_t addmul_row(
+    std::span<uint64_t> x, std::span<const uint64_t> y, uint64_t m, uint64_t c) noexcept
+{
+    assert(x.size() == y.size());
+#ifdef __x86_64__
+    if (cpu_has_adx)
+        return addmul_asm(x.data(), y.data(), x.size(), m, c);
+#endif
+    return addmul(x, x, y, m, c);
+}
+
 /// Computes k ≥ 0 almost Montgomery squarings of x of 4 words: as many mul_amm_generic(r, x, x)
 /// calls, each squaring the result of the previous. r may alias x.
 EVMONE_PRESERVE_NONE void sqr_n_amm_256_generic(
