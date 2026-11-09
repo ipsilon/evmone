@@ -536,19 +536,7 @@ TEST(expmod, mul_amm_saturated_words)
         return u;
     };
     std::mt19937_64 rng{1};  // NOLINT(cert-msc51-cpp)
-    const auto word = [&rng] {
-        switch (rng() % 8)
-        {
-        case 0:
-            return uint64_t{0};
-        case 1:
-            return uint64_t{rng()};
-        case 2:
-            return ~uint64_t{1};
-        default:
-            return ~uint64_t{0};
-        }
-    };
+    const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 1; n <= 16; ++n)
     {
         std::vector<uint64_t> m(n);
@@ -590,19 +578,7 @@ TEST(expmod, redc_saturated_words)
         return u;
     };
     std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
-    const auto word = [&rng] {
-        switch (rng() % 8)
-        {
-        case 0:
-            return uint64_t{0};
-        case 1:
-            return uint64_t{rng()};
-        case 2:
-            return ~uint64_t{1};
-        default:
-            return ~uint64_t{0};
-        }
-    };
+    const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 1; n <= 20; ++n)
     {
         std::vector<uint64_t> m(n);
@@ -676,19 +652,7 @@ TEST(expmod, sqr_n_amm_256)
     // The 4-word squaring chain, also in place, against as many mul_amm_generic() squarings,
     // with mostly all-ones words.
     std::mt19937_64 rng{2};  // NOLINT(cert-msc51-cpp)
-    const auto word = [&rng] {
-        switch (rng() % 8)
-        {
-        case 0:
-            return uint64_t{0};
-        case 1:
-            return uint64_t{rng()};
-        case 2:
-            return ~uint64_t{1};
-        default:
-            return ~uint64_t{0};
-        }
-    };
+    const auto word = [&rng] { return saturated_word(rng); };
     std::array<uint64_t, 4> m{};
     std::array<uint64_t, 4> x{};
     for (size_t i = 0; i < 4000; ++i)
