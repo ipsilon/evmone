@@ -418,7 +418,8 @@ struct Row;
             uint64_t lo = 0;                                                                       \
             uint64_t hi = 0;                                                                       \
             asm("xorl %k[top], %k[top]\n\t" MULX_ADD_ROW##W(s, top) "adoxq %[top], %[top]"         \
-                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + W + 1]), [lo] "=&r"(lo), [hi] "=&r"(hi) \
+                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + (W) + 1]), [lo] "=&r"(lo),              \
+                [hi] "=&r"(hi)                                                                     \
                 : [s] "r"(s), "d"(y), "m"(words<W>(s))                                             \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -430,7 +431,8 @@ struct Row;
             uint64_t lo = 0;                                                                       \
             uint64_t hi = 0;                                                                       \
             asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW##W(s, a0) "adoxq %[a0], %[top]"             \
-                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + W + 1]), [lo] "=&r"(lo), [hi] "=&r"(hi)  \
+                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),               \
+                [hi] "=&r"(hi)                                                                     \
                 : [s] "r"(s), "d"(y), "m"(words<W>(s))                                             \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -442,7 +444,8 @@ struct Row;
             uint64_t lo = 0;                                                                       \
             uint64_t hi = 0;                                                                       \
             asm("xorl %k[top], %k[top]\n\t" MULX_ADD_ROW##W(s, a0) "adoxq %[a0], %[top]"           \
-                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + W + 1]), [lo] "=&r"(lo), [hi] "=&r"(hi) \
+                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + (W) + 1]), [lo] "=&r"(lo),              \
+                [hi] "=&r"(hi)                                                                     \
                 : [s] "r"(s), "d"(y), "m"(words<W>(s))                                             \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -455,8 +458,8 @@ struct Row;
             uint64_t hi = 0;                                                                       \
             uint64_t z = 0;                                                                        \
             asm("xorl %k[z], %k[z]\n\t" MULX_ADD_ROW##W(s, z) "adoxq %[z], %[top]"                 \
-                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + W + 1]), [lo] "=&r"(lo), [hi] "=&r"(hi), \
-                [z] "=&r"(z)                                                                       \
+                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),               \
+                [hi] "=&r"(hi), [z] "=&r"(z)                                                       \
                 : [s] "r"(s), "d"(y), "m"(words<W>(s))                                             \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -700,7 +703,7 @@ struct Row;
         {                                                                                          \
             std::array<uint64_t, W> t;                                                             \
             asm(LOS##W LO_PASS##W(ADD_LO0) HIS##W HI_PASS##W TOP_NEW                               \
-                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + W + 1]), TMP_OPERANDS##W                \
+                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + (W) + 1]), TMP_OPERANDS##W              \
                 : S_OPERANDS##W, [y] "r"(y)                                                        \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -711,7 +714,7 @@ struct Row;
         {                                                                                          \
             std::array<uint64_t, W> t;                                                             \
             asm(LOSC##W LO_PASS##W(CANCEL_LO0) HIS##W HI_PASS##W TOP_ADD                           \
-                : ROWC_OPERANDS##W("+r"), [top] "+r"(a[P + W + 1]), TMP_OPERANDS##W                \
+                : ROWC_OPERANDS##W("+r"), [top] "+r"(a[P + (W) + 1]), TMP_OPERANDS##W              \
                 : [a0] "r"(a[P]), S_OPERANDS##W, [y] "r"(y)                                        \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -722,7 +725,7 @@ struct Row;
         {                                                                                          \
             std::array<uint64_t, W> t;                                                             \
             asm(LOSC##W LO_PASS##W(CANCEL_LO0) HIS##W HI_PASS##W TOP_NEW                           \
-                : ROWC_OPERANDS##W("+r"), [top] "=&r"(a[P + W + 1]), TMP_OPERANDS##W               \
+                : ROWC_OPERANDS##W("+r"), [top] "=&r"(a[P + (W) + 1]), TMP_OPERANDS##W             \
                 : [a0] "r"(a[P]), S_OPERANDS##W, [y] "r"(y)                                        \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -733,7 +736,7 @@ struct Row;
         {                                                                                          \
             std::array<uint64_t, W> t;                                                             \
             asm(LOS##W LO_PASS##W(ADD_LO0) HIS##W HI_PASS##W TOP_ADD                               \
-                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + W + 1]), TMP_OPERANDS##W                 \
+                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + (W) + 1]), TMP_OPERANDS##W               \
                 : S_OPERANDS##W, [y] "r"(y)                                                        \
                 : "cc");                                                                           \
         }                                                                                          \
@@ -981,16 +984,16 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
 
     // For W < R the carry words above the chunk would be the top words of the first rows,
     // which take only a carry. Leave them out and add them after the rows.
-    static constexpr bool SPLIT = W < R;
-    static_assert(!SPLIT || LAST);
-    std::array<uint64_t, SPLIT ? R - W : 1> h{};
-    if constexpr (SPLIT)
+    if constexpr (W < R)
+    {
+        static_assert(LAST);
+        std::array<uint64_t, R - W> h{};
         copy_words<0, W + 1, R - W>(h, a);
-
-    chunk_rows<W>(a, out, x, y, m, q, std::make_index_sequence<R>{});
-
-    if constexpr (SPLIT)
+        chunk_rows<W>(a, out, x, y, m, q, std::make_index_sequence<R>{});
         add_high<W>(a, h);
+    }
+    else
+        chunk_rows<W>(a, out, x, y, m, q, std::make_index_sequence<R>{});
     if constexpr (W + 1 < R)
         copy_words<W + 1, W + 1, R - W - 1>(out, a);
     if constexpr (LAST)
@@ -1063,28 +1066,38 @@ EVMONE_PRESERVE_NONE void mul_amm_asm(uint64_t* r, const uint64_t* x, const uint
     assert(mod[n - 1] != 0);
     assert(r != x && r != y && r != mod);
     if (n == 4) [[likely]]
-        return mul_amm_small<4>(r, x, y, mod, mod_inv);
+    {
+        mul_amm_small<4>(r, x, y, mod, mod_inv);
+        return;
+    }
     switch (n)
     {
     case 1:
-        return mul_amm_small<1>(r, x, y, mod, mod_inv);
+        mul_amm_small<1>(r, x, y, mod, mod_inv);
+        return;
     case 2:
-        return mul_amm_small<2>(r, x, y, mod, mod_inv);
+        mul_amm_small<2>(r, x, y, mod, mod_inv);
+        return;
     case 3:
-        return mul_amm_small<3>(r, x, y, mod, mod_inv);
+        mul_amm_small<3>(r, x, y, mod, mod_inv);
+        return;
     default:
         break;
     }
     switch (n % 4)
     {
     case 0:
-        return mul_amm_blocks<0>(r, x, y, mod, mod_inv, n);
+        mul_amm_blocks<0>(r, x, y, mod, mod_inv, n);
+        break;
     case 1:
-        return mul_amm_blocks<1>(r, x, y, mod, mod_inv, n);
+        mul_amm_blocks<1>(r, x, y, mod, mod_inv, n);
+        break;
     case 2:
-        return mul_amm_blocks<2>(r, x, y, mod, mod_inv, n);
+        mul_amm_blocks<2>(r, x, y, mod, mod_inv, n);
+        break;
     default:
-        return mul_amm_blocks<3>(r, x, y, mod, mod_inv, n);
+        mul_amm_blocks<3>(r, x, y, mod, mod_inv, n);
+        break;
     }
 }
 
