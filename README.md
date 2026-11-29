@@ -34,7 +34,7 @@ The codebase of _evmone_ is optimized to provide fast and efficient execution of
 
 1. The _indirect call threading_ is the dispatch method used -
    a loaded EVM program is a table with pointers to functions implementing virtual instructions.
-2. The gas cost and stack requirements of a block of instructions is precomputed 
+2. The gas cost and stack requirements of a block of instructions are precomputed 
    and applied once per block during execution.
 3. Performs extensive and expensive bytecode analysis before execution.
 
