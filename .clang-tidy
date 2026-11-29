@@ -1,5 +1,6 @@
 FormatStyle: file
-HeaderFilterRegex: 'lib/evmone/|test/state/'
+HeaderFilterRegex: '(include|lib|test|tools)/'
+ExcludeHeaderFilterRegex: 'evmc/'
 WarningsAsErrors: '*'
 Checks:
   - "bugprone-*"

@@ -16,7 +16,7 @@ class JumpdestBitset : std::vector<bool>
 public:
     using std::vector<bool>::operator[];
 
-    JumpdestBitset(size_t size) : std::vector<bool>(size) {}
+    explicit JumpdestBitset(size_t size) : std::vector<bool>(size) {}
 
     bool check_jumpdest(size_t index) const noexcept { return index < size() && (*this)[index]; }
 };

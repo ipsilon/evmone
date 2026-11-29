@@ -203,7 +203,7 @@ constexpr T n_sqr(const T& a, SqrFn sqr) noexcept
     return r;
 }
 
-struct X_t
+struct X_t  // NOLINT(readability-identifier-naming)
 {};
 
 /// The curve seed X = 4965661367192848881.
@@ -378,7 +378,7 @@ constexpr void lin_func(
     const auto& a0 = f.coeffs[0];
     const auto& a1 = f.coeffs[1];
     auto c0 = a0 - a1;
-    auto c3 = a0 - Fq6({a1.coeffs[2] * ksi, a1.coeffs[0], a1.coeffs[1]});
+    const auto c3 = a0 - Fq6({a1.coeffs[2] * ksi, a1.coeffs[0], a1.coeffs[1]});
     auto c2 = a0 * a1;
     c0 = c0 * c3 + c2;
     const auto c1 = c2 + c2;

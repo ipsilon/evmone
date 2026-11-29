@@ -69,7 +69,7 @@ inline evmc::Result advanced_execute(evmc::VM& /*vm*/, advanced::AdvancedExecuti
     const advanced::AdvancedCodeAnalysis& analysis, const evmc_message& msg, evmc_revision rev,
     evmc::Host& host, bytes_view code)
 {
-    exec_state.reset(msg, rev, host.get_interface(), host.to_context(), code);
+    exec_state.reset(msg, rev, evmc::Host::get_interface(), host.to_context(), code);
     return evmc::Result{execute(exec_state, analysis)};
 }
 
@@ -79,7 +79,7 @@ inline evmc::Result baseline_execute(evmc::VM& c_vm, [[maybe_unused]] ExecutionS
 {
     auto& vm = *static_cast<evmone::VM*>(c_vm.get_raw_pointer());
     return evmc::Result{
-        baseline::execute(vm, host.get_interface(), host.to_context(), rev, msg, analysis)};
+        baseline::execute(vm, evmc::Host::get_interface(), host.to_context(), rev, msg, analysis)};
 }
 
 inline evmc::Result evmc_execute(evmc::VM& vm, FakeExecutionState& /*exec_state*/,
@@ -94,7 +94,7 @@ template <typename AnalysisT, AnalyseFn<AnalysisT> analyse_fn>
 inline void bench_analyse(benchmark::State& state, evmc_revision rev, bytes_view code) noexcept
 {
     auto bytes_analysed = uint64_t{0};
-    for (auto _ : state)
+    for (const auto _ : state)
     {
         auto r = analyse_fn(rev, code);
         benchmark::DoNotOptimize(&r);
@@ -129,7 +129,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
         const auto r = execute_fn(vm, exec_state, analysis, msg, rev, host, code);
         if (r.status_code != EVMC_SUCCESS)
         {
-            state.SkipWithError(("failure: " + std::to_string(r.status_code)).c_str());
+            state.SkipWithError("failure: " + std::to_string(r.status_code));
             return;
         }
 
@@ -138,8 +138,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
             const auto output = bytes_view{r.output_data, r.output_size};
             if (output != expected_output)
             {
-                state.SkipWithError(
-                    ("got: " + hex(output) + "  expected: " + hex(expected_output)).c_str());
+                state.SkipWithError("got: " + hex(output) + "  expected: " + hex(expected_output));
                 return;
             }
         }
@@ -147,7 +146,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
 
     auto total_gas_used = int64_t{0};
     auto iteration_gas_used = int64_t{0};
-    for (auto _ : state)
+    for (const auto _ : state)
     {
         const auto r = execute_fn(vm, exec_state, analysis, msg, rev, host, code);
         iteration_gas_used = gas_limit - r.gas_left;

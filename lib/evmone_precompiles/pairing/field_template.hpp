@@ -33,7 +33,7 @@ struct ExtFieldElem
     template <typename... Ts>
         requires(sizeof...(Ts) == DEGREE && (std::constructible_from<ValueT, Ts> && ...) &&
                  (!std::same_as<std::remove_cvref_t<Ts>, ValueT> && ...))
-    consteval ExtFieldElem(const Ts&... cs) noexcept : coeffs{ValueT{cs}...}
+    consteval explicit(false) ExtFieldElem(const Ts&... cs) noexcept : coeffs{ValueT{cs}...}
     {}
 
     /// Returns the conjugate of a degree-2 extension field element: (a, b) → (a, -b).

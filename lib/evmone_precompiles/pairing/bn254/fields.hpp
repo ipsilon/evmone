@@ -24,7 +24,7 @@ struct Fq6Config
 };
 using Fq6 = ecc::ExtFieldElem<Fq6Config>;
 
-struct ksi_t
+struct ksi_t  // NOLINT(readability-identifier-naming)
 {};
 
 /// The non-residue ksi = 9 + u defining the Fq^6 extension.
