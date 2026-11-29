@@ -133,7 +133,7 @@ if(EVMONE_FUZZING)
         # The coverage builds should be without fuzzing instrumentation to allow
         # running fuzzing corpus once and getting code coverage.
         set(fuzzing_flags -fsanitize=fuzzer-no-link,address,undefined,shift-exponent,implicit-conversion,nullability)
-        add_compile_options(${fuzzing_flags})
+        add_compile_options(${fuzzing_flags} -fno-sanitize-recover=all)
         set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${fuzzing_flags}")
     endif()
 endif()
