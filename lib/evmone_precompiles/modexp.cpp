@@ -74,8 +74,8 @@ std::span<uint64_t> load(std::span<uint64_t> storage, std::span<const uint8_t> d
     const auto padding = r_bytes.size() - data.size();
 
     // Copy data right-aligned in the output buffer, zero-fill the leading padding.
-    const auto after_padding = std::ranges::fill(r_bytes.subspan(0, padding), std::byte{0});
-    std::ranges::copy(std::as_bytes(data), after_padding);
+    std::ranges::fill(r_bytes.first(padding), std::byte{0});
+    std::ranges::copy(std::as_bytes(data), r_bytes.subspan(padding).begin());
 
     // Convert from big-endian byte layout to little-endian words:
     // reverse word order and byte-swap each word.
