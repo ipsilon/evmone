@@ -6,7 +6,6 @@
 #include "../utils/stdx/utility.hpp"
 #include "evmone_precompiles/secp256r1.hpp"
 #include "precompiles_internal.hpp"
-#include "precompiles_stubs.hpp"
 #include <evmone_precompiles/blake2b.hpp>
 #include <evmone_precompiles/bls.hpp>
 #include <evmone_precompiles/bn254.hpp>
@@ -21,6 +20,10 @@
 #include <cassert>
 #include <limits>
 #include <span>
+
+#ifdef EVMONE_PRECOMPILES_LIBSECP256K1
+#include "precompiles_libsecp256k1.hpp"
+#endif
 
 #ifdef EVMONE_PRECOMPILES_GMP
 #include "precompiles_gmp.hpp"
@@ -152,7 +155,7 @@ PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
         unsigned final_divisor;
         uint64_t (*calc_mult_complexity)(uint32_t max_len) noexcept;
     };
-    const auto& [min_gas, final_divisor, calc_mult_complexity] = [rev]() noexcept -> Params {
+    const auto& [min_gas, final_divisor, calc_mult_complexity] = [rev] noexcept -> Params {
         if (rev >= EVMC_OSAKA)
             return {500, 1, calc_mult_complexity_eip7883};
         else if (rev >= EVMC_BERLIN)
@@ -291,35 +294,86 @@ PrecompileAnalysis p256verify_analyze(bytes_view, evmc_revision) noexcept
     return {6900, 32};
 }
 
-ExecutionResult ecrecover_execute(const uint8_t* input, size_t input_size, uint8_t* output,
+namespace
+{
+class EcrecoverInput
+{
+    uint8_t buffer_[128]{};
+
+public:
+    explicit EcrecoverInput(std::span<const uint8_t> input) noexcept
+    {
+        std::copy_n(input.data(), std::min(input.size(), std::size(buffer_)), buffer_);
+    }
+
+    std::optional<std::tuple<std::span<const uint8_t, 32>, std::span<const uint8_t, 64>, bool>>
+    parse() const noexcept
+    {
+        const auto hash = std::span{buffer_}.subspan<0, 32>();
+        const auto v_bytes = std::span{buffer_}.subspan<32, 32>();
+        const auto sig_bytes = std::span{buffer_}.subspan<64, 64>();
+
+        const auto v = intx::be::unsafe::load<intx::uint256>(v_bytes.data());
+        if (v != 27 && v != 28)
+            return std::nullopt;
+        const bool parity = v == 28;
+
+        return std::tuple{hash, sig_bytes, parity};
+    }
+};
+
+}  // namespace
+
+ExecutionResult ecrecover_execute_evmone(const uint8_t* input, size_t input_size, uint8_t* output,
     [[maybe_unused]] size_t output_size) noexcept
 {
+    const EcrecoverInput input_buffer{std::span{input, input_size}};
+    const auto o = input_buffer.parse();
+    if (!o)
+        return {EVMC_SUCCESS, 0};
+    const auto& [hash, sig_bytes, parity] = *o;
+
+    const auto res = crypto::secp256k1::ecrecover(
+        hash, sig_bytes.subspan<0, 32>(), sig_bytes.subspan<32, 32>(), parity);
+    if (!res)
+        return {EVMC_SUCCESS, 0};
+
+    const auto it = std::fill_n(output, 32 - sizeof(*res), 0);
+    std::copy_n(res->bytes, sizeof(*res), it);
+    return {EVMC_SUCCESS, 32};
+}
+
+#ifdef EVMONE_PRECOMPILES_LIBSECP256K1
+ExecutionResult ecrecover_execute_libsecp256k1(const uint8_t* input, size_t input_size,
+    uint8_t* output, [[maybe_unused]] size_t output_size) noexcept
+{
+    const EcrecoverInput input_buffer{std::span{input, input_size}};
+    const auto o = input_buffer.parse();
+    if (!o)
+        return {EVMC_SUCCESS, 0};
+    const auto& [hash, sig_bytes, parity] = *o;
+
+    uint8_t pubkey[64];
+    if (!ecrecover_libsecp256k1(pubkey, hash, sig_bytes, parity))
+        return {EVMC_SUCCESS, 0};
+
+    const auto addr = crypto::secp256k1::to_address(pubkey);
+    const auto it = std::fill_n(output, 32 - sizeof(addr), 0);
+    std::copy_n(addr.bytes, sizeof(addr), it);
+    return {EVMC_SUCCESS, 32};
+}
+#endif
+
+ExecutionResult ecrecover_execute(
+    const uint8_t* input, size_t input_size, uint8_t* output, size_t output_size) noexcept
+{
     assert(output_size >= 32);
-
-    uint8_t input_buffer[128]{};
-    if (input_size != 0)
-        std::memcpy(input_buffer, input, std::min(input_size, std::size(input_buffer)));
-
-    ethash::hash256 h{};
-    std::memcpy(h.bytes, input_buffer, sizeof(h));
-
-    const auto v = intx::be::unsafe::load<intx::uint256>(input_buffer + 32);
-    if (v != 27 && v != 28)
-        return {EVMC_SUCCESS, 0};
-    const bool parity = v == 28;
-
-    const auto r = intx::be::unsafe::load<intx::uint256>(input_buffer + 64);
-    const auto s = intx::be::unsafe::load<intx::uint256>(input_buffer + 96);
-
-    const auto res = evmmax::secp256k1::ecrecover(h, r, s, parity);
-    if (res)
-    {
-        std::memset(output, 0, 12);
-        std::memcpy(output + 12, res->bytes, 20);
-        return {EVMC_SUCCESS, 32};
-    }
-    else
-        return {EVMC_SUCCESS, 0};
+// Select better implementation.
+#ifdef EVMONE_PRECOMPILES_LIBSECP256K1
+    return ecrecover_execute_libsecp256k1(input, input_size, output, output_size);
+#else
+    return ecrecover_execute_evmone(input, input_size, output, output_size);
+#endif
 }
 
 ExecutionResult sha256_execute(const uint8_t* input, size_t input_size, uint8_t* output,
@@ -397,25 +451,15 @@ expmod_parse_input(
     return {base, exp, mod};
 }
 
-ExecutionResult expmod_execute(
+ExecutionResult expmod_execute_evmone(
     const uint8_t* input, size_t input_size, uint8_t* output, size_t output_size) noexcept
 {
     const auto [base, exp, mod] = expmod_parse_input(input, input_size, output, output_size);
     if (mod.empty())
         return {EVMC_SUCCESS, output_size};
 
-    if (std::max(base.size(), mod.size()) <= MODEXP_LEN_LIMIT_EIP7823)
-    {
-        crypto::modexp(base, exp, mod, output);
-        return {EVMC_SUCCESS, output_size};
-    }
-
-#ifdef EVMONE_PRECOMPILES_GMP
-    expmod_gmp(base, exp, mod, output);
-#else
-    expmod_stub(base, exp, mod, output);
-#endif
-    return {EVMC_SUCCESS, mod.size()};
+    crypto::modexp(base, exp, mod, output);
+    return {EVMC_SUCCESS, output_size};
 }
 
 #ifdef EVMONE_PRECOMPILES_GMP
@@ -427,9 +471,19 @@ ExecutionResult expmod_execute_gmp(
         return {EVMC_SUCCESS, output_size};
 
     expmod_gmp(base, exp, mod, output);
-    return {EVMC_SUCCESS, mod.size()};
+    return {EVMC_SUCCESS, output_size};
 }
 #endif
+
+ExecutionResult expmod_execute(
+    const uint8_t* input, size_t input_size, uint8_t* output, size_t output_size) noexcept
+{
+#ifdef EVMONE_PRECOMPILES_GMP
+    return expmod_execute_gmp(input, input_size, output, output_size);
+#else
+    return expmod_execute_evmone(input, input_size, output, output_size);
+#endif
+}
 
 ExecutionResult ecadd_execute(const uint8_t* input, size_t input_size, uint8_t* output,
     [[maybe_unused]] size_t output_size) noexcept
@@ -442,20 +496,19 @@ ExecutionResult ecadd_execute(const uint8_t* input, size_t input_size, uint8_t* 
 
     const auto input_span = std::span{input_buffer};
 
-    using namespace evmmax::bn254;
+    using namespace crypto::bn254;
 
     const auto p = AffinePoint::from_bytes(input_span.subspan<0, 64>());
     const auto q = AffinePoint::from_bytes(input_span.subspan<64, 64>());
-
-    if (validate(p) && validate(q))
-    {
-        const auto res = evmmax::ecc::add(p, q);
-        const std::span<uint8_t, 64> output_span{output, 64};
-        res.to_bytes(output_span);
-        return {EVMC_SUCCESS, output_span.size()};
-    }
-    else
+    if (!p.has_value() || !q.has_value()) [[unlikely]]
         return {EVMC_PRECOMPILE_FAILURE, 0};
+    if (!validate(*p) || !validate(*q)) [[unlikely]]
+        return {EVMC_PRECOMPILE_FAILURE, 0};
+
+    const auto res = crypto::ecc::add_affine(*p, *q);
+    const std::span<uint8_t, 64> output_span{output, 64};
+    res.to_bytes(output_span);
+    return {EVMC_SUCCESS, output_span.size()};
 }
 
 ExecutionResult ecmul_execute(const uint8_t* input, size_t input_size, uint8_t* output,
@@ -469,20 +522,18 @@ ExecutionResult ecmul_execute(const uint8_t* input, size_t input_size, uint8_t* 
 
     const auto input_span = std::span{input_buffer};
 
-    using namespace evmmax::bn254;
+    using namespace crypto::bn254;
 
     const auto p = AffinePoint::from_bytes(input_span.subspan<0, 64>());
-    const auto c = intx::be::unsafe::load<intx::uint256>(input_buffer + 64);
-
-    if (validate(p))
-    {
-        const auto res = evmmax::bn254::mul(p, c);
-        const std::span<uint8_t, 64> output_span{output, 64};
-        res.to_bytes(output_span);
-        return {EVMC_SUCCESS, output_span.size()};
-    }
-    else
+    if (!p.has_value() || !validate(*p)) [[unlikely]]
         return {EVMC_PRECOMPILE_FAILURE, 0};
+
+    const auto c = intx::be::unsafe::load<uint256>(input_buffer + 64);
+
+    const auto res = crypto::bn254::mul(*p, c);
+    const std::span<uint8_t, 64> output_span{output, 64};
+    res.to_bytes(output_span);
+    return {EVMC_SUCCESS, output_span.size()};
 }
 
 ExecutionResult ecpairing_execute(const uint8_t* input, size_t input_size, uint8_t* output,
@@ -495,24 +546,28 @@ ExecutionResult ecpairing_execute(const uint8_t* input, size_t input_size, uint8
     if (input_size % PAIR_SIZE != 0)
         return {EVMC_PRECOMPILE_FAILURE, 0};
 
-    std::vector<std::pair<evmmax::bn254::Point, evmmax::bn254::ExtPoint>> pairs;
-    pairs.reserve(input_size / PAIR_SIZE);
+    std::vector<std::pair<crypto::bn254::AffinePoint, crypto::bn254::ExtPoint>> pairs;
+    pairs.reserve(input_size / PAIR_SIZE);  // TODO: may throw std::bad_alloc.
     for (auto input_ptr = input; input_ptr != input + input_size; input_ptr += PAIR_SIZE)
     {
-        const evmmax::bn254::Point p{
-            intx::be::unsafe::load<intx::uint256>(input_ptr),
-            intx::be::unsafe::load<intx::uint256>(input_ptr + 32),
-        };
-        const evmmax::bn254::ExtPoint q{
-            {intx::be::unsafe::load<intx::uint256>(input_ptr + 96),
-                intx::be::unsafe::load<intx::uint256>(input_ptr + 64)},
-            {intx::be::unsafe::load<intx::uint256>(input_ptr + 160),
-                intx::be::unsafe::load<intx::uint256>(input_ptr + 128)},
-        };
-        pairs.emplace_back(p, q);
+        namespace bn = crypto::bn254;
+        const auto p = bn::AffinePoint::from_bytes(std::span<const uint8_t, 64>{input_ptr, 64});
+        if (!p.has_value()) [[unlikely]]
+            return {EVMC_PRECOMPILE_FAILURE, 0};
+
+        // G2 EVM ABI feeds the imaginary coefficient before the real one for each Fq²,
+        // so swap the offsets when reading into (real, imaginary) order.
+        const auto qx_real = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 96, 32});
+        const auto qx_imag = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 64, 32});
+        const auto qy_real = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 160, 32});
+        const auto qy_imag = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 128, 32});
+        if (!qx_real || !qx_imag || !qy_real || !qy_imag) [[unlikely]]
+            return {EVMC_PRECOMPILE_FAILURE, 0};
+        const bn::ExtPoint q{bn::Fq2({*qx_real, *qx_imag}), bn::Fq2({*qy_real, *qy_imag})};
+        pairs.emplace_back(*p, q);
     }
 
-    const auto res = evmmax::bn254::pairing_check(pairs);
+    const auto res = crypto::bn254::pairing_check(pairs);
     if (!res.has_value())
         return {EVMC_PRECOMPILE_FAILURE, 0};
 
@@ -613,6 +668,7 @@ ExecutionResult bls12_g1msm_execute(const uint8_t* input, size_t input_size, uin
     }
     else
     {
+        // TODO: g1_msm() may throw std::bad_alloc.
         if (!crypto::bls::g1_msm(output, &output[64], input, input_size))
             return {EVMC_PRECOMPILE_FAILURE, 0};
     }
@@ -649,6 +705,7 @@ ExecutionResult bls12_g2msm_execute(const uint8_t* input, size_t input_size, uin
     }
     else
     {
+        // TODO: g2_msm() may throw std::bad_alloc.
         if (!crypto::bls::g2_msm(output, &output[128], input, input_size))
             return {EVMC_PRECOMPILE_FAILURE, 0};
     }
@@ -712,7 +769,7 @@ ExecutionResult p256verify_execute(const uint8_t* input, size_t input_size, uint
     const auto qx = intx::be::unsafe::load<intx::uint256>(input + 96);
     const auto qy = intx::be::unsafe::load<intx::uint256>(input + 128);
 
-    if (!evmmax::secp256r1::verify(h, r, s, qx, qy))
+    if (!crypto::secp256r1::verify(h, r, s, qx, qy))
         return {EVMC_SUCCESS, 0};  // In case of invalid signature, return empty output.
 
     // Return 1_u256.
@@ -807,16 +864,20 @@ evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcep
     const auto [gas_cost, max_output_size] = analyze(input, rev);
     const auto gas_left = msg.gas - gas_cost;
     if (gas_left < 0)
-        return evmc::Result{EVMC_OUT_OF_GAS};
+        return evmc::Result{EVMC_OUT_OF_GAS, {.left = msg.state_gas}};
 
     // Allocate buffer for the precompile's output and pass its ownership to evmc::Result.
     // TODO: This can be done more elegantly by providing constructor evmc::Result(std::unique_ptr).
-    const auto output_data = new (std::nothrow) uint8_t[max_output_size];
+    const auto output_data = new (std::nothrow) uint8_t[max_output_size];  // TODO: handle nullptr.
     const auto [status_code, output_size] =
         execute(msg.input_data, msg.input_size, output_data, max_output_size);
-    const evmc_result result{status_code, status_code == EVMC_SUCCESS ? gas_left : 0, 0,
-        output_data, output_size,
-        [](const evmc_result* res) noexcept { delete[] res->output_data; }};
-    return evmc::Result{result};
+    return evmc::Result{{
+        .status_code = status_code,
+        .gas_left = status_code == EVMC_SUCCESS ? gas_left : 0,
+        .state_gas = {.left = msg.state_gas},
+        .output_data = output_data,
+        .output_size = output_size,
+        .release = [](const evmc_result* res) noexcept { delete[] res->output_data; },
+    }};
 }
 }  // namespace evmone::state

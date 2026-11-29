@@ -5,6 +5,7 @@
 /// This file contains EVM unit tests that perform any kind of calls.
 
 #include "evm_fixture.hpp"
+#include <evmone/create_address.hpp>
 
 using namespace evmc::literals;
 using namespace evmone::test;
@@ -31,7 +32,7 @@ TEST_P(evm, delegatecall)
     EXPECT_EQ(gas_used, 1690);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
 
-    auto gas_left = 1700 - 736;
+    const auto gas_left = 1700 - 736;
     ASSERT_EQ(host.recorded_calls.size(), 1);
     const auto& call_msg = host.recorded_calls.back();
     EXPECT_EQ(call_msg.gas, gas_left - gas_left / 64);
@@ -76,14 +77,13 @@ TEST_P(evm, create)
     auto call_output = bytes{0xa, 0xb, 0xc};
     host.call_result.output_data = call_output.data();
     host.call_result.output_size = call_output.size();
-    host.call_result.create_address = 0xcc010203040506070809010203040506070809ce_address;
     host.call_result.gas_left = 200000;
     execute(300000, sstore(1, create().value(1).input(0, 0x20)));
 
     EXPECT_GAS_USED(EVMC_SUCCESS, 115816);
 
-    EXPECT_EQ(account.storage[0x01_bytes32].current,
-        0x000000000000000000000000cc010203040506070809010203040506070809ce_bytes32);
+    const auto expected_addr = evmone::compute_create_address(msg.recipient, 0);
+    EXPECT_EQ(account.storage[0x01_bytes32].current, to_bytes32(expected_addr));
 
     ASSERT_EQ(host.recorded_calls.size(), 1);
     const auto& call_msg = host.recorded_calls.back();
@@ -91,13 +91,12 @@ TEST_P(evm, create)
     EXPECT_EQ(call_msg.gas, 263801);
     EXPECT_EQ(call_msg.value, 0x01_bytes32);
     EXPECT_EQ(call_msg.input_size, 0x20);
-    EXPECT_EQ(call_msg.create2_salt, 0x00_bytes32);
 }
 
 TEST_P(evm, create_gas)
 {
     size_t c = 0;
-    for (auto r : {EVMC_HOMESTEAD, EVMC_TANGERINE_WHISTLE})
+    for (const auto r : {EVMC_HOMESTEAD, EVMC_TANGERINE_WHISTLE})
     {
         ++c;
         rev = r;
@@ -111,14 +110,13 @@ TEST_P(evm, create_gas)
 
 TEST_P(evm, create2)
 {
-    rev = EVMC_CONSTANTINOPLE;
+    rev = EVMC_PETERSBURG;
     auto& account = host.accounts[msg.recipient];
     account.set_balance(1);
 
     const bytes call_output{0xa, 0xb, 0xc};
     host.call_result.output_data = call_output.data();
     host.call_result.output_size = call_output.size();
-    host.call_result.create_address = 0xc2010203040506070809010203040506070809ce_address;
     host.call_result.gas_left = 200000;
     execute(300000, sstore(1, create2().value(1).input(0, 0x41).salt(0x5a)));
     EXPECT_GAS_USED(EVMC_SUCCESS, 115817);
@@ -129,15 +127,18 @@ TEST_P(evm, create2)
     EXPECT_EQ(call_msg.gas, 263775);
     EXPECT_EQ(call_msg.value, 0x01_bytes32);
     EXPECT_EQ(call_msg.input_size, 0x41);
-    EXPECT_EQ(call_msg.create2_salt, 0x5a_bytes32);
 
-    EXPECT_EQ(account.storage[0x01_bytes32].current,
-        0x000000000000000000000000c2010203040506070809010203040506070809ce_bytes32);
+    // The VM computes the created address itself: CREATE2 with salt 0x5a over
+    // the 0x41-byte all-zero initcode read from the empty memory.
+    const auto initcode = bytes(0x41, 0);
+    const auto expected_addr =
+        evmone::compute_create2_address(msg.recipient, 0x5a_bytes32, initcode);
+    EXPECT_EQ(account.storage[0x01_bytes32].current, to_bytes32(expected_addr));
 }
 
 TEST_P(evm, create2_salt_cost)
 {
-    rev = EVMC_CONSTANTINOPLE;
+    rev = EVMC_PETERSBURG;
     const auto code = create2().input(0, 0x20);
 
     execute(32021, code);
@@ -155,9 +156,9 @@ TEST_P(evm, create2_salt_cost)
 
 TEST_P(evm, create_balance_too_low)
 {
-    rev = EVMC_CONSTANTINOPLE;
+    rev = EVMC_PETERSBURG;
     host.accounts[msg.recipient].set_balance(1);
-    for (auto op : {OP_CREATE, OP_CREATE2})
+    for (const auto op : {OP_CREATE, OP_CREATE2})
     {
         execute(push(2) + (3 * OP_DUP1) + hex(op) + ret_top());
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
@@ -168,12 +169,13 @@ TEST_P(evm, create_balance_too_low)
 
 TEST_P(evm, create_failure)
 {
-    host.call_result.create_address = 0x00000000000000000000000000000000000000ce_address;
-    const auto create_address =
-        bytes_view{host.call_result.create_address.bytes, sizeof(host.call_result.create_address)};
-    rev = EVMC_CONSTANTINOPLE;
-    for (auto op : {OP_CREATE, OP_CREATE2})
+    rev = EVMC_PETERSBURG;
+    for (const auto op : {OP_CREATE, OP_CREATE2})
     {
+        const auto computed_addr = op == OP_CREATE ?
+                                       evmone::compute_create_address(msg.recipient, 0) :
+                                       evmone::compute_create2_address(msg.recipient, {}, {});
+        const auto create_address = bytes_view{computed_addr.bytes, sizeof(computed_addr)};
         const auto code = push(0) + (3 * OP_DUP1) + op + ret_top();
 
         host.call_result.status_code = EVMC_SUCCESS;
@@ -206,7 +208,7 @@ TEST_P(evm, create_failure)
 TEST_P(evm, call_failing_with_value)
 {
     host.accounts[0x00000000000000000000000000000000000000aa_address] = {};
-    for (auto op : {OP_CALL, OP_CALLCODE})
+    for (const auto op : {OP_CALL, OP_CALLCODE})
     {
         const auto code = push(0xff) + push(0) + OP_DUP2 + OP_DUP2 + push(1) + push(0xaa) +
                           push(0x8000) + op + OP_POP;
@@ -267,10 +269,11 @@ TEST_P(evm, call_with_value_depth_limit)
 
 TEST_P(evm, call_depth_limit)
 {
-    rev = EVMC_CONSTANTINOPLE;
+    rev = EVMC_PETERSBURG;
     msg.depth = 1024;
 
-    for (auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL, OP_CREATE, OP_CREATE2})
+    for (const auto op :
+        {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL, OP_CREATE, OP_CREATE2})
     {
         const auto code = push(0) + 6 * OP_DUP1 + op + ret_top() + OP_INVALID;
         execute(code);
@@ -292,11 +295,11 @@ TEST_P(evm, call_output)
         result_is_correct = r->output_size == sizeof(call_output) && r->output_data == call_output;
     };
 
-    auto code_prefix_output_1 = push(1) + 6 * OP_DUP1 + push("7fffffffffffffff");
-    auto code_prefix_output_0 = push(0) + 6 * OP_DUP1 + push("7fffffffffffffff");
-    auto code_suffix = ret(0, 3);
+    const auto code_prefix_output_1 = push(1) + 6 * OP_DUP1 + push("7fffffffffffffff");
+    const auto code_prefix_output_0 = push(0) + 6 * OP_DUP1 + push("7fffffffffffffff");
+    const auto code_suffix = ret(0, 3);
 
-    for (auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL})
+    for (const auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL})
     {
         result_is_correct = false;
         execute(code_prefix_output_1 + hex(op) + code_suffix);
@@ -324,7 +327,7 @@ TEST_P(evm, call_high_gas)
     rev = EVMC_HOMESTEAD;
     host.accounts[0xaa_address] = {};
 
-    for (auto call_opcode : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL})
+    for (const auto call_opcode : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL})
     {
         execute(5000, 5 * push(0) + push(0xaa) + push(0x134c) + call_opcode);
         EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
@@ -542,9 +545,9 @@ TEST_P(evm, call_with_value_low_gas)
 {
     // Create the call destination account.
     host.accounts[0x0000000000000000000000000000000000000000_address] = {};
-    for (auto call_op : {OP_CALL, OP_CALLCODE})
+    for (const auto call_op : {OP_CALL, OP_CALLCODE})
     {
-        auto code = 4 * push(0) + push(1) + 2 * push(0) + call_op + OP_POP;
+        const auto code = 4 * push(0) + push(1) + 2 * push(0) + call_op + OP_POP;
         execute(9721, code);
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
         EXPECT_EQ(result.gas_left, 2300 - 2);
@@ -555,9 +558,9 @@ TEST_P(evm, call_oog_after_balance_check)
 {
     // Create the call destination account.
     host.accounts[0x0000000000000000000000000000000000000000_address] = {};
-    for (auto op : {OP_CALL, OP_CALLCODE})
+    for (const auto op : {OP_CALL, OP_CALLCODE})
     {
-        auto code = 4 * push(0) + push(1) + 2 * push(0) + op + OP_SELFDESTRUCT;
+        const auto code = 4 * push(0) + push(1) + 2 * push(0) + op + OP_SELFDESTRUCT;
         execute(12420, code);
         EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
     }
@@ -569,7 +572,7 @@ TEST_P(evm, call_oog_after_depth_check)
     host.accounts[0x0000000000000000000000000000000000000000_address] = {};
     msg.depth = 1024;
 
-    for (auto op : {OP_CALL, OP_CALLCODE})
+    for (const auto op : {OP_CALL, OP_CALLCODE})
     {
         const auto code = 4 * push(0) + push(1) + 2 * push(0) + op + OP_SELFDESTRUCT;
         execute(12420, code);
@@ -594,7 +597,7 @@ TEST_P(evm, call_recipient_and_code_address)
     msg.sender = origin;
     msg.recipient = executor;
 
-    for (auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL})
+    for (const auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL})
     {
         const auto code = 5 * push(0) + push(recipient) + push(0) + op;
         execute(100000, code);
@@ -623,7 +626,7 @@ TEST_P(evm, call_value)
     host.accounts[executor].set_balance(passed_value);
     host.accounts[recipient] = {};  // Create the call recipient account.
 
-    for (auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL})
+    for (const auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL})
     {
         const auto has_value_arg = (op == OP_CALL || op == OP_CALLCODE);
         const auto value_cost = has_value_arg ? 9000 : 0;
@@ -649,10 +652,10 @@ TEST_P(evm, call_value)
 
 TEST_P(evm, create_oog_after)
 {
-    rev = EVMC_CONSTANTINOPLE;
-    for (auto op : {OP_CREATE, OP_CREATE2})
+    rev = EVMC_PETERSBURG;
+    for (const auto op : {OP_CREATE, OP_CREATE2})
     {
-        auto code = 4 * push(0) + op + OP_SELFDESTRUCT;
+        const auto code = 4 * push(0) + op + OP_SELFDESTRUCT;
         execute(39000, code);
         EXPECT_STATUS(EVMC_OUT_OF_GAS);
     }
@@ -797,7 +800,10 @@ TEST_P(evm, call_gas_refund_aggregation_different_calls)
 TEST_P(evm, call_gas_refund_aggregation_same_calls)
 {
     rev = EVMC_LONDON;
-    host.accounts[msg.recipient].set_balance(2);
+    // The first CREATE pushes its address, which the second CREATE then pops as its value argument,
+    // the balance must cover it.
+    host.accounts[msg.recipient].balance =
+        intx::be::store<evmc::uint256be>(intx::uint256{1} << 200);
     host.call_result.status_code = EVMC_SUCCESS;
     host.call_result.gas_refund = 1;
 
@@ -808,5 +814,33 @@ TEST_P(evm, call_gas_refund_aggregation_same_calls)
         execute(code_prolog + 2 * op);
         EXPECT_STATUS(EVMC_SUCCESS);
         EXPECT_EQ(result.gas_refund, 2);
+    }
+}
+
+TEST_P(evm, call_delegated_account)
+{
+    rev = EVMC_PRAGUE;
+    constexpr auto callee = 0xca11ee_address;
+    constexpr auto delegate = 0xde1e_address;
+    const auto magic = bytes{0xef, 0x01, 0x00};
+    const auto designation = magic + bytes{delegate};
+
+    // The exact designation delegates the call to the delegate's code.
+    host.accounts[callee].code = designation;
+    execute(call(callee));
+    ASSERT_EQ(host.recorded_calls.size(), 1);
+    EXPECT_EQ(host.recorded_calls.back().flags & EVMC_DELEGATED, EVMC_DELEGATED);
+    EXPECT_EQ(host.recorded_calls.back().code_address, delegate);
+
+    // Code of other size starting with the magic is not a delegation.
+    for (const auto& code :
+        {designation + bytes{0x00}, designation.substr(0, designation.size() - 1), magic})
+    {
+        host.accounts[callee].code = code;
+        host.recorded_calls.clear();
+        execute(call(callee));
+        ASSERT_EQ(host.recorded_calls.size(), 1);
+        EXPECT_EQ(host.recorded_calls.back().flags & EVMC_DELEGATED, 0);
+        EXPECT_EQ(host.recorded_calls.back().code_address, callee);
     }
 }

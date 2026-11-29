@@ -6,7 +6,8 @@ include(blst)
 
 add_library(evmone_precompiles STATIC)
 add_library(evmone::precompiles ALIAS evmone_precompiles)
-target_link_libraries(evmone_precompiles PUBLIC evmc::evmc_cpp PRIVATE evmone::evmmax blst::blst)
+target_link_libraries(evmone_precompiles PUBLIC evmc::evmc_cpp intx::intx PRIVATE blst::blst)
+target_compile_features(evmone_precompiles PUBLIC cxx_std_23)
 target_include_directories(evmone_precompiles INTERFACE ..)
 target_sources(
     evmone_precompiles PRIVATE
@@ -18,15 +19,19 @@ target_sources(
     bn254.cpp
     ecc.hpp
     hash_types.h
+    int_bytes.hpp
     keccak.h
     keccak.hpp
-    keccak.c
+    keccak.cpp
     pairing/bn254/fields.hpp
     pairing/bn254/pairing.cpp
     pairing/bn254/utils.hpp
     pairing/field_template.hpp
+    modarith.hpp
     modexp.hpp
     modexp.cpp
+    mulmod.hpp
+    mulmod.cpp
     ripemd160.hpp
     ripemd160.cpp
     secp256k1.hpp
@@ -37,4 +42,12 @@ target_sources(
     sha256.cpp
     kzg.hpp
     kzg.cpp
+    kzg_precomputed_lines.hpp
+    kzg_precomputed_lines.cpp
+)
+
+# Enable optimizations in the cryptography code also in Debug builds, otherwise it is very slow.
+target_compile_options(
+    evmone_precompiles PRIVATE
+    $<$<AND:$<CONFIG:Debug>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:-O1>
 )

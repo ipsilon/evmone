@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "baseline.hpp"
+#include "constants.hpp"
 #include "execution_state.hpp"
 #include "instructions_traits.hpp"
 #include "instructions_xmacro.hpp"
@@ -41,6 +41,9 @@ public:
 
     /// Assigns the value to the stack top and moves the stack top pointer up.
     void push(const uint256& value) noexcept { *m_end++ = value; }
+
+    /// Assigns the 64-bit value to the stack top and moves the stack top pointer up.
+    void push(uint64_t value) noexcept { *m_end++ = value; }
 };
 
 
@@ -54,6 +57,46 @@ struct Result
 /// Instruction result indicating that execution terminates unconditionally.
 struct TermResult : Result
 {};
+
+
+/// Swap two values.
+constexpr void fast_swap(uint256& x, uint256& y) noexcept
+{
+    // The simple std::swap(stack.top(), stack[N]) is not used to work around
+    // clang missed optimization: https://github.com/llvm/llvm-project/issues/59116
+    // TODO(clang): Check if #59116 bug fix has been released.
+
+    const auto t0 = x[0];
+    const auto t1 = x[1];
+    const auto t2 = x[2];
+    const auto t3 = x[3];
+    x = y;
+    y[0] = t0;
+    y[1] = t1;
+    y[2] = t2;
+    y[3] = t3;
+}
+
+/// Decode DUPN/SWAPN immediate. Returns the stack depth n [17–235],
+/// or std::nullopt if the immediate is in the forbidden range [0x5b–0x7f].
+constexpr std::optional<int> decode_dupn_swapn_imm(uint8_t imm) noexcept
+{
+    if (imm >= 0x5b && imm <= 0x7f)
+        return std::nullopt;
+    return static_cast<uint8_t>(imm + 0x91);
+}
+
+/// Decode EXCHANGE immediate. Returns the pair (n, m) with 1 <= n < m and n + m <= 30,
+/// or std::nullopt if the immediate is in the forbidden range [0x52–0x7f].
+constexpr std::optional<std::pair<int, int>> decode_exchange_imm(uint8_t imm) noexcept
+{
+    if (imm >= 0x52 && imm <= 0x7f)
+        return std::nullopt;
+    const auto k = imm ^ 0x8f;
+    const auto q = k / 16;
+    const auto r = k % 16;
+    return (q < r) ? std::pair{q + 1, r + 1} : std::pair{r + 1, 29 - q};
+}
 
 constexpr auto max_buffer_size = std::numeric_limits<uint32_t>::max();
 
@@ -74,18 +117,12 @@ constexpr int64_t copy_cost(uint64_t size_in_bytes) noexcept
     return num_words(size_in_bytes) * WordCopyCost;
 }
 
-/// Grows EVM memory and checks its cost.
-///
-/// This function should not be inlined because this may affect other inlining decisions:
-/// - making check_memory() too costly to inline,
-/// - making mload()/mstore()/mstore8() too costly to inline.
-///
-/// TODO: This function should be moved to Memory class.
-[[gnu::noinline]] inline int64_t grow_memory(
+/// Grows EVM memory and checks its cost: any growth, the general case of grow_memory().
+[[gnu::noinline]] inline int64_t grow_memory_general(
     int64_t gas_left, Memory& memory, uint64_t new_size) noexcept
 {
     // This implementation recomputes memory.size(). This value is already known to the caller
-    // and can be passed as a parameter, but this make no difference to the performance.
+    // and can be passed as a parameter, but this makes no difference to the performance.
 
     const auto new_words = num_words(new_size);
     const auto current_words = static_cast<int64_t>(memory.size() / word_size);
@@ -94,18 +131,56 @@ constexpr int64_t copy_cost(uint64_t size_in_bytes) noexcept
     const auto cost = new_cost - current_cost;
 
     gas_left -= cost;
+    // TODO: With 32-bit size_t, a new size of 2^32 bytes or more wraps around here and the memory
+    // access goes out of bounds. This needs about 3.5e13 gas, far above real gas limits.
     if (gas_left >= 0) [[likely]]
         memory.grow(static_cast<size_t>(new_words * word_size));
     return gas_left;
+}
+
+/// Grows EVM memory and checks its cost.
+///
+/// This function should not be inlined because this may affect other inlining decisions:
+/// - making check_memory() too costly to inline,
+/// - making mload()/mstore()/mstore8() too costly to inline.
+///
+/// The most common growth, by one word within the capacity, is made here. Any other goes to
+/// grow_memory_general(), out of line, so that this function saves no callee-saved registers.
+///
+/// @param new_size  The memory size needed, larger than the current one.
+///
+/// TODO: This function should be moved to Memory class.
+[[gnu::noinline]] inline int64_t grow_memory(
+    int64_t gas_left, Memory& memory, uint64_t new_size) noexcept
+{
+    const auto size = memory.size();
+    assert(new_size > size);
+    if (new_size <= size + word_size && size + word_size <= memory.capacity()) [[likely]]
+    {
+        // From n to n + 1 words the memory cost grows by 3 + (n + 1)^2 / 512 - n^2 / 512.
+        // With n^2 = 512q + r, (n + 1)^2 = 512q + r + 2n + 1, so the growth is
+        // (r + 2n + 1 + 3 * 512) / 512. Only r = n^2 % 512 is needed, so n^2 may wrap around
+        // and 32-bit arithmetic is exact: offsets and sizes are limited to 32 bits, so the
+        // memory has at most 2^28 words.
+        const auto n = static_cast<uint32_t>(size / word_size);
+        const auto cost = (n * n % 512 + 2 * n + 1 + 3 * 512) / 512;
+        gas_left -= int64_t{cost};
+        // TODO: An MSTORE starting at the memory end overwrites the whole new word, so its growth
+        // could skip the zeroing, in a path of its own that knows the offset. MSTORE makes nearly
+        // all the growths (MLOAD rarely grows the memory).
+        if (gas_left >= 0) [[likely]]
+            memory.grow(size + word_size);
+        return gas_left;
+    }
+    return grow_memory_general(gas_left, memory, new_size);
 }
 
 /// Check memory requirements of a reasonable size.
 inline bool check_memory(
     int64_t& gas_left, Memory& memory, const uint256& offset, uint64_t size) noexcept
 {
-    // TODO: This should be done in intx.
-    // There is "branchless" variant of this using | instead of ||, but benchmarks difference
-    // is within noise. This should be decided when moving the implementation to intx.
+    // Not offset > max_buffer_size: the branch-free intx comparison takes more instructions
+    // with GCC, and this check almost never fails, so its branches are predicted.
     if (((offset[3] | offset[2] | offset[1]) != 0) || (offset[0] > max_buffer_size))
         return false;
 
@@ -129,7 +204,7 @@ inline bool check_memory(
 
     // This check has 3 same word checks with the check above.
     // However, compilers do decent although not perfect job unifying common instructions.
-    // TODO: This should be done in intx.
+    // Not size > max_buffer_size, as in the offset check.
     if (((size[3] | size[2] | size[1]) != 0) || (size[0] > max_buffer_size))
         return false;
 
@@ -178,25 +253,25 @@ inline void sub(StackTop stack) noexcept
 inline void div(StackTop stack) noexcept
 {
     auto& v = stack[1];
-    v = v != 0 ? stack[0] / v : 0;
+    v = stack[0] / v;
 }
 
 inline void sdiv(StackTop stack) noexcept
 {
     auto& v = stack[1];
-    v = v != 0 ? intx::sdivrem(stack[0], v).quot : 0;
+    v = intx::sdivrem(stack[0], v).quot;
 }
 
 inline void mod(StackTop stack) noexcept
 {
     auto& v = stack[1];
-    v = v != 0 ? stack[0] % v : 0;
+    v = stack[0] % v;
 }
 
 inline void smod(StackTop stack) noexcept
 {
     auto& v = stack[1];
-    v = v != 0 ? intx::sdivrem(stack[0], v).rem : 0;
+    v = intx::sdivrem(stack[0], v).rem;
 }
 
 inline void addmod(StackTop stack) noexcept
@@ -204,7 +279,7 @@ inline void addmod(StackTop stack) noexcept
     const auto& x = stack.pop();
     const auto& y = stack.pop();
     auto& m = stack.top();
-    m = m != 0 ? intx::addmod(x, y, m) : 0;
+    m = intx::addmod(x, y, m);
 }
 
 inline void mulmod(StackTop stack) noexcept
@@ -212,7 +287,7 @@ inline void mulmod(StackTop stack) noexcept
     const auto& x = stack[0];
     const auto& y = stack[1];
     auto& m = stack[2];
-    m = m != 0 ? intx::mulmod(x, y, m) : 0;
+    m = intx::mulmod(x, y, m);
 }
 
 inline Result exp(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
@@ -267,35 +342,35 @@ inline void signextend(StackTop stack) noexcept
 inline void lt(StackTop stack) noexcept
 {
     const auto& x = stack.pop();
-    stack[0] = x < stack[0];
+    stack[0] = uint64_t{x < stack[0]};
 }
 
 inline void gt(StackTop stack) noexcept
 {
     const auto& x = stack.pop();
-    stack[0] = stack[0] < x;  // Arguments are swapped and < is used.
+    stack[0] = uint64_t{stack[0] < x};  // Arguments are swapped and < is used.
 }
 
 inline void slt(StackTop stack) noexcept
 {
     const auto& x = stack.pop();
-    stack[0] = slt(x, stack[0]);
+    stack[0] = uint64_t{slt(x, stack[0])};
 }
 
 inline void sgt(StackTop stack) noexcept
 {
     const auto& x = stack.pop();
-    stack[0] = slt(stack[0], x);  // Arguments are swapped and SLT is used.
+    stack[0] = uint64_t{slt(stack[0], x)};  // Arguments are swapped and SLT is used.
 }
 
 inline void eq(StackTop stack) noexcept
 {
-    stack[1] = stack[0] == stack[1];
+    stack[1] = uint64_t{stack[0] == stack[1]};
 }
 
 inline void iszero(StackTop stack) noexcept
 {
-    stack.top() = stack.top() == 0;
+    stack.top() = uint64_t{stack.top() == 0};
 }
 
 inline void and_(StackTop stack) noexcept
@@ -393,7 +468,7 @@ inline Result balance(StackTop stack, int64_t gas_left, ExecutionState& state) n
 
     if (state.rev >= EVMC_BERLIN && state.host.access_account(addr) == EVMC_ACCESS_COLD)
     {
-        if ((gas_left -= instr::additional_cold_account_access_cost) < 0)
+        if ((gas_left -= additional_cold_account_access(state.rev)) < 0)
             return {EVMC_OUT_OF_GAS, gas_left};
     }
 
@@ -418,20 +493,29 @@ inline void callvalue(StackTop stack, ExecutionState& state) noexcept
 
 inline void calldataload(StackTop stack, ExecutionState& state) noexcept
 {
-    auto& index = stack.top();
+    auto& index256 = stack.top();
+    const auto index = index256[0];
+    const auto high = index256[3] | index256[2] | index256[1];
+    const auto input_size = state.msg->input_size;
 
-    if (state.msg->input_size < index)
-        index = 0;
+    if (high != 0 || index >= input_size) [[unlikely]]
+    {
+        index256 = 0;
+    }
+    else if (input_size - index >= 32) [[likely]]
+    {
+        // The whole word is in the input.
+        index256 = intx::be::unsafe::load<uint256>(&state.msg->input_data[index]);
+    }
     else
     {
+        // The input ends inside the word: the rest of it is zeros.
+        // TODO: If we can cheaply add or guarantee padding after the input,
+        // the tail can be loaded as a full word and masked.
         const auto begin = static_cast<size_t>(index);
-        const auto end = std::min(begin + 32, state.msg->input_size);
-
         uint8_t data[32] = {};
-        for (size_t i = 0; i < (end - begin); ++i)
-            data[i] = state.msg->input_data[begin + i];
-
-        index = intx::be::load<uint256>(data);
+        std::memcpy(data, &state.msg->input_data[begin], input_size - begin);
+        index256 = intx::be::load<uint256>(data);
     }
 }
 
@@ -449,11 +533,11 @@ inline Result calldatacopy(StackTop stack, int64_t gas_left, ExecutionState& sta
     if (!check_memory(gas_left, state.memory, mem_index, size))
         return {EVMC_OUT_OF_GAS, gas_left};
 
-    auto dst = static_cast<size_t>(mem_index);
-    auto src = state.msg->input_size < input_index ? state.msg->input_size :
-                                                     static_cast<size_t>(input_index);
-    auto s = static_cast<size_t>(size);
-    auto copy_size = std::min(s, state.msg->input_size - src);
+    const auto dst = static_cast<size_t>(mem_index);
+    const auto src = state.msg->input_size < input_index ? state.msg->input_size :
+                                                           static_cast<size_t>(input_index);
+    const auto s = static_cast<size_t>(size);
+    const auto copy_size = std::min(s, state.msg->input_size - src);
 
     if (const auto cost = copy_cost(s); (gas_left -= cost) < 0)
         return {EVMC_OUT_OF_GAS, gas_left};
@@ -469,7 +553,7 @@ inline Result calldatacopy(StackTop stack, int64_t gas_left, ExecutionState& sta
 
 inline void codesize(StackTop stack, ExecutionState& state) noexcept
 {
-    stack.push(state.original_code.size());
+    stack.push(state.code.size());
 }
 
 inline Result codecopy(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
@@ -483,7 +567,7 @@ inline Result codecopy(StackTop stack, int64_t gas_left, ExecutionState& state) 
     if (!check_memory(gas_left, state.memory, mem_index, size))
         return {EVMC_OUT_OF_GAS, gas_left};
 
-    const auto code_size = state.original_code.size();
+    const auto code_size = state.code.size();
     const auto dst = static_cast<size_t>(mem_index);
     const auto src = code_size < input_index ? code_size : static_cast<size_t>(input_index);
     const auto s = static_cast<size_t>(size);
@@ -494,7 +578,7 @@ inline Result codecopy(StackTop stack, int64_t gas_left, ExecutionState& state) 
 
     // TODO: Add unit tests for each combination of conditions.
     if (copy_size > 0)
-        std::memcpy(&state.memory[dst], &state.original_code[src], copy_size);
+        std::memcpy(&state.memory[dst], &state.code[src], copy_size);
 
     if (s - copy_size > 0)
         std::memset(&state.memory[dst + copy_size], 0, s - copy_size);
@@ -528,6 +612,11 @@ inline void blobbasefee(StackTop stack, ExecutionState& state) noexcept
     stack.push(intx::be::load<uint256>(state.get_tx_context().blob_base_fee));
 }
 
+inline void slotnum(StackTop stack, ExecutionState& state) noexcept
+{
+    stack.push(state.get_tx_context().block_slot_number);
+}
+
 inline Result extcodesize(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
 {
     auto& x = stack.top();
@@ -535,7 +624,7 @@ inline Result extcodesize(StackTop stack, int64_t gas_left, ExecutionState& stat
 
     if (state.rev >= EVMC_BERLIN && state.host.access_account(addr) == EVMC_ACCESS_COLD)
     {
-        if ((gas_left -= instr::additional_cold_account_access_cost) < 0)
+        if ((gas_left -= additional_cold_account_access(state.rev)) < 0)
             return {EVMC_OUT_OF_GAS, gas_left};
     }
 
@@ -559,19 +648,19 @@ inline Result extcodecopy(StackTop stack, int64_t gas_left, ExecutionState& stat
 
     if (state.rev >= EVMC_BERLIN && state.host.access_account(addr) == EVMC_ACCESS_COLD)
     {
-        if ((gas_left -= instr::additional_cold_account_access_cost) < 0)
+        if ((gas_left -= additional_cold_account_access(state.rev)) < 0)
             return {EVMC_OUT_OF_GAS, gas_left};
     }
 
-    if (s > 0)
-    {
-        const auto src =
-            (max_buffer_size < input_index) ? max_buffer_size : static_cast<size_t>(input_index);
-        const auto dst = static_cast<size_t>(mem_index);
-        const auto num_bytes_copied = state.host.copy_code(addr, src, &state.memory[dst], s);
-        if (const auto num_bytes_to_clear = s - num_bytes_copied; num_bytes_to_clear > 0)
-            std::memset(&state.memory[dst + num_bytes_copied], 0, num_bytes_to_clear);
-    }
+    // The account is read even for a 0-byte copy, whose memory offset may be out of bounds.
+    const auto src =
+        (max_buffer_size < input_index) ? max_buffer_size : static_cast<size_t>(input_index);
+    const auto dst = static_cast<size_t>(mem_index);
+    const auto num_bytes_copied =
+        state.host.copy_code(addr, src, s != 0 ? &state.memory[dst] : nullptr, s);
+    assert(num_bytes_copied <= s);
+    if (const auto num_bytes_to_clear = s - num_bytes_copied; num_bytes_to_clear > 0)
+        std::memset(&state.memory[dst + num_bytes_copied], 0, num_bytes_to_clear);
 
     return {EVMC_SUCCESS, gas_left};
 }
@@ -590,12 +679,12 @@ inline Result returndatacopy(StackTop stack, int64_t gas_left, ExecutionState& s
     if (!check_memory(gas_left, state.memory, mem_index, size))
         return {EVMC_OUT_OF_GAS, gas_left};
 
-    auto dst = static_cast<size_t>(mem_index);
-    auto s = static_cast<size_t>(size);
+    const auto dst = static_cast<size_t>(mem_index);
+    const auto s = static_cast<size_t>(size);
 
     if (state.return_data.size() < input_index)
         return {EVMC_INVALID_MEMORY_ACCESS, gas_left};
-    auto src = static_cast<size_t>(input_index);
+    const auto src = static_cast<size_t>(input_index);
 
     if (src + s > state.return_data.size())
         return {EVMC_INVALID_MEMORY_ACCESS, gas_left};
@@ -616,7 +705,7 @@ inline Result extcodehash(StackTop stack, int64_t gas_left, ExecutionState& stat
 
     if (state.rev >= EVMC_BERLIN && state.host.access_account(addr) == EVMC_ACCESS_COLD)
     {
-        if ((gas_left -= instr::additional_cold_account_access_cost) < 0)
+        if ((gas_left -= additional_cold_account_access(state.rev)) < 0)
             return {EVMC_OUT_OF_GAS, gas_left};
     }
 
@@ -718,22 +807,25 @@ Result sstore(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept;
 inline code_iterator jump_impl(ExecutionState& state, const uint256& dst) noexcept
 {
     const auto hi_part_is_nonzero = (dst[3] | dst[2] | dst[1]) != 0;
-    if (hi_part_is_nonzero || !state.analysis.baseline->check_jumpdest(dst[0])) [[unlikely]]
+    if (hi_part_is_nonzero || dst[0] >= state.code.size() ||
+        !state.jumpdest_bitset.test(static_cast<size_t>(dst[0]))) [[unlikely]]
     {
         state.status = EVMC_BAD_JUMP_DESTINATION;
         return nullptr;
     }
 
-    return &state.analysis.baseline->executable_code()[static_cast<size_t>(dst[0])];
+    // The code is never null, so the dispatch loop need not test the returned target for null.
+    INTX_REQUIRE(state.code.data() != nullptr);
+    return &state.code[static_cast<size_t>(dst[0])];
 }
 
-/// JUMP instruction implementation using baseline::CodeAnalysis.
+/// JUMP instruction implementation.
 inline code_iterator jump(StackTop stack, ExecutionState& state, code_iterator /*pos*/) noexcept
 {
     return jump_impl(state, stack.pop());
 }
 
-/// JUMPI instruction implementation using baseline::CodeAnalysis.
+/// JUMPI instruction implementation.
 inline code_iterator jumpi(StackTop stack, ExecutionState& state, code_iterator pos) noexcept
 {
     const auto& dst = stack.pop();
@@ -743,7 +835,7 @@ inline code_iterator jumpi(StackTop stack, ExecutionState& state, code_iterator 
 
 inline code_iterator pc(StackTop stack, ExecutionState& state, code_iterator pos) noexcept
 {
-    stack.push(static_cast<uint64_t>(pos - state.analysis.baseline->executable_code().data()));
+    stack.push(static_cast<uint64_t>(pos - state.code.data()));
     return pos + 1;
 }
 
@@ -754,7 +846,7 @@ inline void msize(StackTop stack, ExecutionState& state) noexcept
 
 inline Result gas(StackTop stack, int64_t gas_left, ExecutionState& /*state*/) noexcept
 {
-    stack.push(gas_left);
+    stack.push(static_cast<uint64_t>(gas_left));
     return {EVMC_SUCCESS, gas_left};
 }
 
@@ -769,7 +861,7 @@ inline void tload(StackTop stack, ExecutionState& state) noexcept
 inline Result tstore(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
 {
     if (state.in_static_mode())
-        return {EVMC_STATIC_MODE_VIOLATION, 0};
+        return {EVMC_STATIC_MODE_VIOLATION, gas_left};
 
     const auto key = intx::be::store<evmc::bytes32>(stack.pop());
     const auto value = intx::be::store<evmc::bytes32>(stack.pop());
@@ -867,22 +959,67 @@ template <int N>
 inline void swap(StackTop stack) noexcept
 {
     static_assert(N >= 1 && N <= 16);
+    fast_swap(stack.top(), stack[N]);
+}
 
-    // The simple std::swap(stack.top(), stack[N]) is not used to workaround
-    // clang missed optimization: https://github.com/llvm/llvm-project/issues/59116
-    // TODO(clang): Check if #59116 bug fix has been released.
+inline code_iterator dupn(StackTop stack, ExecutionState& state, code_iterator pos) noexcept
+{
+    const auto n = decode_dupn_swapn_imm(pos[1]);
+    if (!n)
+    {
+        state.status = EVMC_UNDEFINED_INSTRUCTION;
+        return nullptr;
+    }
 
-    auto& a = stack[N];
-    auto& t = stack.top();
-    auto t0 = t[0];
-    auto t1 = t[1];
-    auto t2 = t[2];
-    auto t3 = t[3];
-    t = a;
-    a[0] = t0;
-    a[1] = t1;
-    a[2] = t2;
-    a[3] = t3;
+    // Stack overflow is checked by check_requirements() (stack_height_change=+1).
+    const auto stack_size = stack.end() - state.stack_space.bottom();
+    if (*n > stack_size)
+    {
+        state.status = EVMC_STACK_UNDERFLOW;
+        return nullptr;
+    }
+
+    stack.push(stack[*n - 1]);
+    return pos + 2;
+}
+
+inline code_iterator swapn(StackTop stack, ExecutionState& state, code_iterator pos) noexcept
+{
+    const auto n = decode_dupn_swapn_imm(pos[1]);
+    if (!n)
+    {
+        state.status = EVMC_UNDEFINED_INSTRUCTION;
+        return nullptr;
+    }
+
+    if (const auto stack_size = stack.end() - state.stack_space.bottom(); *n >= stack_size)
+    {
+        state.status = EVMC_STACK_UNDERFLOW;
+        return nullptr;
+    }
+
+    fast_swap(stack.top(), stack[*n]);
+    return pos + 2;
+}
+
+inline code_iterator exchange(StackTop stack, ExecutionState& state, code_iterator pos) noexcept
+{
+    const auto decoded = decode_exchange_imm(pos[1]);
+    if (!decoded)
+    {
+        state.status = EVMC_UNDEFINED_INSTRUCTION;
+        return nullptr;
+    }
+
+    const auto [n, m] = *decoded;
+    if (const auto stack_size = stack.end() - state.stack_space.bottom(); m >= stack_size)
+    {
+        state.status = EVMC_STACK_UNDERFLOW;
+        return nullptr;
+    }
+
+    fast_swap(stack[n], stack[m]);
+    return pos + 2;
 }
 
 inline Result mcopy(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
@@ -913,7 +1050,7 @@ inline Result log(StackTop stack, int64_t gas_left, ExecutionState& state) noexc
     static_assert(NumTopics <= 4);
 
     if (state.in_static_mode())
-        return {EVMC_STATIC_MODE_VIOLATION, 0};
+        return {EVMC_STATIC_MODE_VIOLATION, gas_left};
 
     const auto& offset = stack.pop();
     const auto& size = stack.pop();
@@ -924,7 +1061,7 @@ inline Result log(StackTop stack, int64_t gas_left, ExecutionState& state) noexc
     const auto o = static_cast<size_t>(offset);
     const auto s = static_cast<size_t>(size);
 
-    const auto cost = int64_t(s) * 8;
+    const auto cost = static_cast<int64_t>(s) * 8;
     if ((gas_left -= cost) < 0)
         return {EVMC_OUT_OF_GAS, gas_left};
 
@@ -979,7 +1116,7 @@ inline TermResult selfdestruct(StackTop stack, int64_t gas_left, ExecutionState&
 
     if (state.rev >= EVMC_BERLIN && state.host.access_account(beneficiary) == EVMC_ACCESS_COLD)
     {
-        if ((gas_left -= instr::cold_account_access_cost) < 0)
+        if ((gas_left -= cold_account_access(state.rev)) < 0)
             return {EVMC_OUT_OF_GAS, gas_left};
     }
 
@@ -991,17 +1128,29 @@ inline TermResult selfdestruct(StackTop stack, int64_t gas_left, ExecutionState&
             // sending value to a non-existing account.
             if (!state.host.account_exists(beneficiary))
             {
-                if ((gas_left -= 25000) < 0)
-                    return {EVMC_OUT_OF_GAS, gas_left};
+                if (state.rev >= EVMC_AMSTERDAM)
+                {
+                    // Balance update costs ACCOUNT_WRITE, charged first so in case of OOG
+                    // the state-gas is not consumed.
+                    if ((gas_left -= ACCOUNT_WRITE) < 0)
+                        return {EVMC_OUT_OF_GAS, gas_left};
+                    if (!state.state_gas.charge(gas_left, NEW_ACCOUNT_STATE_GAS))
+                        return {EVMC_OUT_OF_GAS, gas_left};
+                }
+                else
+                {
+                    if ((gas_left -= 25000) < 0)
+                        return {EVMC_OUT_OF_GAS, gas_left};
+                }
             }
         }
     }
 
-    if (state.host.selfdestruct(state.msg->recipient, beneficiary))
-    {
-        if (state.rev < EVMC_LONDON)
-            state.gas_refund += 24000;
-    }
+    const auto first_time = state.host.selfdestruct(state.msg->recipient, beneficiary);
+
+    if (first_time && state.rev < EVMC_LONDON)
+        state.gas_refund += 24000;
+
     return {EVMC_SUCCESS, gas_left};
 }
 

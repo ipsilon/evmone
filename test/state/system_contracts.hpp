@@ -4,7 +4,10 @@
 #pragma once
 
 #include "requests.hpp"
+#include "transaction.hpp"
 #include <evmc/evmc.hpp>
+#include <system_error>
+#include <variant>
 
 namespace evmone::state
 {
@@ -24,6 +27,13 @@ constexpr auto WITHDRAWAL_REQUEST_ADDRESS = 0x00000961EF480EB55E80D19AD83579A64C
 
 /// The address of the system contract processing consolidations (EIP-7251).
 constexpr auto CONSOLIDATION_REQUEST_ADDRESS = 0x0000BBDDC7CE488642FB579F8B00F3A590007251_address;
+
+/// The address of the system contract processing builder deposits (EIP-8282).
+constexpr auto BUILDER_DEPOSIT_CONTRACT_ADDRESS =
+    0x0000BFF46984E3725691FA540A8C7589300D8282_address;
+
+/// The address of the system contract processing builder exits (EIP-8282).
+constexpr auto BUILDER_EXIT_CONTRACT_ADDRESS = 0x000064D678505AD48F8CCB093BC65613800E8282_address;
 
 struct BlockInfo;
 struct StateDiff;
@@ -49,7 +59,13 @@ struct RequestsResult
 ///
 /// Executes code of pre-defined accounts via pseudo-transaction from the system sender (0xff...fe).
 /// The sender's nonce is not increased.
-/// @return The collected requests and state diff or std::nullopt if the execution has failed.
-[[nodiscard]] std::optional<RequestsResult> system_call_block_end(const StateView& state_view,
-    const BlockInfo& block, const BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm);
+/// @return The collected requests and state diff, or the error code identifying why the block
+///         requests collection failed.
+[[nodiscard]] std::variant<RequestsResult, std::error_code> system_call_block_end(
+    const StateView& state_view, const BlockInfo& block, const BlockHashes& block_hashes,
+    evmc_revision rev, evmc::VM& vm);
+
+/// Emit an ETH transfer log (LOG3) from SYSTEM_ADDRESS for a value transfer (EIP-7708).
+void emit_transfer_log(
+    std::vector<Log>& logs, const address& sender, const address& recipient, const uint256& amount);
 }  // namespace evmone::state

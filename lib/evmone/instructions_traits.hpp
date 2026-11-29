@@ -4,6 +4,7 @@
 #pragma once
 
 #include "instructions_opcodes.hpp"
+#include <evmc/evmc.hpp>
 #include <array>
 #include <optional>
 
@@ -12,18 +13,33 @@ namespace evmone::instr
 /// The special gas cost value marking an EVM instruction as "undefined".
 constexpr int16_t undefined = -1;
 
-/// EIP-2929 constants (https://eips.ethereum.org/EIPS/eip-2929).
+/// State-access cost constants (EIP-2929, EIP-8038).
 /// @{
-inline constexpr auto cold_sload_cost = 2100;
-inline constexpr auto cold_account_access_cost = 2600;
-inline constexpr auto warm_storage_read_cost = 100;
+inline constexpr auto WARM_ACCESS = 100;
+inline constexpr auto COLD_STORAGE_ACCESS = 2100;
+inline constexpr auto COLD_ACCOUNT_ACCESS = 2600;
+inline constexpr auto COLD_ACCOUNT_ACCESS_AMSTERDAM = 3000;
+inline constexpr auto ACCOUNT_WRITE = 9000;
+inline constexpr auto STORAGE_WRITE = 10000;
+inline constexpr auto CREATE_ACCESS = ACCOUNT_WRITE + COLD_ACCOUNT_ACCESS_AMSTERDAM;
 
-/// Additional cold account access cost.
+/// The full cold-account-access cost for the given revision.
+constexpr auto cold_account_access(evmc_revision rev) noexcept
+{
+    return rev >= EVMC_AMSTERDAM ? COLD_ACCOUNT_ACCESS_AMSTERDAM : COLD_ACCOUNT_ACCESS;
+}
+
+/// Additional cold account access cost over the unconditionally-charged warm cost.
 ///
-/// The warm access cost is unconditionally applied for every account access instruction.
+/// The warm access cost is part of the base cost of every account access instruction.
 /// If the access turns out to be cold, this cost must be applied additionally.
-inline constexpr auto additional_cold_account_access_cost =
-    cold_account_access_cost - warm_storage_read_cost;
+constexpr auto additional_cold_account_access(evmc_revision rev) noexcept
+{
+    return cold_account_access(rev) - WARM_ACCESS;
+}
+
+/// Additional cold storage access cost over the unconditionally-charged warm cost.
+inline constexpr auto ADDITIONAL_COLD_STORAGE_ACCESS = COLD_STORAGE_ACCESS - WARM_ACCESS;
 /// @}
 
 
@@ -32,7 +48,7 @@ using GasCostTable = std::array<std::array<int16_t, 256>, EVMC_MAX_REVISION + 1>
 
 /// The EVM revision specific table of EVM instructions gas costs. For instructions undefined
 /// in given EVM revision, the value is instr::undefined.
-constexpr inline GasCostTable gas_costs = []() noexcept {
+constexpr inline GasCostTable gas_costs = [] noexcept {
     GasCostTable table{};
 
     for (auto& t : table[EVMC_FRONTIER])
@@ -128,14 +144,12 @@ constexpr inline GasCostTable gas_costs = []() noexcept {
     table[EVMC_BYZANTIUM][OP_STATICCALL] = 700;
     table[EVMC_BYZANTIUM][OP_REVERT] = 0;
 
-    table[EVMC_CONSTANTINOPLE] = table[EVMC_BYZANTIUM];
-    table[EVMC_CONSTANTINOPLE][OP_SHL] = 3;
-    table[EVMC_CONSTANTINOPLE][OP_SHR] = 3;
-    table[EVMC_CONSTANTINOPLE][OP_SAR] = 3;
-    table[EVMC_CONSTANTINOPLE][OP_EXTCODEHASH] = 400;
-    table[EVMC_CONSTANTINOPLE][OP_CREATE2] = 32000;
-
-    table[EVMC_PETERSBURG] = table[EVMC_CONSTANTINOPLE];
+    table[EVMC_PETERSBURG] = table[EVMC_BYZANTIUM];
+    table[EVMC_PETERSBURG][OP_SHL] = 3;
+    table[EVMC_PETERSBURG][OP_SHR] = 3;
+    table[EVMC_PETERSBURG][OP_SAR] = 3;
+    table[EVMC_PETERSBURG][OP_EXTCODEHASH] = 400;
+    table[EVMC_PETERSBURG][OP_CREATE2] = 32000;
 
     table[EVMC_ISTANBUL] = table[EVMC_PETERSBURG];
     table[EVMC_ISTANBUL][OP_BALANCE] = 700;
@@ -145,15 +159,15 @@ constexpr inline GasCostTable gas_costs = []() noexcept {
     table[EVMC_ISTANBUL][OP_SLOAD] = 800;
 
     table[EVMC_BERLIN] = table[EVMC_ISTANBUL];
-    table[EVMC_BERLIN][OP_EXTCODESIZE] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_EXTCODECOPY] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_EXTCODEHASH] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_BALANCE] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_CALL] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_CALLCODE] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_DELEGATECALL] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_STATICCALL] = warm_storage_read_cost;
-    table[EVMC_BERLIN][OP_SLOAD] = warm_storage_read_cost;
+    table[EVMC_BERLIN][OP_EXTCODESIZE] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_EXTCODECOPY] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_EXTCODEHASH] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_BALANCE] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_CALL] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_CALLCODE] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_DELEGATECALL] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_STATICCALL] = WARM_ACCESS;
+    table[EVMC_BERLIN][OP_SLOAD] = WARM_ACCESS;
 
     table[EVMC_LONDON] = table[EVMC_BERLIN];
     table[EVMC_LONDON][OP_BASEFEE] = 2;
@@ -166,8 +180,8 @@ constexpr inline GasCostTable gas_costs = []() noexcept {
     table[EVMC_CANCUN] = table[EVMC_SHANGHAI];
     table[EVMC_CANCUN][OP_BLOBHASH] = 3;
     table[EVMC_CANCUN][OP_BLOBBASEFEE] = 2;
-    table[EVMC_CANCUN][OP_TLOAD] = warm_storage_read_cost;
-    table[EVMC_CANCUN][OP_TSTORE] = warm_storage_read_cost;
+    table[EVMC_CANCUN][OP_TLOAD] = WARM_ACCESS;
+    table[EVMC_CANCUN][OP_TSTORE] = WARM_ACCESS;
     table[EVMC_CANCUN][OP_MCOPY] = 3;
 
     table[EVMC_PRAGUE] = table[EVMC_CANCUN];
@@ -175,7 +189,17 @@ constexpr inline GasCostTable gas_costs = []() noexcept {
     table[EVMC_OSAKA] = table[EVMC_PRAGUE];
     table[EVMC_OSAKA][OP_CLZ] = 5;
 
-    table[EVMC_EXPERIMENTAL] = table[EVMC_OSAKA];
+    table[EVMC_AMSTERDAM] = table[EVMC_OSAKA];
+    table[EVMC_AMSTERDAM][OP_SLOTNUM] = 2;
+    table[EVMC_AMSTERDAM][OP_DUPN] = 3;
+    table[EVMC_AMSTERDAM][OP_SWAPN] = 3;
+    table[EVMC_AMSTERDAM][OP_EXCHANGE] = 3;
+    table[EVMC_AMSTERDAM][OP_CREATE] = CREATE_ACCESS;
+    table[EVMC_AMSTERDAM][OP_CREATE2] = CREATE_ACCESS;
+    table[EVMC_AMSTERDAM][OP_EXTCODESIZE] = 2 * WARM_ACCESS;
+    table[EVMC_AMSTERDAM][OP_EXTCODECOPY] = 2 * WARM_ACCESS;
+
+    table[EVMC_EXPERIMENTAL] = table[EVMC_AMSTERDAM];
 
     return table;
 }();
@@ -224,7 +248,7 @@ consteval bool has_const_gas_cost(Opcode op) noexcept
 
 
 /// The global, EVM revision independent, table of traits of all known EVM instructions.
-constexpr inline std::array<Traits, 256> traits = []() noexcept {
+constexpr inline std::array<Traits, 256> traits = [] noexcept {
     std::array<Traits, 256> table{};
 
     table[OP_STOP] = {"STOP", 0, true, 0, 0, EVMC_FRONTIER};
@@ -251,9 +275,9 @@ constexpr inline std::array<Traits, 256> traits = []() noexcept {
     table[OP_XOR] = {"XOR", 0, false, 2, -1, EVMC_FRONTIER};
     table[OP_NOT] = {"NOT", 0, false, 1, 0, EVMC_FRONTIER};
     table[OP_BYTE] = {"BYTE", 0, false, 2, -1, EVMC_FRONTIER};
-    table[OP_SHL] = {"SHL", 0, false, 2, -1, EVMC_CONSTANTINOPLE};
-    table[OP_SHR] = {"SHR", 0, false, 2, -1, EVMC_CONSTANTINOPLE};
-    table[OP_SAR] = {"SAR", 0, false, 2, -1, EVMC_CONSTANTINOPLE};
+    table[OP_SHL] = {"SHL", 0, false, 2, -1, EVMC_PETERSBURG};
+    table[OP_SHR] = {"SHR", 0, false, 2, -1, EVMC_PETERSBURG};
+    table[OP_SAR] = {"SAR", 0, false, 2, -1, EVMC_PETERSBURG};
     table[OP_CLZ] = {"CLZ", 0, false, 1, 0, EVMC_OSAKA};
 
     table[OP_KECCAK256] = {"KECCAK256", 0, false, 2, -1, EVMC_FRONTIER};
@@ -273,7 +297,7 @@ constexpr inline std::array<Traits, 256> traits = []() noexcept {
     table[OP_EXTCODECOPY] = {"EXTCODECOPY", 0, false, 4, -4, EVMC_FRONTIER};
     table[OP_RETURNDATASIZE] = {"RETURNDATASIZE", 0, false, 0, 1, EVMC_BYZANTIUM};
     table[OP_RETURNDATACOPY] = {"RETURNDATACOPY", 0, false, 3, -3, EVMC_BYZANTIUM};
-    table[OP_EXTCODEHASH] = {"EXTCODEHASH", 0, false, 1, 0, EVMC_CONSTANTINOPLE};
+    table[OP_EXTCODEHASH] = {"EXTCODEHASH", 0, false, 1, 0, EVMC_PETERSBURG};
 
     table[OP_BLOCKHASH] = {"BLOCKHASH", 0, false, 1, 0, EVMC_FRONTIER};
     table[OP_COINBASE] = {"COINBASE", 0, false, 0, 1, EVMC_FRONTIER};
@@ -286,6 +310,7 @@ constexpr inline std::array<Traits, 256> traits = []() noexcept {
     table[OP_BASEFEE] = {"BASEFEE", 0, false, 0, 1, EVMC_LONDON};
     table[OP_BLOBHASH] = {"BLOBHASH", 0, false, 1, 0, EVMC_CANCUN};
     table[OP_BLOBBASEFEE] = {"BLOBBASEFEE", 0, false, 0, 1, EVMC_CANCUN};
+    table[OP_SLOTNUM] = {"SLOTNUM", 0, false, 0, 1, EVMC_AMSTERDAM};
 
     table[OP_POP] = {"POP", 0, false, 1, -1, EVMC_FRONTIER};
     table[OP_MLOAD] = {"MLOAD", 0, false, 1, 0, EVMC_FRONTIER};
@@ -371,6 +396,12 @@ constexpr inline std::array<Traits, 256> traits = []() noexcept {
     table[OP_SWAP15] = {"SWAP15", 0, false, 16, 0, EVMC_FRONTIER};
     table[OP_SWAP16] = {"SWAP16", 0, false, 17, 0, EVMC_FRONTIER};
 
+    // Stack height_required is 0 because it depends on the immediate.
+    // The opcode handler is assumed to check stack height.
+    table[OP_DUPN] = {"DUPN", 1, false, 0, 1, EVMC_AMSTERDAM};
+    table[OP_SWAPN] = {"SWAPN", 1, false, 0, 0, EVMC_AMSTERDAM};
+    table[OP_EXCHANGE] = {"EXCHANGE", 1, false, 0, 0, EVMC_AMSTERDAM};
+
     table[OP_LOG0] = {"LOG0", 0, false, 2, -2, EVMC_FRONTIER};
     table[OP_LOG1] = {"LOG1", 0, false, 3, -3, EVMC_FRONTIER};
     table[OP_LOG2] = {"LOG2", 0, false, 4, -4, EVMC_FRONTIER};
@@ -384,7 +415,7 @@ constexpr inline std::array<Traits, 256> traits = []() noexcept {
     table[OP_CALLCODE] = {"CALLCODE", 0, false, 7, -6, EVMC_FRONTIER};
     table[OP_RETURN] = {"RETURN", 0, true, 2, -2, EVMC_FRONTIER};
     table[OP_DELEGATECALL] = {"DELEGATECALL", 0, false, 6, -5, EVMC_HOMESTEAD};
-    table[OP_CREATE2] = {"CREATE2", 0, false, 4, -3, EVMC_CONSTANTINOPLE};
+    table[OP_CREATE2] = {"CREATE2", 0, false, 4, -3, EVMC_PETERSBURG};
     table[OP_STATICCALL] = {"STATICCALL", 0, false, 6, -5, EVMC_BYZANTIUM};
     table[OP_REVERT] = {"REVERT", 0, true, 2, -2, EVMC_BYZANTIUM};
     table[OP_INVALID] = {"INVALID", 0, true, 0, 0, EVMC_FRONTIER};

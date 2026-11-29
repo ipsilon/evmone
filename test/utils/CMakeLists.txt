@@ -4,7 +4,11 @@
 
 add_library(evmone.testutils STATIC)
 add_library(evmone::testutils ALIAS evmone.testutils)
-target_link_libraries(evmone.testutils PUBLIC evmone::state evmc::evmc_cpp nlohmann_json::nlohmann_json)
+target_link_libraries(
+    evmone.testutils
+    PUBLIC evmone::state evmc::evmc_cpp nlohmann_json::nlohmann_json
+    PRIVATE evmc::mocked_host
+)
 
 target_sources(
     evmone.testutils
@@ -12,9 +16,14 @@ target_sources(
     stdx/utility.hpp
     blob_schedule.hpp
     blob_schedule.cpp
+    block_transition.hpp
+    block_transition.cpp
     blockchaintest.hpp
     blockchaintest_loader.cpp
+    blockchaintest_runner.cpp
     bytecode.hpp
+    error_matching.hpp
+    error_matching.cpp
     mpt.hpp
     mpt.cpp
     mpt_hash.hpp
@@ -22,10 +31,21 @@ target_sources(
     rlp.hpp
     rlp_encode.hpp
     rlp_encode.cpp
+    run.hpp
+    run.cpp
     statetest.hpp
     statetest_export.cpp
     statetest_loader.cpp
     statetest_logs_hash.cpp
+    statetest_runner.cpp
+    t8n.hpp
+    t8n.cpp
+    test_collector.hpp
+    test_collector.cpp
+    test_driver.hpp
+    test_driver.cpp
+    test_report.hpp
+    test_report.cpp
     test_state.hpp
     test_state.cpp
     utils.hpp

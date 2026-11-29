@@ -2,17 +2,20 @@
 // Copyright 2019 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include "constants.hpp"
+#include "create_address.hpp"
 #include "delegation.hpp"
 #include "instructions.hpp"
 #include <variant>
-
-constexpr int64_t CALL_VALUE_COST = 9000;
-constexpr int64_t ACCOUNT_CREATION_COST = 25000;
 
 namespace evmone::instr::core
 {
 namespace
 {
+constexpr auto CALL_VALUE_COST = 9000;
+constexpr auto CALL_VALUE_COST_AMSTERDAM = ACCOUNT_WRITE + CALL_STIPEND;
+constexpr auto ACCOUNT_CREATION_COST = 25000;
+
 /// Get target address of a code executing instruction.
 ///
 /// Returns EIP-7702 delegate address if addr is delegated, or addr itself otherwise.
@@ -29,18 +32,46 @@ inline std::variant<evmc::address, Result> get_target_address(
 
     const auto delegate_account_access_cost =
         (state.host.access_account(*delegate_addr) == EVMC_ACCESS_COLD ?
-                instr::cold_account_access_cost :
-                instr::warm_storage_read_cost);
+                cold_account_access(state.rev) :
+                WARM_ACCESS);
 
     if ((gas_left -= delegate_account_access_cost) < 0)
         return Result{EVMC_OUT_OF_GAS, gas_left};
 
+    // From Amsterdam the delegate is read even if the call then fails on the balance (EIP-7928).
+    // TODO: Avoid looking the delegate up a second time, e.g. read it only when the call fails
+    //   before loading its code, or extend EVMC to read the account warmed by access_account().
+    if (state.rev >= EVMC_AMSTERDAM)
+        (void)state.host.account_exists(*delegate_addr);
+
     return *delegate_addr;
 }
-}  // namespace
+
+/// Absorbs a child's state-gas back to the parent (EIP-8037).
+inline void absorb_child_state_gas(
+    int64_t& gas_left, ExecutionState& state, const evmc::Result& result) noexcept
+{
+    assert(result.state_gas.left >= 0);
+    assert(result.state_gas.spilled >= 0);
+
+    // At most one of the two pools is ever non-empty.
+    assert(state.state_gas.left == 0 || state.state_gas.spilled == 0);
+    assert(result.state_gas.left == 0 || result.state_gas.spilled == 0);
+
+    // In a non-successful result, all is returned back.
+    assert(result.status_code == EVMC_SUCCESS ||
+           (result.state_gas.left == state.state_gas.left && result.state_gas.spilled == 0));
+
+    // Accumulate the spilled state-gas.
+    state.state_gas.spilled += result.state_gas.spilled;
+
+    // Rebalance the state-gas refills: the caller must move callee's refills to gas_left up to the
+    // caller's spilled counter. Do this by refilling all returned state-gas to zeroed `left`.
+    state.state_gas.left = 0;
+    state.state_gas.refill(gas_left, result.state_gas.left);
+}
 
 /// Converts an opcode to matching EVMC call kind.
-/// NOLINTNEXTLINE(misc-use-internal-linkage) fixed in clang-tidy 20.
 consteval evmc_call_kind to_call_kind(Opcode op) noexcept
 {
     switch (op)
@@ -60,6 +91,7 @@ consteval evmc_call_kind to_call_kind(Opcode op) noexcept
         intx::unreachable();
     }
 }
+}  // namespace
 
 template <Opcode Op>
 Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
@@ -71,7 +103,7 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
 
     const auto gas = stack.pop();
     const auto dst = intx::be::trunc<evmc::address>(stack.pop());
-    const auto value = (!HAS_VALUE_ARG) ? 0 : stack.pop();
+    const auto value = HAS_VALUE_ARG ? stack.pop() : 0;
     const auto has_value = value != 0;
     const auto input_offset_u256 = stack.pop();
     const auto input_size_u256 = stack.pop();
@@ -81,17 +113,12 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     stack.push(0);  // Assume failure.
     state.return_data.clear();
 
-    if (state.rev >= EVMC_BERLIN && state.host.access_account(dst) == EVMC_ACCESS_COLD)
+    if constexpr (Op == OP_CALL)
     {
-        if ((gas_left -= instr::additional_cold_account_access_cost) < 0)
-            return {EVMC_OUT_OF_GAS, gas_left};
+        // TODO: gas_left is used as no-op and ignored by caller. Refactor this.
+        if (has_value && state.in_static_mode())
+            return {EVMC_STATIC_MODE_VIOLATION, gas_left};
     }
-
-    const auto target_addr_or_result = get_target_address(dst, gas_left, state);
-    if (const auto* result = std::get_if<Result>(&target_addr_or_result))
-        return *result;
-
-    const auto& code_addr = std::get<evmc::address>(target_addr_or_result);
 
     if (!check_memory(gas_left, state.memory, input_offset_u256, input_size_u256))
         return {EVMC_OUT_OF_GAS, gas_left};
@@ -104,6 +131,42 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     const auto output_offset = static_cast<size_t>(output_offset_u256);
     const auto output_size = static_cast<size_t>(output_size_u256);
 
+    if constexpr (HAS_VALUE_ARG)
+    {
+        const auto call_value_cost =
+            state.rev >= EVMC_AMSTERDAM ? CALL_VALUE_COST_AMSTERDAM : CALL_VALUE_COST;
+        if (has_value && (gas_left -= call_value_cost) < 0)
+            return {EVMC_OUT_OF_GAS, gas_left};
+    }
+
+    if (state.rev >= EVMC_BERLIN && state.host.access_account(dst) == EVMC_ACCESS_COLD)
+    {
+        if ((gas_left -= additional_cold_account_access(state.rev)) < 0)
+            return {EVMC_OUT_OF_GAS, gas_left};
+    }
+
+    const auto target_addr_or_result = get_target_address(dst, gas_left, state);
+    if (const auto* result = std::get_if<Result>(&target_addr_or_result))
+        return *result;
+
+    const auto& code_addr = std::get<evmc::address>(target_addr_or_result);
+
+    bool new_account_charged = false;  // NOLINT(*-const-correctness)
+    if constexpr (Op == OP_CALL)
+    {
+        if ((has_value || state.rev < EVMC_SPURIOUS_DRAGON) && !state.host.account_exists(dst))
+        {
+            if (state.rev >= EVMC_AMSTERDAM)
+            {
+                if (!state.state_gas.charge(gas_left, NEW_ACCOUNT_STATE_GAS))
+                    return {EVMC_OUT_OF_GAS, gas_left};
+                new_account_charged = true;
+            }
+            else if ((gas_left -= ACCOUNT_CREATION_COST) < 0)
+                return {EVMC_OUT_OF_GAS, gas_left};
+        }
+    }
+
     evmc_message msg{.kind = to_call_kind(Op)};
     msg.flags = (Op == OP_STATICCALL) ? uint32_t{EVMC_STATIC} : state.msg->flags;
     if (dst != code_addr)
@@ -111,6 +174,7 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     else
         msg.flags &= ~std::underlying_type_t<evmc_flags>{EVMC_DELEGATED};
     msg.depth = state.msg->depth + 1;
+    msg.state_gas = state.state_gas.left;
     msg.recipient = (Op == OP_CALL || Op == OP_STATICCALL) ? dst : state.msg->recipient;
     msg.code_address = code_addr;
     msg.sender = (Op == OP_DELEGATECALL) ? state.msg->sender : state.msg->recipient;
@@ -122,23 +186,6 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
         // input_offset may be garbage if input_size == 0.
         msg.input_data = &state.memory[input_offset];
         msg.input_size = input_size;
-    }
-
-    if constexpr (HAS_VALUE_ARG)
-    {
-        auto cost = has_value ? CALL_VALUE_COST : 0;
-
-        if constexpr (Op == OP_CALL)
-        {
-            if (has_value && state.in_static_mode())
-                return {EVMC_STATIC_MODE_VIOLATION, gas_left};
-
-            if ((has_value || state.rev < EVMC_SPURIOUS_DRAGON) && !state.host.account_exists(dst))
-                cost += ACCOUNT_CREATION_COST;
-        }
-
-        if ((gas_left -= cost) < 0)
-            return {EVMC_OUT_OF_GAS, gas_left};
     }
 
     msg.gas = std::numeric_limits<int64_t>::max();
@@ -161,14 +208,18 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     {
         if (has_value)
         {
-            msg.gas += 2300;  // Add stipend.
-            gas_left += 2300;
+            msg.gas += CALL_STIPEND;
+            gas_left += CALL_STIPEND;
             if (intx::be::load<uint256>(state.host.get_balance(state.msg->recipient)) < value)
+            {
+                if (new_account_charged)
+                    state.state_gas.refill(gas_left, NEW_ACCOUNT_STATE_GAS);
                 return {EVMC_SUCCESS, gas_left};  // "Light" failure.
+            }
         }
     }
 
-    if (state.msg->depth >= 1024)
+    if (state.rev < EVMC_OSAKA && state.msg->depth >= 1024)
         return {EVMC_SUCCESS, gas_left};  // "Light" failure.
 
     const auto result = state.host.call(msg);
@@ -181,6 +232,14 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     const auto gas_used = msg.gas - result.gas_left;
     gas_left -= gas_used;
     state.gas_refund += result.gas_refund;
+    absorb_child_state_gas(gas_left, state, result);
+
+    if constexpr (Op == OP_CALL)
+    {
+        if (new_account_charged && result.status_code != EVMC_SUCCESS)
+            state.state_gas.refill(gas_left, NEW_ACCOUNT_STATE_GAS);
+    }
+
     return {EVMC_SUCCESS, gas_left};
 }
 
@@ -204,7 +263,7 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     const auto endowment = stack.pop();
     const auto init_code_offset_u256 = stack.pop();
     const auto init_code_size_u256 = stack.pop();
-    const auto salt = (Op == OP_CREATE2) ? stack.pop() : uint256{};
+    const auto salt = (Op == OP_CREATE2) ? intx::be::store<bytes32>(stack.pop()) : bytes32{};
 
     stack.push(0);  // Assume failure.
     state.return_data.clear();
@@ -215,7 +274,9 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     const auto init_code_offset = static_cast<size_t>(init_code_offset_u256);
     const auto init_code_size = static_cast<size_t>(init_code_size_u256);
 
-    if (state.rev >= EVMC_SHANGHAI && init_code_size > 0xC000)
+    const size_t max_init_code_size =
+        state.rev >= EVMC_AMSTERDAM ? MAX_INITCODE_SIZE_AMSTERDAM : MAX_INITCODE_SIZE;
+    if (state.rev >= EVMC_SHANGHAI && init_code_size > max_init_code_size)
         return {EVMC_OUT_OF_GAS, gas_left};
 
     const auto init_code_word_cost = 6 * (Op == OP_CREATE2) + 2 * (state.rev >= EVMC_SHANGHAI);
@@ -223,36 +284,60 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     if ((gas_left -= init_code_cost) < 0)
         return {EVMC_OUT_OF_GAS, gas_left};
 
-    if (state.msg->depth >= 1024)
+    if (state.rev < EVMC_OSAKA && state.msg->depth >= 1024)
         return {EVMC_SUCCESS, gas_left};  // "Light" failure.
 
     if (endowment != 0 &&
         intx::be::load<uint256>(state.host.get_balance(state.msg->recipient)) < endowment)
         return {EVMC_SUCCESS, gas_left};  // "Light" failure.
 
+    const auto& sender = state.msg->recipient;
+    const auto sender_nonce = state.host.get_nonce(sender);  // Pre-bump sender nonce.
+
+    // Creation fails when the sender's nonce is at maximum (EIP-2681).
+    if (sender_nonce == MAX_NONCE)
+        return {EVMC_SUCCESS, gas_left};  // "Light" failure.
+
+    const auto init_code =
+        bytes_view{init_code_size > 0 ? &state.memory[init_code_offset] : nullptr, init_code_size};
+
     evmc_message msg{.kind = to_call_kind(Op)};
+    msg.recipient = (Op == OP_CREATE) ? compute_create_address(sender, sender_nonce) :
+                                        compute_create2_address(sender, salt, init_code);
+
+    // Access to the new address is warmed and never reverted (EIP-2929).
+    if (state.rev >= EVMC_BERLIN)
+        state.host.access_account(msg.recipient);
+
+    bool new_account_charged = false;
+    if (state.rev >= EVMC_AMSTERDAM && !state.host.account_exists(msg.recipient))
+    {
+        if (!state.state_gas.charge(gas_left, NEW_ACCOUNT_STATE_GAS))
+            return {EVMC_OUT_OF_GAS, gas_left};
+        new_account_charged = true;
+    }
+
     msg.gas = gas_left;
     if (state.rev >= EVMC_TANGERINE_WHISTLE)
-        msg.gas = msg.gas - msg.gas / 64;
+        msg.gas -= msg.gas / 64;
 
-    if (init_code_size > 0)
-    {
-        // init_code_offset may be garbage if init_code_size == 0.
-        msg.input_data = &state.memory[init_code_offset];
-        msg.input_size = init_code_size;
-    }
-    msg.sender = state.msg->recipient;
+    msg.state_gas = state.state_gas.left;
+    msg.input_data = init_code.data();
+    msg.input_size = init_code.size();
+    msg.sender = sender;
     msg.depth = state.msg->depth + 1;
-    msg.create2_salt = intx::be::store<evmc::bytes32>(salt);
     msg.value = intx::be::store<evmc::uint256be>(endowment);
 
     const auto result = state.host.call(msg);
     gas_left -= msg.gas - result.gas_left;
     state.gas_refund += result.gas_refund;
+    absorb_child_state_gas(gas_left, state, result);
+    if (new_account_charged && result.status_code != EVMC_SUCCESS)
+        state.state_gas.refill(gas_left, NEW_ACCOUNT_STATE_GAS);
 
     state.return_data.assign(result.output_data, result.output_size);
     if (result.status_code == EVMC_SUCCESS)
-        stack.top() = intx::be::load<uint256>(result.create_address);
+        stack.top() = intx::be::load<uint256>(msg.recipient);
 
     return {EVMC_SUCCESS, gas_left};
 }

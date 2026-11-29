@@ -2,14 +2,11 @@
 # Copyright 2019 The evmone Authors.
 # SPDX-License-Identifier: Apache-2.0
 
-cmake_minimum_required(VERSION 3.19...4.0)
-
-if(NOT EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/evmc/.git)
-    message(FATAL_ERROR "Git submodules not initialized, execute:\n  git submodule update --init")
-endif()
+cmake_minimum_required(VERSION 3.25...4.2)
 
 option(BUILD_SHARED_LIBS "Build evmone as a shared library" ON)
 option(COVERAGE "Build with coverage instrumentation" OFF)
+option(ASSERTIONS "Force enable the assertions in the code ignoring the CMAKE_BUILD_TYPE default" OFF)
 option(EVMONE_TESTING "Build tests and test tools" OFF)
 option(EVMONE_FUZZING "Instrument libraries and build fuzzing tools" OFF)
 
@@ -26,7 +23,9 @@ cable_set_build_type(DEFAULT Release CONFIGURATION_TYPES Release Debug)
 include(Hunter/init)
 
 project(evmone LANGUAGES CXX C)
-set(PROJECT_VERSION 0.18.0)
+set(PROJECT_VERSION 0.26.0)
+
+option(EVMONE_TOOLS "Build evmone tools" ${PROJECT_IS_TOP_LEVEL})
 
 string(REGEX MATCH "([0-9]+)\\.([0-9]+)" _ ${PROJECT_VERSION})
 set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
@@ -37,18 +36,11 @@ if(PROJECT_VERSION_MAJOR EQUAL 0)
     set(PROJECT_SOVERSION ${PROJECT_VERSION_MAJOR}.${PROJECT_VERSION_MINOR})
 endif()
 
-option(EVMC_TOOLS "Build EVMC test tools" ${EVMONE_TESTING})
-option(EVMC_INSTALL "Install EVMC" OFF)
-
-if(COMMAND block) # TODO(cmake-3.25)
-    block()
-        set(CMAKE_C_CLANG_TIDY "")
-        set(CMAKE_CXX_CLANG_TIDY "")
-        add_subdirectory(evmc)
-    endblock()
-else()
+block()
+    set(CMAKE_C_CLANG_TIDY "")
+    set(CMAKE_CXX_CLANG_TIDY "")
     add_subdirectory(evmc)
-endif()
+endblock()
 
 cable_configure_compiler(NO_STACK_PROTECTION)
 if(CABLE_COMPILER_GNULIKE)
@@ -57,11 +49,13 @@ if(CABLE_COMPILER_GNULIKE)
         $<$<COMPILE_LANGUAGE:CXX>:-Wextra-semi>
         $<$<COMPILE_LANGUAGE:CXX>:-Wno-missing-field-initializers>
 
-        $<$<CXX_COMPILER_ID:GNU>:-Wno-attributes>
+        $<$<CXX_COMPILER_ID:GNU>:-Wno-attributes=clang::>
+        $<$<CXX_COMPILER_ID:GNU>:-Wno-attributes=msvc::>
         $<$<CXX_COMPILER_ID:GNU>:-Wduplicated-cond>
         $<$<CXX_COMPILER_ID:GNU>:-Wlogical-op>
 
         $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-unknown-attributes>
+        $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wno-ignored-attributes>
         $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wduplicate-enum>
         $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wnewline-eof>
         $<$<CXX_COMPILER_ID:Clang,AppleClang>:-Wunreachable-code-aggressive>
@@ -89,6 +83,18 @@ if(COVERAGE)
         $<$<CXX_COMPILER_ID:GNU>:--coverage>
         $<$<CXX_COMPILER_ID:Clang,AppleClang>:-fprofile-instr-generate>
     )
+endif()
+
+if(ASSERTIONS)
+    if(CMAKE_CONFIGURATION_TYPES)
+        message(FATAL_ERROR "ASSERTIONS option is not supported with multi-configuration generators")
+    endif()
+    # Remove -DNDEBUG from default build type flags.
+    string(TOUPPER "${CMAKE_BUILD_TYPE}" BUILD_TYPE_UPPER)
+    get_property(ENABLED_LANGUAGES GLOBAL PROPERTY ENABLED_LANGUAGES)
+    foreach(LANG IN LISTS ENABLED_LANGUAGES)
+        string(REGEX REPLACE " *-DNDEBUG" "" CMAKE_${LANG}_FLAGS_${BUILD_TYPE_UPPER} "${CMAKE_${LANG}_FLAGS_${BUILD_TYPE_UPPER}}")
+    endforeach()
 endif()
 
 set(CMAKE_C_VISIBILITY_PRESET hidden)
@@ -127,19 +133,35 @@ if(EVMONE_FUZZING)
         # The coverage builds should be without fuzzing instrumentation to allow
         # running fuzzing corpus once and getting code coverage.
         set(fuzzing_flags -fsanitize=fuzzer-no-link,address,undefined,shift-exponent,implicit-conversion,nullability)
-        add_compile_options(${fuzzing_flags})
+        add_compile_options(${fuzzing_flags} -fno-sanitize-recover=all)
         set(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${fuzzing_flags}")
     endif()
 endif()
 
-hunter_add_package(intx)
-find_package(intx CONFIG REQUIRED)
+set(EVMONE_INTX_DIR "" CACHE PATH "Path to local intx source directory")
+if(EVMONE_INTX_DIR)
+    add_subdirectory(${EVMONE_INTX_DIR} intx)
+else()
+    hunter_add_package(intx)
+    find_package(intx CONFIG REQUIRED)
+endif()
 
 set(include_dir ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_subdirectory(lib)
 
+if(EVMONE_TOOLS)
+    hunter_add_package(nlohmann_json)
+    find_package(nlohmann_json CONFIG REQUIRED)
+    add_subdirectory(test/state)
+    add_subdirectory(test/utils)
+    add_subdirectory(tools)
+endif()
+
 if(EVMONE_TESTING)
+    if(NOT EVMONE_TOOLS)
+        message(FATAL_ERROR "EVMONE_TESTING requires EVMONE_TOOLS")
+    endif()
     enable_testing()
     add_subdirectory(test)
 endif()
@@ -151,8 +173,8 @@ set(install_targets evmone)
 if(TARGET evmone-standalone)
     list(APPEND install_targets evmone-standalone)
 endif()
-if(TARGET evm-test)
-    list(APPEND install_targets evm-test)
+if(TARGET evmone-cli)
+    list(APPEND install_targets evmone-cli)
 endif()
 if(TARGET evmone-bench)
     list(APPEND install_targets evmone-bench)

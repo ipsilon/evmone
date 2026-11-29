@@ -18,6 +18,7 @@ struct BloomFilter
     uint8_t bytes[256] = {};
 
     /// Implicit operator converting to bytes_view.
+    // NOLINTNEXTLINE(*-explicit-constructor)
     constexpr operator bytes_view() const noexcept { return {bytes, sizeof(bytes)}; }
 };
 
@@ -31,6 +32,6 @@ struct BloomFilter
     std::span<const TransactionReceipt> receipts) noexcept;
 
 /// Loads BloomFilter from bytes_view
-BloomFilter bloom_filter_from_bytes(const bytes_view& data) noexcept;
+BloomFilter bloom_filter_from_bytes(bytes_view data) noexcept;
 
 }  // namespace evmone::state

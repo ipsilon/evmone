@@ -58,7 +58,7 @@ TEST_P(evm, memory_big_allocation)
     execute(code);
     EXPECT_STATUS(EVMC_SUCCESS);
     ASSERT_EQ(result.output_size, size);
-    for (auto b : bytes_view{result.output_data, result.output_size})
+    for (const auto b : bytes_view{result.output_data, result.output_size})
         EXPECT_EQ(b, 0);
 }
 
@@ -80,9 +80,21 @@ TEST_P(evm, memory_grow_mstore8)
         EXPECT_EQ(result.output_data[i], 0);
 }
 
+TEST_P(evm, memory_grow_by_word_zeros)
+{
+    // The words the memory grows by are zeros. An execution leaves 4 words of ones in the memory
+    // buffer, which the Baseline interpreter reuses for the next one: that one grows its memory
+    // word by word with MLOAD at MSIZE.
+    execute(4 * mstore(OP_MSIZE, push(~uint256{})));
+    ASSERT_EQ(result.status_code, EVMC_SUCCESS);
+    execute(push(0) + 4 * (mload(OP_MSIZE) + OP_OR) + ret_top());
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(0);
+}
+
 TEST_P(evm, mstore8_memory_cost)
 {
-    auto code = push(0) + mstore8(0);
+    const auto code = push(0) + mstore8(0);
     execute(12, code);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
     execute(11, code);
@@ -105,6 +117,8 @@ TEST_P(evm, calldatacopy_memory_cost)
 }
 
 
+namespace
+{
 struct memory_access_opcode
 {
     Opcode opcode;
@@ -113,7 +127,7 @@ struct memory_access_opcode
 };
 
 
-static constexpr memory_access_opcode memory_access_opcodes[] = {
+constexpr memory_access_opcode memory_access_opcodes[] = {
     {OP_KECCAK256, 0, 1},
     {OP_CALLDATACOPY, 0, 2},
     {OP_CODECOPY, 0, 2},
@@ -142,6 +156,7 @@ static constexpr memory_access_opcode memory_access_opcodes[] = {
     {OP_CREATE, 1, 2},
     {OP_CREATE2, 1, 2},
 };
+}  // namespace
 
 struct
 {

@@ -3,29 +3,13 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "blockchaintest.hpp"
+#include "error_matching.hpp"
 #include "statetest.hpp"
 #include "utils.hpp"
+#include <test/state/errors.hpp>
 
 namespace evmone::test
 {
-
-namespace
-{
-template <typename T>
-T load_if_exists(const json::json& j, std::string_view key)
-{
-    if (const auto it = j.find(key); it != j.end())
-        return from_json<T>(*it);
-    return {};
-}
-template <typename T>
-std::optional<T> load_optional(const json::json& j, std::string_view key)
-{
-    if (const auto it = j.find(key); it != j.end())
-        return from_json<T>(*it);
-    return std::nullopt;
-}
-}  // namespace
 
 template <>
 BlockHeader from_json<BlockHeader>(const json::json& j)
@@ -36,21 +20,23 @@ BlockHeader from_json<BlockHeader>(const json::json& j)
         .state_root = from_json<hash256>(j.at("stateRoot")),
         .receipts_root = from_json<hash256>(j.at("receiptTrie")),
         .logs_bloom = state::bloom_filter_from_bytes(from_json<bytes>(j.at("bloom"))),
-        .difficulty = load_if_exists<int64_t>(j, "difficulty"),
-        .prev_randao = load_if_exists<bytes32>(j, "mixHash"),
+        .difficulty = load_or<int64_t>(j, "difficulty", 0),
+        .prev_randao = load_or<bytes32>(j, "mixHash", {}),
         .block_number = from_json<int64_t>(j.at("number")),
         .gas_limit = from_json<int64_t>(j.at("gasLimit")),
         .gas_used = from_json<int64_t>(j.at("gasUsed")),
         .timestamp = from_json<int64_t>(j.at("timestamp")),
         .extra_data = from_json<bytes>(j.at("extraData")),
-        .base_fee_per_gas = load_if_exists<uint64_t>(j, "baseFeePerGas"),
+        .base_fee_per_gas = load_or<uint64_t>(j, "baseFeePerGas", 0),
         .hash = from_json<hash256>(j.at("hash")),
         .transactions_root = from_json<hash256>(j.at("transactionsTrie")),
-        .withdrawal_root = load_if_exists<hash256>(j, "withdrawalsRoot"),
-        .parent_beacon_block_root = load_if_exists<hash256>(j, "parentBeaconBlockRoot"),
+        .withdrawal_root = load_or<hash256>(j, "withdrawalsRoot", {}),
+        .parent_beacon_block_root = load_or<hash256>(j, "parentBeaconBlockRoot", {}),
         .blob_gas_used = load_optional<uint64_t>(j, "blobGasUsed"),
         .excess_blob_gas = load_optional<uint64_t>(j, "excessBlobGas"),
-        .requests_hash = load_if_exists<hash256>(j, "requestsHash"),
+        .requests_hash = load_or<hash256>(j, "requestsHash", {}),
+        .block_access_list_hash = load_optional<hash256>(j, "blockAccessListHash"),
+        .slot_number = load_optional<uint64_t>(j, "slotNumber"),
     };
 }
 
@@ -81,6 +67,7 @@ static TestBlock load_test_block(
         tb.block_info.parent_beacon_block_root = tb.expected_block_header.parent_beacon_block_root;
         tb.block_info.blob_gas_used = tb.expected_block_header.blob_gas_used;
         tb.block_info.excess_blob_gas = tb.expected_block_header.excess_blob_gas;
+        tb.block_info.slot_number = tb.expected_block_header.slot_number;
 
         tb.block_info.blob_base_fee = tb.block_info.excess_blob_gas.has_value() ?
                                           std::optional(state::compute_blob_gas_price(
@@ -123,7 +110,7 @@ static TestBlock load_test_block(
         }
     }
 
-    if (auto it = j.find("transactions"); it != j.end())
+    if (const auto it = j.find("transactions"); it != j.end())
     {
         for (const auto& tx : *it)
             tb.transactions.emplace_back(from_json<Transaction>(tx));
@@ -132,9 +119,7 @@ static TestBlock load_test_block(
     return tb;
 }
 
-namespace
-{
-BlockchainTest load_blockchain_test_case(const std::string& name, const json::json& j)
+BlockchainTest make_blockchain_test(const std::string& name, const json::json& j)
 {
     using namespace state;
 
@@ -144,10 +129,11 @@ BlockchainTest load_blockchain_test_case(const std::string& name, const json::js
     bt.pre_state = from_json<TestState>(j.at("pre"));
     bt.network = j.at("network").get<std::string>();
     bt.rev = to_rev_schedule(bt.network);
+    uint64_t chain_id = 1;
     if (const auto config_it = j.find("config"); config_it != j.end())
     {
-        if (const auto bs_it = config_it->find("blobSchedule"); bs_it != config_it->end())
-            bt.blob_schedule = from_json<BlobSchedule>(*bs_it);
+        bt.blob_schedule = load_or<BlobSchedule>(*config_it, "blobSchedule", {});
+        chain_id = load_or<uint64_t>(*config_it, "chainid", chain_id);
     }
     for (const auto& el : j.at("blocks"))
     {
@@ -163,33 +149,36 @@ BlockchainTest load_blockchain_test_case(const std::string& name, const json::js
                     "tests with invalidly rlp-encoded blocks are not supported");
 
             auto test_block = load_test_block(el.at("rlp_decoded"), bt.network, bt.blob_schedule);
-            test_block.valid = false;
-            test_block.rlp_size = from_json<bytes>(el.at("rlp")).size();
+            test_block.expected_exception = map_legacy_exception(it->get<std::string>());
+            test_block.rlp = from_json<bytes>(el.at("rlp"));
             bt.test_blocks.emplace_back(test_block);
         }
         else
         {
             auto test_block = load_test_block(el, bt.network, bt.blob_schedule);
-            test_block.rlp_size = from_json<bytes>(el.at("rlp")).size();
+            test_block.rlp = from_json<bytes>(el.at("rlp"));
             bt.test_blocks.emplace_back(test_block);
         }
     }
 
+    for (auto& tb : bt.test_blocks)
+        tb.block_info.chain_id = chain_id;
+
     bt.expectation.last_block_hash = from_json<hash256>(j.at("lastblockhash"));
 
-    if (const auto it = j.find("postState"); it != j.end())
-        bt.expectation.post_state = from_json<TestState>(*it);
-    else if (const auto it_hash = j.find("postStateHash"); it_hash != j.end())
-        bt.expectation.post_state = from_json<hash256>(*it_hash);
+    // A test states its expected post state either in full or by its hash, never neither.
+    if (auto post_state = load_optional<TestState>(j, "postState"))
+        bt.expectation.post_state = std::move(*post_state);
+    else
+        bt.expectation.post_state = from_json<hash256>(j.at("postStateHash"));
 
     return bt;
 }
-}  // namespace
 
 static void from_json(const json::json& j, std::vector<BlockchainTest>& o)
 {
     for (const auto& elem_it : j.items())
-        o.emplace_back(load_blockchain_test_case(elem_it.key(), elem_it.value()));
+        o.emplace_back(make_blockchain_test(elem_it.key(), elem_it.value()));
 }
 
 std::vector<BlockchainTest> load_blockchain_tests(std::istream& input)
