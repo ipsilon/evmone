@@ -22,10 +22,3 @@ hunter_config(
     URL https://github.com/CLIUtils/CLI11/archive/v2.5.0.tar.gz
     SHA1 8411927bd2fa7c8fc6dff4c53a31cde4a9017f9c
 )
-
-hunter_config(
-    nlohmann_json
-    VERSION 3.12.0
-    URL https://github.com/nlohmann/json/archive/v3.12.0.tar.gz
-    SHA1 815212d8acbddc87009667c52ba98a8404efec18
-)
