@@ -8,7 +8,7 @@ set(HUNTER_USE_CACHE_SERVERS NO CACHE STRING "Download binaries from Hunter cach
 include(HunterGate)
 
 HunterGate(
-    URL "https://github.com/cpp-pm/hunter/archive/v0.26.0.tar.gz"
-    SHA1 "b1944539bad88a7cc006b4f3e4028a72a8ae46d1"
+    URL "https://github.com/cpp-pm/hunter/archive/v0.26.12.tar.gz"
+    SHA1 "6498c5d0dec25d7fffb2b0574ebaf265179b894d"
     LOCAL
 )
