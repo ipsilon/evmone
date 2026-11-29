@@ -1,0 +1,46 @@
+# evmone: Fast Ethereum Virtual Machine implementation
+# Copyright 2026 The evmone Authors.
+# SPDX-License-Identifier: Apache-2.0
+
+name: Windows
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  msvc-debug:
+    runs-on: windows-2025
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Set up the MSVC environment
+        shell: pwsh
+        # Exports what the developer shell changes, for the steps that follow.
+        run: |
+          $before = @{}
+          Get-ChildItem env: | ForEach-Object { $before[$_.Name] = $_.Value }
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          & "$vs\Common7\Tools\Launch-VsDevShell.ps1" -Arch amd64 -HostArch amd64
+          Get-ChildItem env: | Where-Object { $before[$_.Name] -ne $_.Value } | ForEach-Object { "$($_.Name)=$($_.Value)" } | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+      - name: Configure
+        # MSVC cannot link code built against the debug runtime with Release libraries,
+        # so Hunter builds the packages in Debug too.
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Debug -DHUNTER_CONFIGURATION_TYPES=Debug -DEVMONE_TESTING=ON
+      - name: Build
+        run: cmake --build build
+      - name: Test
+        # The benchmark smoke tests are skipped: they take minutes unoptimized.
+        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel 4 --timeout 300 -E '^evmone/(bench/|evmone-precompiles-bench$)'
