@@ -19,7 +19,7 @@ BlockHeader from_json<BlockHeader>(const json::json& j)
         .coinbase = from_json<address>(j.at("coinbase")),
         .state_root = from_json<hash256>(j.at("stateRoot")),
         .receipts_root = from_json<hash256>(j.at("receiptTrie")),
-        .logs_bloom = state::bloom_filter_from_bytes(from_json<bytes>(j.at("bloom"))),
+        .logs_bloom = from_json<state::BloomFilter>(j.at("bloom")),
         .difficulty = load_or<int64_t>(j, "difficulty", 0),
         .prev_randao = load_or<bytes32>(j, "mixHash", {}),
         .block_number = from_json<int64_t>(j.at("number")),

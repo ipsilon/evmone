@@ -113,6 +113,18 @@ hash256 from_json<hash256>(const json::json& j)
 }
 
 template <>
+state::BloomFilter from_json<state::BloomFilter>(const json::json& j)
+{
+    const auto data = from_hex(j.get<std::string>());
+    state::BloomFilter bloom;
+    if (!data.has_value() || data->size() != std::size(bloom.bytes))
+        throw std::invalid_argument(
+            "from_json<BloomFilter>: must be hexadecimal string of 256 bytes");
+    std::ranges::copy(*data, bloom.bytes);
+    return bloom;
+}
+
+template <>
 intx::uint256 from_json<intx::uint256>(const json::json& j)
 {
     const auto s = j.get<std::string>();

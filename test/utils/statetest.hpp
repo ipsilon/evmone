@@ -100,6 +100,9 @@ template <>
 hash256 from_json<hash256>(const json::json& j);
 
 template <>
+state::BloomFilter from_json<state::BloomFilter>(const json::json& j);
+
+template <>
 bytes from_json<bytes>(const json::json& j);
 
 state::BlockInfo from_json_with_rev(
