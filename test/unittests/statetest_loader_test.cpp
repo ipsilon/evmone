@@ -71,6 +71,21 @@ TEST(json_loader, int64_t)
     EXPECT_THROW(from_json<int64_t>(basic_json("")), std::invalid_argument);
 }
 
+TEST(json_loader, bloom_filter)
+{
+    using json::basic_json;
+
+    const auto bloom_hex = "01" + std::string(508, '0') + "ff";
+    EXPECT_EQ(hex(from_json<state::BloomFilter>(basic_json("0x" + bloom_hex))), bloom_hex);
+
+    EXPECT_THROW(from_json<state::BloomFilter>(basic_json("0x" + std::string(514, 'a'))),
+        std::invalid_argument);
+    EXPECT_THROW(from_json<state::BloomFilter>(basic_json("0x" + std::string(510, 'a'))),
+        std::invalid_argument);
+    EXPECT_THROW(from_json<state::BloomFilter>(basic_json("0x" + std::string(512, 'x'))),
+        std::invalid_argument);
+}
+
 TEST(statetest_loader, load_empty_test)
 {
     std::istringstream s{"{}"};
