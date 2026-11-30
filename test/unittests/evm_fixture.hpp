@@ -8,12 +8,12 @@
 #include <intx/intx.hpp>
 #include <test/utils/bytecode.hpp>
 
-#define EXPECT_STATUS(STATUS_CODE)                                           \
-    EXPECT_EQ(result.status_code, STATUS_CODE);                              \
-    if constexpr (STATUS_CODE != EVMC_SUCCESS && STATUS_CODE != EVMC_REVERT) \
-    {                                                                        \
-        EXPECT_EQ(result.gas_left, 0);                                       \
-    }                                                                        \
+#define EXPECT_STATUS(STATUS_CODE)                                               \
+    EXPECT_EQ(result.status_code, STATUS_CODE);                                  \
+    if constexpr ((STATUS_CODE) != EVMC_SUCCESS && (STATUS_CODE) != EVMC_REVERT) \
+    {                                                                            \
+        EXPECT_EQ(result.gas_left, 0);                                           \
+    }                                                                            \
     (void)0
 
 #define EXPECT_GAS_USED(STATUS_CODE, GAS_USED)  \

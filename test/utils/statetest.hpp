@@ -35,7 +35,7 @@ struct TestMultiTransaction : state::Transaction
 
     [[nodiscard]] Transaction get(const Indexes& indexes) const noexcept
     {
-        Transaction tx{*this};
+        Transaction tx{static_cast<const Transaction&>(*this)};
         if (!access_lists.empty())
             tx.access_list = access_lists.at(indexes.input);
         tx.data = inputs.at(indexes.input);
