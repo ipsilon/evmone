@@ -27,23 +27,24 @@ struct bytecode : bytes
 {
     bytecode() noexcept = default;
 
-    bytecode(bytes b) : bytes{std::move(b)} {}
+    explicit(false) bytecode(bytes b) : bytes{std::move(b)} {}
 
     bytecode(const uint8_t* data, size_t size) : bytes{data, size} {}
 
-    bytecode(Opcode opcode) : bytes{uint8_t(opcode)} {}
+    explicit(false) bytecode(Opcode opcode) : bytes{static_cast<uint8_t>(opcode)} {}
 
     template <typename T>
         requires(std::is_convertible_v<T, std::string_view>)
-    bytecode(T hex) : bytes{from_spaced_hex(hex).value()}
+    explicit(false) bytecode(const T& hex) : bytes{from_spaced_hex(hex).value()}
     {}
 
-    bytecode(uint64_t n) : bytes{push(n)} {}
+    explicit(false) bytecode(uint64_t n) : bytes{push(n)} {}
 
-    bytecode(evmc::address addr) : bytes{push(addr)} {}
+    explicit(false) bytecode(evmc::address addr) : bytes{push(addr)} {}
 
-    bytecode(evmc::bytes32 bs) : bytes{push(bs)} {}
+    explicit(false) bytecode(evmc::bytes32 bs) : bytes{push(bs)} {}
 
+    // NOLINTNEXTLINE(*-explicit-constructor)
     operator bytes_view() const noexcept { return {data(), size()}; }
 };
 
@@ -54,12 +55,12 @@ inline bytecode operator+(bytecode a, bytecode b)
 
 inline bytecode& operator+=(bytecode& a, bytecode b)
 {
-    return a = a + b;
+    return a = a + std::move(b);
 }
 
 inline bytecode& operator+=(bytecode& a, bytes b)
 {
-    return a = a + bytecode{b};
+    return a = a + bytecode{std::move(b)};
 }
 
 inline bool operator==(const bytecode& a, const bytecode& b) noexcept
@@ -72,7 +73,7 @@ inline std::ostream& operator<<(std::ostream& os, const bytecode& c)
     return os << hex(c);
 }
 
-inline bytecode operator*(int n, bytecode c)
+inline bytecode operator*(int n, const bytecode& c)
 {
     auto out = bytecode{};
     while (n-- > 0)
@@ -145,7 +146,7 @@ inline bytecode push(uint64_t n)
 {
     auto data = bytes{};
     for (; n != 0; n >>= 8)
-        data.push_back(uint8_t(n));
+        data.push_back(static_cast<uint8_t>(n));
     std::reverse(data.begin(), data.end());
     if (data.empty())
         data.push_back(0);
@@ -165,92 +166,92 @@ inline bytecode push(evmc::address addr)
 
 inline bytecode dup1(bytecode c)
 {
-    return c + OP_DUP1;
+    return std::move(c) + OP_DUP1;
 }
 
 inline bytecode add(bytecode a, bytecode b)
 {
-    return b + a + OP_ADD;
+    return std::move(b) + std::move(a) + OP_ADD;
 }
 
 inline bytecode add(bytecode a)
 {
-    return a + OP_ADD;
+    return std::move(a) + OP_ADD;
 }
 
 inline bytecode mul(bytecode a, bytecode b)
 {
-    return b + a + OP_MUL;
+    return std::move(b) + std::move(a) + OP_MUL;
 }
 
 inline bytecode not_(bytecode a)
 {
-    return a + OP_NOT;
+    return std::move(a) + OP_NOT;
 }
 
 inline bytecode iszero(bytecode a)
 {
-    return a + OP_ISZERO;
+    return std::move(a) + OP_ISZERO;
 }
 
 inline bytecode eq(bytecode a, bytecode b)
 {
-    return b + a + OP_EQ;
+    return std::move(b) + std::move(a) + OP_EQ;
 }
 
 inline bytecode clz(bytecode a)
 {
-    return a + OP_CLZ;
+    return std::move(a) + OP_CLZ;
 }
 
 inline bytecode byte(bytecode a, bytecode n)
 {
-    return a + n + OP_BYTE;
+    return std::move(a) + std::move(n) + OP_BYTE;
 }
 
 inline bytecode mload(bytecode index)
 {
-    return index + OP_MLOAD;
+    return std::move(index) + OP_MLOAD;
 }
 
 inline bytecode mstore(bytecode index)
 {
-    return index + OP_MSTORE;
+    return std::move(index) + OP_MSTORE;
 }
 
 inline bytecode mstore(bytecode index, bytecode value)
 {
-    return value + index + OP_MSTORE;
+    return std::move(value) + std::move(index) + OP_MSTORE;
 }
 
 inline bytecode mstore8(bytecode index)
 {
-    return index + OP_MSTORE8;
+    return std::move(index) + OP_MSTORE8;
 }
 
 inline bytecode mstore8(bytecode index, bytecode value)
 {
-    return value + index + OP_MSTORE8;
+    return std::move(value) + std::move(index) + OP_MSTORE8;
 }
 
 inline bytecode mcopy(bytecode dst, bytecode src, bytecode length)
 {
-    return length + src + dst + OP_MCOPY;
+    return std::move(length) + std::move(src) + std::move(dst) + OP_MCOPY;
 }
 
 inline bytecode jump(bytecode target)
 {
-    return target + OP_JUMP;
+    return std::move(target) + OP_JUMP;
 }
 
 inline bytecode jumpi(bytecode target, bytecode condition)
 {
-    return condition + target + OP_JUMPI;
+    return std::move(condition) + std::move(target) + OP_JUMPI;
 }
 
 inline bytecode ret(bytecode index, bytecode size)
 {
-    return size + index + OP_RETURN;
+    return std::move(size) + std::move(index) + OP_RETURN;
 }
 
 inline bytecode ret_top()
@@ -260,12 +261,12 @@ inline bytecode ret_top()
 
 inline bytecode ret(bytecode c)
 {
-    return c + ret_top();
+    return std::move(c) + ret_top();
 }
 
 inline bytecode revert(bytecode index, bytecode size)
 {
-    return size + index + OP_REVERT;
+    return std::move(size) + std::move(index) + OP_REVERT;
 }
 
 inline bytecode selfdestruct(bytecode beneficiary)
@@ -275,12 +276,12 @@ inline bytecode selfdestruct(bytecode beneficiary)
 
 inline bytecode keccak256(bytecode index, bytecode size)
 {
-    return size + index + OP_KECCAK256;
+    return std::move(size) + std::move(index) + OP_KECCAK256;
 }
 
 inline bytecode calldataload(bytecode index)
 {
-    return index + OP_CALLDATALOAD;
+    return std::move(index) + OP_CALLDATALOAD;
 }
 
 inline bytecode calldatasize()
@@ -305,37 +306,37 @@ inline bytecode returndatacopy(bytecode dst, bytecode src, bytecode size)
 
 inline bytecode sstore(bytecode index, bytecode value)
 {
-    return value + index + OP_SSTORE;
+    return std::move(value) + std::move(index) + OP_SSTORE;
 }
 
 inline bytecode sstore(bytecode index)
 {
-    return index + OP_SSTORE;
+    return std::move(index) + OP_SSTORE;
 }
 
 inline bytecode sload(bytecode index)
 {
-    return index + OP_SLOAD;
+    return std::move(index) + OP_SLOAD;
 }
 
 inline bytecode tstore(bytecode index, bytecode value)
 {
-    return value + index + OP_TSTORE;
+    return std::move(value) + std::move(index) + OP_TSTORE;
 }
 
 inline bytecode tload(bytecode index)
 {
-    return index + OP_TLOAD;
+    return std::move(index) + OP_TLOAD;
 }
 
 inline bytecode blockhash(bytecode number)
 {
-    return number + OP_BLOCKHASH;
+    return std::move(number) + OP_BLOCKHASH;
 }
 
 inline bytecode blobhash(bytecode index)
 {
-    return index + OP_BLOBHASH;
+    return std::move(index) + OP_BLOBHASH;
 }
 
 template <Opcode kind>
@@ -382,7 +383,7 @@ public:
         return *this;
     }
 
-    operator bytecode() const
+    operator bytecode() const  // NOLINT(*-explicit-constructor)
     {
         auto code = m_output_size + m_output + m_input_size + m_input;
         if constexpr (kind == OP_CALL || kind == OP_CALLCODE)
@@ -445,7 +446,7 @@ public:
         return *this;
     }
 
-    operator bytecode() const
+    operator bytecode() const  // NOLINT(*-explicit-constructor)
     {
         bytecode code;
         if constexpr (kind == OP_CREATE)

@@ -86,7 +86,7 @@ constexpr UintT modsub(const UintT& x, const UintT& y, const UintT& mod) noexcep
     assert(y < mod);
     const auto d = subc(x, y);
     const auto s = d.value + mod;
-    return (d.carry) ? s : d.value;
+    return d.carry ? s : d.value;
 }
 
 // The safegcd values are signed integers, shifted and masked in two's complement (C++20).

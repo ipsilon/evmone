@@ -11,7 +11,7 @@
 extern "C" {
 #endif
 
-union ethash_hash256
+union ethash_hash256  // NOLINT(readability-identifier-naming)
 {
     uint64_t word64s[4];
     uint32_t word32s[8];

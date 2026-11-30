@@ -86,7 +86,7 @@ struct RunOptions
     /// Whether the name filter, if any, keeps the fixture called @p name.
     [[nodiscard]] bool selects(const std::string& name) const noexcept
     {
-        return !name_filter.has_value() || name.find(*name_filter) != std::string::npos;
+        return !name_filter.has_value() || name.contains(*name_filter);
     }
 };
 
