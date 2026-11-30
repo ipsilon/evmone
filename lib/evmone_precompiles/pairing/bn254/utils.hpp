@@ -375,16 +375,16 @@ constexpr void lin_func(
 /// Computes f^2 for f in Fq12. For more ref https://eprint.iacr.org/2010/354.pdf Algorithm 22
 [[nodiscard]] constexpr Fq12 square(const Fq12& f) noexcept
 {
+    // (a0 + a1·w)² = (a0² + γ·a1²) + 2·a0·a1·w, where γ = w² = v,
+    // and a0² + γ·a1² = (a0 − a1)·(a0 − γ·a1) + a0·a1 + γ·a0·a1.
     const auto& a0 = f.coeffs[0];
     const auto& a1 = f.coeffs[1];
-    auto c0 = a0 - a1;
-    auto c3 = a0 - Fq6({a1.coeffs[2] * ksi, a1.coeffs[0], a1.coeffs[1]});
-    auto c2 = a0 * a1;
-    c0 = c0 * c3 + c2;
-    const auto c1 = c2 + c2;
-    c2 = Fq6({c2.coeffs[2] * ksi, c2.coeffs[0], c2.coeffs[1]});
-    c0 = c0 + c2;
-
+    const auto a0_minus_a1 = a0 - a1;
+    const auto a0_minus_gamma_a1 = a0 - Fq6({a1.coeffs[2] * ksi, a1.coeffs[0], a1.coeffs[1]});
+    const auto a0a1 = a0 * a1;
+    const auto c0 = a0_minus_a1 * a0_minus_gamma_a1 + a0a1 +
+                    Fq6({a0a1.coeffs[2] * ksi, a0a1.coeffs[0], a0a1.coeffs[1]});
+    const auto c1 = a0a1 + a0a1;
     return Fq12({c0, c1});
 }
 
