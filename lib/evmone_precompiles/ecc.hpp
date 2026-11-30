@@ -144,8 +144,7 @@ struct AffinePoint
     /// Create the point from literal values. Only available when Curve defines uint_type.
     template <typename C = Curve>
         requires requires { typename C::uint_type; }
-    consteval AffinePoint(
-        const typename C::uint_type& x_value, const typename C::uint_type& y_value) noexcept
+    consteval AffinePoint(const C::uint_type& x_value, const C::uint_type& y_value) noexcept
       : x{x_value}, y{y_value}
     {}
 
