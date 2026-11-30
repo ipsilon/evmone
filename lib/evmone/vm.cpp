@@ -85,10 +85,12 @@ ExecutionState& VM::get_execution_state(size_t depth) noexcept
     // Vector already has the capacity for all possible depths,
     // so reallocation never happens (therefore: noexcept).
     // The ExecutionStates are lazily created because they pre-allocate EVM memory and stack.
+    // The depth is within the reserved capacity, so the pointer is too.
     assert(depth < m_execution_states.capacity());
-    if (m_execution_states.size() <= depth)
+    auto* const state = m_execution_states.data() + depth;
+    if (state >= std::to_address(m_execution_states.end()))
         m_execution_states.resize(depth + 1);
-    return m_execution_states[depth];
+    return *state;
 }
 
 }  // namespace evmone
