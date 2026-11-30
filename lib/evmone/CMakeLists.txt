@@ -6,6 +6,7 @@ include(LibraryTools)
 
 add_library(evmone
     ${include_dir}/evmone/evmone.h
+    ${include_dir}/evmone/evmone.hpp
     advanced_analysis.cpp
     advanced_analysis.hpp
     advanced_execution.cpp
@@ -33,6 +34,8 @@ add_library(evmone
     tracing.hpp
     vm.cpp
     vm.hpp
+    vm_context.cpp
+    vm_context.hpp
 )
 target_compile_features(evmone PUBLIC cxx_std_23)
 target_link_libraries(evmone PUBLIC evmc::evmc intx::intx PRIVATE evmone::precompiles)

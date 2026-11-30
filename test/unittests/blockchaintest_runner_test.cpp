@@ -58,7 +58,7 @@ std::vector<Failure> run(const BlockchainTest& t)
 {
     std::vector<Failure> failures;
     TestReport report{[&](const Failure& failure) { failures.push_back(failure); }};
-    run_blockchain_test(t, blockchaintest_runner::vm, report);
+    run_blockchain_test(t, blockchaintest_runner::vm, *blockchaintest_runner::vm_ctx, report);
     return failures;
 }
 }  // namespace

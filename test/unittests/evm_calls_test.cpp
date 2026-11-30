@@ -844,3 +844,34 @@ TEST_P(evm, call_delegated_account)
         EXPECT_EQ(host.recorded_calls.back().code_address, callee);
     }
 }
+
+TEST_P(evm, vm_context_isolation)
+{
+    // While the execution waits for its CALL, the host executes the same VM at the same depth
+    // with another VM context. This must not change the stack or memory of the first execution.
+    struct ReentrantHost : evmc::MockedHost
+    {
+        evmc::VM* vm = nullptr;
+        evmone::VMContextPtr vm_ctx = evmone::create_vm_context();
+        const bytecode code = ret(0xfe);  // Writes 0xfe to the bottom of the stack and to memory.
+        evmc::Result result;
+
+        evmc::Result call(const evmc_message& call_msg) noexcept override
+        {
+            result = vm->execute(
+                *vm_ctx, *this, EVMC_BYZANTIUM, {.gas = 100'000}, code.data(), code.size());
+            return MockedHost::call(call_msg);
+        }
+    };
+
+    ReentrantHost reentrant_host;
+    reentrant_host.vm = &vm;
+
+    // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
+    const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
+    msg.gas = 100'000;
+    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(2);
+    EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
+}

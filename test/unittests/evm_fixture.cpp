@@ -33,6 +33,7 @@ void evm::SetUpTestSuite()
     advanced_vm = evmc::VM{evmc_create_evmone(), {{"advanced", ""}}};
     baseline_vm = evmc::VM{evmc_create_evmone()};
     bnocgoto_vm = evmc::VM{evmc_create_evmone(), {{"cgoto", "no"}}};
+    vm_ctx = create_vm_context();
 }
 
 void evm::TearDownTestSuite()
@@ -40,6 +41,7 @@ void evm::TearDownTestSuite()
     advanced_vm = {};
     baseline_vm = {};
     bnocgoto_vm = {};
+    vm_ctx = {};
 }
 
 bool evm::is_advanced() noexcept

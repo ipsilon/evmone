@@ -7,6 +7,7 @@
 #include "execution_state.hpp"
 #include "instructions.hpp"
 #include "vm.hpp"
+#include "vm_context.hpp"
 #include <memory>
 
 #ifdef NDEBUG
@@ -263,14 +264,15 @@ TARGET_OP_UNDEFINED:
 #endif
 }  // namespace
 
-evmc_result execute(VM& vm, const evmc_host_interface& host, evmc_host_context* ctx,
-    evmc_revision rev, const evmc_message& msg, const CodeAnalysis& analysis) noexcept
+evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
+    evmc_host_context* ctx, evmc_revision rev, const evmc_message& msg,
+    const CodeAnalysis& analysis) noexcept
 {
     const auto code = analysis.code();
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
-    auto& state = vm.get_execution_state(static_cast<size_t>(msg.depth));
+    auto& state = vm_ctx.get_execution_state(static_cast<size_t>(msg.depth));
     state.reset(msg, rev, host, ctx, code);
 
     state.jumpdest_bitset = analysis.jumpdest_bitset();
@@ -301,13 +303,14 @@ evmc_result execute(VM& vm, const evmc_host_interface& host, evmc_host_context* 
     return result;
 }
 
-evmc_result execute(evmc_vm* c_vm, const evmc_host_interface* host, evmc_host_context* ctx,
-    evmc_revision rev, const evmc_message* msg, const uint8_t* code, size_t code_size) noexcept
+evmc_result execute(evmc_vm* c_vm, VMContext& vm_ctx, const evmc_host_interface* host,
+    evmc_host_context* ctx, evmc_revision rev, const evmc_message* msg, const uint8_t* code,
+    size_t code_size) noexcept
 {
     auto vm = static_cast<VM*>(c_vm);
     const bytes_view container{code, code_size};
 
     const auto code_analysis = analyze(container);
-    return execute(*vm, *host, ctx, rev, *msg, code_analysis);
+    return execute(*vm, vm_ctx, *host, ctx, rev, *msg, code_analysis);
 }
 }  // namespace evmone::baseline

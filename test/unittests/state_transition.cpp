@@ -16,12 +16,14 @@ void state_transition::SetUpTestSuite()
 {
     vm = evmc::VM{evmc_create_evmone()};
     tracing_vm = evmc::VM{evmc_create_evmone(), {{"trace", "1"}}};
+    vm_ctx = create_vm_context();
 }
 
 void state_transition::TearDownTestSuite()
 {
     vm = {};
     tracing_vm = {};
+    vm_ctx = {};
 }
 
 void state_transition::SetUp()
@@ -75,7 +77,7 @@ void state_transition::TearDown()
 
     // After EVMC_PRAGUE, get_blob_params will not work like that without a blob schedule.
     // TODO: add a blob schedule to use with state_transition tests, should they be added.
-    const auto res = test::transition(state, block, block_hashes, tx, rev, selected_vm,
+    const auto res = test::transition(state, block, block_hashes, tx, rev, selected_vm, *vm_ctx,
         block.gas_limit, block.gas_limit,
         static_cast<int64_t>(state::max_blob_gas_per_block(get_blob_params(rev))));
     test::finalize(state, rev, block.coinbase, block_reward, block.ommers, block.withdrawals);

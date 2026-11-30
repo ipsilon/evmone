@@ -5,6 +5,7 @@
 
 #include "exportable_fixture.hpp"
 #include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
 #include <test/state/errors.hpp>
 #include <test/state/host.hpp>
 #include <test/utils/test_state.hpp>
@@ -41,6 +42,7 @@ protected:
 
     static inline evmc::VM vm;
     static inline evmc::VM tracing_vm;
+    static inline VMContextPtr vm_ctx;
 
     struct ExpectedAccount
     {

@@ -75,7 +75,7 @@ std::string run_t8n(std::string_view alloc_json, std::string_view txs_json, evmc
     args.txs = &txs;
     args.out_result = &out_result;
 
-    tooling::t8n(tooling_t8n::vm, args);
+    tooling::t8n(tooling_t8n::vm, *tooling_t8n::vm_ctx, args);
     return out_result.str();
 }
 
@@ -267,7 +267,7 @@ TEST_F(tooling_t8n, no_inputs_no_outputs)
     tooling::T8NArgs args;
     args.rev = EVMC_OSAKA;
 
-    tooling::t8n(vm, args);
+    tooling::t8n(vm, *vm_ctx, args);
 }
 
 TEST_F(tooling_t8n, result_written_to_out_streams)
@@ -279,7 +279,7 @@ TEST_F(tooling_t8n, result_written_to_out_streams)
     args.out_result = &out_result;
     args.out_alloc = &out_alloc;
 
-    tooling::t8n(vm, args);
+    tooling::t8n(vm, *vm_ctx, args);
 
     EXPECT_THAT(out_result.str(), HasSubstr("\"gasUsed\""));
     EXPECT_THAT(out_result.str(), HasSubstr("\"txRoot\""));
@@ -303,7 +303,7 @@ TEST_F(tooling_t8n, out_alloc_reports_the_beacon_root_write_and_the_created_acco
     args.txs = &txs;
     args.out_alloc = &out_alloc;
 
-    tooling::t8n(vm, args);
+    tooling::t8n(vm, *vm_ctx, args);
 
     const auto post = json::parse(out_alloc.str());
     // Slot timestamp % 8191 holds the timestamp (EIP-4788).
@@ -340,7 +340,7 @@ TEST_F(tooling_t8n, open_trace_called_per_tx)
         return trace_buf;
     };
 
-    tooling::t8n(traced_vm, args);
+    tooling::t8n(traced_vm, *vm_ctx, args);
 
     ASSERT_EQ(trace_calls.size(), 1U);
     EXPECT_EQ(trace_calls[0].first, 0U);
@@ -368,7 +368,7 @@ TEST_F(tooling_t8n, out_body_is_hex_rlp_of_transactions)
     args.out_alloc = &out_alloc;
     args.out_body = &out_body;
 
-    tooling::t8n(vm, args);
+    tooling::t8n(vm, *vm_ctx, args);
 
     // RLP-encoded list of one legacy transaction, hex-prefixed.
     EXPECT_THAT(out_body.str(), StartsWith("0x"));
@@ -416,7 +416,7 @@ TEST_F(tooling_t8n, mismatched_tx_hash_throws)
     args.env = &env;
     args.txs = &txs;
 
-    EXPECT_THROW(tooling::t8n(vm, args), std::logic_error);
+    EXPECT_THROW(tooling::t8n(vm, *vm_ctx, args), std::logic_error);
 }
 
 TEST_F(tooling_t8n, max_chain_id)
@@ -451,7 +451,7 @@ TEST_F(tooling_t8n, max_chain_id)
     args.txs = &txs;
     args.out_result = &out_result;
 
-    EXPECT_NO_THROW(tooling::t8n(vm, args));
+    EXPECT_NO_THROW(tooling::t8n(vm, *vm_ctx, args));
     EXPECT_THAT(out_result.str(), HasSubstr("\"transactionHash\""));
 }
 
@@ -488,7 +488,7 @@ TEST_F(tooling_t8n, max_v)
     args.txs = &txs;
     args.out_result = &out_result;
 
-    EXPECT_NO_THROW(tooling::t8n(vm, args));
+    EXPECT_NO_THROW(tooling::t8n(vm, *vm_ctx, args));
     EXPECT_THAT(out_result.str(), HasSubstr("\"transactionHash\""));
 }
 

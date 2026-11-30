@@ -29,6 +29,11 @@
 #include <stdint.h>  /* Definition of int64_t, uint64_t. */
 
 #ifdef __cplusplus
+namespace evmone
+{
+class VMContext;
+}  // namespace evmone
+
 extern "C" {
 #endif
 
@@ -45,7 +50,7 @@ enum
      *
      * @see @ref versioning
      */
-    EVMC_ABI_VERSION = 19
+    EVMC_ABI_VERSION = 20
 };
 
 
@@ -1067,6 +1072,10 @@ enum evmc_revision
  * This function MAY be invoked multiple times for a single VM instance.
  *
  * @param vm         The VM instance. This argument MUST NOT be NULL.
+ * @param vm_ctx     The VM context, created by evmone::create_vm_context().
+ *                   The context MUST outlive the execution. It MUST NOT be used by other
+ *                   executions at the same time, except the executions nested in this one,
+ *                   which MUST have a greater msg->depth.
  * @param host       The Host interface. This argument MUST NOT be NULL.
  * @param context    The opaque pointer to the Host execution context.
  *                   This argument MAY be NULL. The VM MUST pass the same
@@ -1079,6 +1088,7 @@ enum evmc_revision
  * @return           The execution result.
  */
 typedef struct evmc_result (*evmc_execute_fn)(struct evmc_vm* vm,
+                                              evmone::VMContext& vm_ctx,
                                               const struct evmc_host_interface* host,
                                               struct evmc_host_context* context,
                                               enum evmc_revision rev,
