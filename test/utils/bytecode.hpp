@@ -491,7 +491,7 @@ inline std::string decode(bytes_view bytecode)
                 if (imm_size != 0)
                 {
                     s += " + \"" + evmc::hex({&*imm_start, imm_size}) + '"';
-                    it += imm_size;
+                    it += static_cast<std::ptrdiff_t>(imm_size);
                 }
             }
         }
