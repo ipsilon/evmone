@@ -122,25 +122,6 @@ constexpr auto ENV_WITH_PARENT_JSON = R"({
     "parentGasUsed": "5000000"
 })";
 
-/// Runs t8n over an empty state with no transaction, for what the block env alone decides.
-std::string run_t8n_env(std::string_view env_json, evmc_revision rev)
-{
-    std::istringstream env{std::string{env_json}};
-    std::istringstream alloc{"{}"};
-    std::istringstream txs{"[]"};
-    std::ostringstream out_result;
-
-    tooling::T8NArgs args;
-    args.rev = rev;
-    args.alloc = &alloc;
-    args.env = &env;
-    args.txs = &txs;
-    args.out_result = &out_result;
-
-    tooling::t8n(tooling_t8n::vm, args);
-    return out_result.str();
-}
-
 /// ALLOC_JSON's sender beside the beacon-roots contract: without its code the block-start system
 /// call is skipped (EIP-4788).
 constexpr auto ALLOC_WITH_BEACON_ROOTS_JSON = R"({
@@ -185,13 +166,13 @@ constexpr auto ALLOC_WITH_REQUEST_STUBS_JSON = R"({
 TEST_F(tooling_t8n, base_fee_is_computed_from_the_parent_block)
 {
     // The parent used twice its gas target, so the fee rises by max(7 / 8, 1) = 1 (EIP-1559).
-    const auto result = json::parse(run_t8n_env(ENV_WITH_PARENT_JSON, EVMC_LONDON));
+    const auto result = json::parse(run_t8n("{}", "[]", EVMC_LONDON, ENV_WITH_PARENT_JSON));
     EXPECT_EQ(result.at("currentBaseFee"), "0x8");
 }
 
 TEST_F(tooling_t8n, no_base_fee_before_london)
 {
-    const auto result = json::parse(run_t8n_env(ENV_WITH_PARENT_JSON, EVMC_BERLIN));
+    const auto result = json::parse(run_t8n("{}", "[]", EVMC_BERLIN, ENV_WITH_PARENT_JSON));
     EXPECT_TRUE(result.contains("gasUsed"));  // Not an empty result which says nothing.
     EXPECT_FALSE(result.contains("currentBaseFee"));
 }

@@ -104,7 +104,8 @@ protected:
 
 TEST_F(tracing, no_tracer)
 {
-    EXPECT_EQ(vm.get_tracer(), nullptr);
+    const evmc::VM new_vm{evmc_create_evmone()};
+    EXPECT_EQ(static_cast<evmone::VM*>(new_vm.get_raw_pointer())->get_tracer(), nullptr);
 }
 
 TEST_F(tracing, one_tracer)
