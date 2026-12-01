@@ -56,7 +56,7 @@ class Memory
 
     struct FreeDeleter
     {
-        void operator()(uint8_t* p) const noexcept { std::free(p); }
+        static void operator()(uint8_t* p) noexcept { std::free(p); }
     };
 
     /// Owned pointer to allocated memory.

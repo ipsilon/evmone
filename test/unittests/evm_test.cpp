@@ -365,7 +365,7 @@ TEST_P(evm, signextend_31)
 
 TEST_P(evm, signextend_fuzzing)
 {
-    const auto signextend_reference = [](const intx::uint256& x, uint64_t ext) noexcept {
+    const auto signextend_reference = [](const intx::uint256& x, uint64_t ext) static noexcept {
         if (ext < 31)
         {
             const auto sign_bit = ext * 8 + 7;

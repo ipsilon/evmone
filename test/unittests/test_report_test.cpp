@@ -119,7 +119,7 @@ TEST(test_report, extra_detail_extends_the_failure)
     Recorded recorded;
     recorded.report.start_case("t");
     ASSERT_FALSE(recorded.report.check_eq(
-        "post state root", 1, 2, [] { return std::string{"Result state:\nan account"}; }));
+        "post state root", 1, 2, [] static { return std::string{"Result state:\nan account"}; }));
 
     EXPECT_EQ(recorded.render(),
         "t:\n"
@@ -169,7 +169,7 @@ TEST(test_report, blank_detail_lines_carry_no_indent)
     Recorded recorded;
     recorded.report.start_case("t");
     ASSERT_FALSE(recorded.report.check_eq("post state root", 1, 2,
-        [] { return std::string{"Result state:\naccount\n\nExpected state:\naccount\n"}; }));
+        [] static { return std::string{"Result state:\naccount\n\nExpected state:\naccount\n"}; }));
 
     EXPECT_EQ(recorded.render(),
         "t:\n"
@@ -217,7 +217,7 @@ TEST(test_report, the_sink_sees_each_failure_complete_as_it_is_recorded)
     Recorded recorded;
     recorded.report.start_case("t");
 
-    recorded.report.check_eq("root", 1, 2, [] { return std::string{"dump"}; });
+    recorded.report.check_eq("root", 1, 2, [] static { return std::string{"dump"}; });
     // Delivered during the run rather than at the end of it, and already carrying its detail.
     ASSERT_EQ(recorded.failures().size(), 1u);
     EXPECT_EQ(recorded.failures()[0].detail, "actual   1\nexpected 2\ndump");

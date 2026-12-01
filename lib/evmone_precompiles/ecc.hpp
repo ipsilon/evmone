@@ -572,7 +572,7 @@ std::array<SignedScalar<typename Curve::uint_type>, 2> decompose(
     // f(v₂) = 0
     static_assert((Curve::X2 + umul(Curve::Y2, Curve::LAMBDA)) % Curve::ORDER == 0);
 
-    static constexpr auto round_div = [](const auto& a) noexcept {
+    static constexpr auto round_div = [](const auto& a) static noexcept {
         // DET is the (v₁, v₂) matrix determinant.
         static constexpr auto WIDE_DET =
             umul(Curve::X1, Curve::Y2) + umul(Curve::X2, Curve::MINUS_Y1);

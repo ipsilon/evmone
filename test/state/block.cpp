@@ -50,7 +50,7 @@ intx::uint256 compute_blob_gas_price(
     /// A helper function approximating `factor * e ** (numerator / denominator)`.
     /// https://eips.ethereum.org/EIPS/eip-4844#helpers
     static constexpr auto fake_exponential = [](uint64_t factor, uint64_t numerator,
-                                                 uint64_t denominator) noexcept {
+                                                 uint64_t denominator) static noexcept {
         intx::uint256 i = 1;
         intx::uint256 output = 0;
         intx::uint256 numerator_accum = factor * denominator;

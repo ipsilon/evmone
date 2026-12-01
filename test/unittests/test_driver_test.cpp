@@ -69,9 +69,10 @@ TEST(test_driver, exception_fails_only_its_own_test)
 {
     bool last_ran = false;
     const std::vector<TestCase> cases{
-        one("ok", [](TestReport&) {}),
-        one("throws", [](TestReport&) { throw std::runtime_error{"the reason"}; }),
-        one("unknown", [](TestReport&) { throw 42; }),  // NOLINT(bugprone-std-exception-baseclass)
+        one("ok", [](TestReport&) static {}),
+        one("throws", [](TestReport&) static { throw std::runtime_error{"the reason"}; }),
+        one("unknown",
+            [](TestReport&) static { throw 42; }),  // NOLINT(bugprone-std-exception-baseclass)
         one("last", [&last_ran](TestReport&) { last_ran = true; }),
     };
 
@@ -86,8 +87,9 @@ TEST(test_driver, exception_fails_only_its_own_test)
 TEST(test_driver, unsupported_feature_skips)
 {
     const std::vector<TestCase> cases{
-        one("ok", [](TestReport&) {}),
-        one("skipped", [](TestReport&) { throw UnsupportedTestFeature{"no support for it"}; }),
+        one("ok", [](TestReport&) static {}),
+        one("skipped",
+            [](TestReport&) static { throw UnsupportedTestFeature{"no support for it"}; }),
     };
 
     const auto [exit_code, output] = run(cases);
@@ -98,8 +100,8 @@ TEST(test_driver, unsupported_feature_skips)
 
 TEST(test_driver, everything_skipped_verifies_nothing)
 {
-    const std::vector<TestCase> cases{
-        one("skipped", [](TestReport&) { throw UnsupportedTestFeature{"no support for it"}; })};
+    const std::vector<TestCase> cases{one(
+        "skipped", [](TestReport&) static { throw UnsupportedTestFeature{"no support for it"}; })};
 
     const auto [exit_code, output] = run(cases);
     EXPECT_EQ(exit_code, NOTHING_VERIFIED);
@@ -109,7 +111,7 @@ TEST(test_driver, everything_skipped_verifies_nothing)
 TEST(test_driver, summary_names_the_check_which_failed)
 {
     const std::vector<TestCase> cases{
-        one("mismatch", [](TestReport& report) { report.check_eq("a value", 1, 2); })};
+        one("mismatch", [](TestReport& report) static { report.check_eq("a value", 1, 2); })};
 
     const auto [exit_code, output] = run(cases);
     EXPECT_EQ(exit_code, 1);
@@ -118,7 +120,7 @@ TEST(test_driver, summary_names_the_check_which_failed)
 
 TEST(test_driver, failure_outranks_a_later_exception)
 {
-    const std::vector<TestCase> cases{one("both", [](TestReport& report) {
+    const std::vector<TestCase> cases{one("both", [](TestReport& report) static {
         report.check_eq("a value", 1, 2);
         throw std::runtime_error{"gave up afterwards"};
     })};
@@ -131,7 +133,7 @@ TEST(test_driver, failure_outranks_a_later_exception)
 
 TEST(test_driver, failure_outranks_a_later_skip)
 {
-    const std::vector<TestCase> cases{one("both", [](TestReport& report) {
+    const std::vector<TestCase> cases{one("both", [](TestReport& report) static {
         report.check_eq("a value", 1, 2);
         throw UnsupportedTestFeature{"gave up afterwards"};
     })};

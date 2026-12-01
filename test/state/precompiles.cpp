@@ -128,18 +128,18 @@ PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
         return std::max(factor * uint64_t{tail_len} + uint64_t{head_bits}, uint64_t{1});
     };
 
-    static constexpr auto calc_mult_complexity_eip7883 = [](uint32_t max_len) noexcept {
+    static constexpr auto calc_mult_complexity_eip7883 = [](uint32_t max_len) static noexcept {
         // With EIP-7823 the computation never overflows.
         assert(max_len <= MODEXP_LEN_LIMIT_EIP7823);
         const auto num_words = (max_len + 7) / 8;
         const auto mult_complexity = max_len <= 32 ? 16 : num_words * num_words * 2;
         return uint64_t{mult_complexity};
     };
-    static constexpr auto calc_mult_complexity_eip2565 = [](uint32_t max_len) noexcept {
+    static constexpr auto calc_mult_complexity_eip2565 = [](uint32_t max_len) static noexcept {
         const auto num_words = (uint64_t{max_len} + 7) / 8;
         return num_words * num_words;  // max value: 0x04000000'00000000
     };
-    static constexpr auto calc_mult_complexity_eip198 = [](uint32_t max_len) noexcept {
+    static constexpr auto calc_mult_complexity_eip198 = [](uint32_t max_len) static noexcept {
         const auto max_len_squared = uint64_t{max_len} * max_len;
         if (max_len <= 64)
             return max_len_squared;
@@ -427,7 +427,7 @@ expmod_parse_input(
     // This serves two purposes:
     // - bigint libraries don't like such a modulus because division by 0 is not well-defined,
     // - having non-zero modulus guarantees that base and exp aren't out-of-bounds.
-    if (std::ranges::all_of(mod_explicit, [](uint8_t b) { return b == 0; })) [[unlikely]]
+    if (std::ranges::all_of(mod_explicit, [](uint8_t b) static { return b == 0; })) [[unlikely]]
     {
         // The modulus is zero, so the result is zero.
         std::fill_n(output, output_size, 0);
@@ -811,7 +811,7 @@ inline constexpr std::array<PrecompileTraits, 18> traits{{
     {0x0100, EVMC_OSAKA, p256verify_analyze, p256verify_execute},
 }};
 
-constexpr auto LOOKUP_TABLE_SIZE = [] {
+constexpr auto LOOKUP_TABLE_SIZE = [] static {
     PrecompileLookupIndex max_idx = 0;
     for (const auto& trait : traits)
         max_idx = std::max(max_idx, trait.address);
@@ -828,7 +828,7 @@ PrecompileLookupIndex to_lookup_index(const evmc::address& addr) noexcept
 
 bool is_precompile(evmc_revision rev, const evmc::address& addr) noexcept
 {
-    static constexpr auto AVAILABILITY_LOOKUP_TABLE = [] {
+    static constexpr auto AVAILABILITY_LOOKUP_TABLE = [] static {
         using Entry = std::underlying_type_t<evmc_revision>;
         std::array<Entry, LOOKUP_TABLE_SIZE> table{};
         std::ranges::fill(table, std::numeric_limits<Entry>::max());
@@ -844,7 +844,7 @@ bool is_precompile(evmc_revision rev, const evmc::address& addr) noexcept
 
 evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcept
 {
-    static constexpr auto EXECUTION_LOOKUP_TABLE = [] {
+    static constexpr auto EXECUTION_LOOKUP_TABLE = [] static {
         struct Entry
         {
             decltype(PrecompileTraits::analyze) analyze = nullptr;
@@ -877,7 +877,7 @@ evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcep
         .state_gas = {.left = msg.state_gas},
         .output_data = output_data,
         .output_size = output_size,
-        .release = [](const evmc_result* res) noexcept { delete[] res->output_data; },
+        .release = [](const evmc_result* res) static noexcept { delete[] res->output_data; },
     }};
 }
 }  // namespace evmone::state

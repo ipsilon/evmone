@@ -12,7 +12,7 @@ namespace fs = std::filesystem;
 
 std::vector<fs::path> collect_test_files(const fs::path& root)
 {
-    static constexpr auto is_test_file = [](const fs::directory_entry& entry) {
+    static constexpr auto is_test_file = [](const fs::directory_entry& entry) static {
         return entry.is_regular_file() && entry.path().extension() == ".json" &&
                entry.path().filename() != "index.json";
     };
@@ -29,7 +29,7 @@ void ignore_test_files(
     std::vector<fs::path>& files, const fs::path& root, std::span<const fs::path> ignored)
 {
     // Whether the path begins with every component of the prefix.
-    static constexpr auto is_under = [](const fs::path& path, const fs::path& prefix) {
+    static constexpr auto is_under = [](const fs::path& path, const fs::path& prefix) static {
         // "./B" has to name what "B" names, and a trailing separator, which tab completion adds,
         // is an empty final component of its own.
         auto p = prefix.lexically_normal();

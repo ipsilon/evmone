@@ -558,9 +558,9 @@ TEST(tooling_t8n, block_gas_used_is_pre_refund_from_amsterdam)
         }
     })";
 
-    const auto run = [](evmc_revision rev) {
+    const auto run = [](evmc_revision rev) static {
         const auto j = json::parse(run_t8n(ALLOC_REFUNDING_CALLEE, TX_TO_CALLEE, rev));
-        const auto hex_value = [](const json& v) {
+        const auto hex_value = [](const json& v) static {
             return std::stoll(v.get<std::string>(), nullptr, 16);
         };
         return std::pair{

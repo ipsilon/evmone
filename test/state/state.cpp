@@ -347,8 +347,8 @@ evmc_message build_message(const Transaction& tx, const TransactionProperties& t
                 authority->code_hash = *initial_code_hash;
             }
         }
-        assert(
-            std::ranges::none_of(applied, [](const auto& a) { return a.authority->code_changed; }));
+        assert(std::ranges::none_of(
+            applied, [](const auto& a) static { return a.authority->code_changed; }));
         return evmc::Result{EVMC_OUT_OF_GAS, {.left = state_gas_limit}};
     }
 
@@ -394,7 +394,7 @@ StateDiff State::build_diff(evmc_revision rev) const
             assert(m.is_empty() && !m.destructed && !m.erase_if_empty && !m.just_created &&
                    !m.code_changed);
             assert(std::ranges::all_of(m.storage | std::views::values,
-                [](const auto& v) { return v.current == v.original; }));
+                [](const auto& v) static { return v.current == v.original; }));
             continue;
         }
         if (m.destructed)
@@ -583,7 +583,7 @@ void State::rollback(size_t checkpoint)
     for (const auto& entry : m_journal | std::views::drop(checkpoint) | std::views::reverse)
     {
         std::visit(
-            [](const auto& e) {
+            [](const auto& e) static {
                 using T = std::decay_t<decltype(e)>;
                 if constexpr (std::is_same_v<T, JournalNonceBump>)
                 {
@@ -668,7 +668,8 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
         if (tx.max_blob_gas_price < *block.blob_base_fee)
             return make_error_code(INSUFFICIENT_MAX_FEE_PER_BLOB_GAS);
 
-        if (std::ranges::any_of(tx.blob_hashes, [](const auto& h) { return h.bytes[0] != 0x01; }))
+        if (std::ranges::any_of(
+                tx.blob_hashes, [](const auto& h) static { return h.bytes[0] != 0x01; }))
             return make_error_code(INVALID_BLOB_HASH_VERSION);
         if (std::cmp_greater(tx.blob_gas_used(), blob_gas_left))
             return make_error_code(BLOB_GAS_LIMIT_EXCEEDED);

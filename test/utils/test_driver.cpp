@@ -110,7 +110,7 @@ json::json load_fixture_file(const fs::path& path)
     const auto contents = json::json::parse(f);
     // A document which is not an object holds none either: items() would walk an array by
     // index, naming its elements "0", "1", ...
-    if (!contents.is_object() || std::ranges::none_of(contents.items(), [](const auto& i) {
+    if (!contents.is_object() || std::ranges::none_of(contents.items(), [](const auto& i) static {
             return classify(i.value()) != Format::not_a_test;
         }))
         throw UnsupportedTestFeature{"not a test"};
@@ -226,7 +226,7 @@ int run_tests(std::span<const TestCase> cases, std::ostream& out, const RunOptio
         // The file counts once, for the worst its fixtures reached. It is skipped only when
         // nothing in it ran at all, so one fixture running is enough to give it a verdict.
         // No result at all means the filter emptied the file: deselected, not skipped.
-        static constexpr auto is = [](Outcome outcome) {
+        static constexpr auto is = [](Outcome outcome) static {
             return [outcome](const Result& result) { return result.outcome == outcome; };
         };
         auto outcome = Outcome::passed;
