@@ -2,6 +2,7 @@
 // Copyright 2023 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include "vm_fixture.hpp"
 #include <evmone/evmone.h>
 #include <gtest/gtest.h>
 #include <test/state/state.hpp>
@@ -15,10 +16,9 @@ using namespace evmone::test;
 
 namespace
 {
-class state_system_call : public testing::Test
+class state_system_call : public VMFixture
 {
 protected:
-    evmc::VM vm{evmc_create_evmone()};
     TestState state;
     TestBlockHashes block_hashes;
 };

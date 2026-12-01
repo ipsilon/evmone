@@ -9,9 +9,9 @@ namespace evmone::test
 {
 namespace
 {
-evmc::VM advanced_vm{evmc_create_evmone(), {{"advanced", ""}}};
-evmc::VM baseline_vm{evmc_create_evmone()};
-evmc::VM bnocgoto_vm{evmc_create_evmone(), {{"cgoto", "no"}}};
+evmc::VM advanced_vm;
+evmc::VM baseline_vm;
+evmc::VM bnocgoto_vm;
 
 const char* print_vm_name(const testing::TestParamInfo<evmc::VM*>& info) noexcept
 {
@@ -27,6 +27,20 @@ const char* print_vm_name(const testing::TestParamInfo<evmc::VM*>& info) noexcep
 
 INSTANTIATE_TEST_SUITE_P(
     evmone, evm, testing::Values(&advanced_vm, &baseline_vm, &bnocgoto_vm), print_vm_name);
+
+void evm::SetUpTestSuite()
+{
+    advanced_vm = evmc::VM{evmc_create_evmone(), {{"advanced", ""}}};
+    baseline_vm = evmc::VM{evmc_create_evmone()};
+    bnocgoto_vm = evmc::VM{evmc_create_evmone(), {{"cgoto", "no"}}};
+}
+
+void evm::TearDownTestSuite()
+{
+    advanced_vm = {};
+    baseline_vm = {};
+    bnocgoto_vm = {};
+}
 
 bool evm::is_advanced() noexcept
 {

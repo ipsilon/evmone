@@ -2,6 +2,7 @@
 // Copyright 2026 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include "vm_fixture.hpp"
 #include <evmone/evmone.h>
 #include <gmock/gmock.h>
 #include <test/utils/bytecode.hpp>
@@ -13,9 +14,10 @@ using namespace evmone::test;
 using namespace evmone::tooling;
 using namespace testing;
 
-TEST(tooling_run, execute)
+using tooling_run = VMFixture;
+
+TEST_F(tooling_run, execute)
 {
-    evmc::VM vm{evmc_create_evmone()};
     const auto code = push(1);
     std::ostringstream out;
     const auto rc = run(vm, EVMC_OSAKA, 100, code, {}, false, false, out);
@@ -26,9 +28,8 @@ TEST(tooling_run, execute)
     EXPECT_THAT(out.str(), HasSubstr("Gas used: 3"));
 }
 
-TEST(tooling_run, create)
+TEST_F(tooling_run, create)
 {
-    evmc::VM vm{evmc_create_evmone()};
     const auto code = mstore(0, 0x5f) + ret(31, 1);
     std::ostringstream out;
     const auto rc = run(vm, EVMC_OSAKA, 100, code, {}, true, false, out);

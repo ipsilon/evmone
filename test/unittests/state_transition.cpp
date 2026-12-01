@@ -12,6 +12,18 @@
 
 namespace evmone::test
 {
+void state_transition::SetUpTestSuite()
+{
+    vm = evmc::VM{evmc_create_evmone()};
+    tracing_vm = evmc::VM{evmc_create_evmone(), {{"trace", "1"}}};
+}
+
+void state_transition::TearDownTestSuite()
+{
+    vm = {};
+    tracing_vm = {};
+}
+
 void state_transition::SetUp()
 {
     pre[tx.sender] = {.nonce = 1, .balance = tx.gas_limit * tx.max_gas_price + tx.value + 1};

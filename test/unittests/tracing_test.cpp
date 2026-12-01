@@ -19,7 +19,7 @@ namespace
 class tracing : public Test
 {
 private:
-    evmc::VM m_baseline_vm;
+    static inline evmc::VM m_baseline_vm;
 
 protected:
     evmone::VM& vm;
@@ -27,10 +27,13 @@ protected:
 
     std::ostringstream trace_stream;
 
-    tracing()
-      : m_baseline_vm{evmc_create_evmone()},
-        vm{*static_cast<evmone::VM*>(m_baseline_vm.get_raw_pointer())}
-    {}
+    static void SetUpTestSuite() { m_baseline_vm = evmc::VM{evmc_create_evmone()}; }
+    static void TearDownTestSuite() { m_baseline_vm = {}; }
+
+    tracing() : vm{*static_cast<evmone::VM*>(m_baseline_vm.get_raw_pointer())} {}
+
+    // The tracers refer to this test, and the next test starts without tracers.
+    void TearDown() override { vm.remove_tracers(); }
 
     std::string trace(
         bytes_view code, int32_t depth = 0, uint32_t flags = 0, evmc_revision rev = EVMC_BERLIN)

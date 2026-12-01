@@ -2,6 +2,7 @@
 // Copyright 2026 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include "vm_fixture.hpp"
 #include <evmone/evmone.h>
 #include <gmock/gmock.h>
 #include <nlohmann/json.hpp>
@@ -55,12 +56,12 @@ constexpr auto TX_JSON = R"([{
     "s": "0x5cedae0810c3851ecd1004bfdbfe6ddc7753c2d665993bb01ce75af7857b13dc"
 }])";
 
+using tooling_t8n = test::VMFixture;
+
 /// Runs t8n over the given pre-state and transactions, and returns the result JSON.
 std::string run_t8n(std::string_view alloc_json, std::string_view txs_json, evmc_revision rev,
     std::string_view env_json = ENV_JSON)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     std::istringstream env{std::string{env_json}};
     std::istringstream alloc{std::string{alloc_json}};
     std::istringstream txs{std::string{txs_json}};
@@ -74,7 +75,7 @@ std::string run_t8n(std::string_view alloc_json, std::string_view txs_json, evmc
     args.txs = &txs;
     args.out_result = &out_result;
 
-    tooling::t8n(vm, args);
+    tooling::t8n(tooling_t8n::vm, args);
     return out_result.str();
 }
 
@@ -124,8 +125,6 @@ constexpr auto ENV_WITH_PARENT_JSON = R"({
 /// Runs t8n over an empty state with no transaction, for what the block env alone decides.
 std::string run_t8n_env(std::string_view env_json, evmc_revision rev)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     std::istringstream env{std::string{env_json}};
     std::istringstream alloc{"{}"};
     std::istringstream txs{"[]"};
@@ -138,7 +137,7 @@ std::string run_t8n_env(std::string_view env_json, evmc_revision rev)
     args.txs = &txs;
     args.out_result = &out_result;
 
-    tooling::t8n(vm, args);
+    tooling::t8n(tooling_t8n::vm, args);
     return out_result.str();
 }
 
@@ -183,21 +182,21 @@ constexpr auto ALLOC_WITH_REQUEST_STUBS_JSON = R"({
 })";
 }  // namespace
 
-TEST(tooling_t8n, base_fee_is_computed_from_the_parent_block)
+TEST_F(tooling_t8n, base_fee_is_computed_from_the_parent_block)
 {
     // The parent used twice its gas target, so the fee rises by max(7 / 8, 1) = 1 (EIP-1559).
     const auto result = json::parse(run_t8n_env(ENV_WITH_PARENT_JSON, EVMC_LONDON));
     EXPECT_EQ(result.at("currentBaseFee"), "0x8");
 }
 
-TEST(tooling_t8n, no_base_fee_before_london)
+TEST_F(tooling_t8n, no_base_fee_before_london)
 {
     const auto result = json::parse(run_t8n_env(ENV_WITH_PARENT_JSON, EVMC_BERLIN));
     EXPECT_TRUE(result.contains("gasUsed"));  // Not an empty result which says nothing.
     EXPECT_FALSE(result.contains("currentBaseFee"));
 }
 
-TEST(tooling_t8n, blob_transaction_creating_a_contract_is_rejected)
+TEST_F(tooling_t8n, blob_transaction_creating_a_contract_is_rejected)
 {
     // A blob transaction has no create form (EIP-4844). This one is valid in every other respect,
     // so the missing `to` is its only fault.
@@ -225,7 +224,7 @@ TEST(tooling_t8n, blob_transaction_creating_a_contract_is_rejected)
         result.at("rejected")[0].at("error"), "TransactionException.TYPE_3_TX_CONTRACT_CREATION");
 }
 
-TEST(tooling_t8n, legacy_chain_id_over_64_bits_is_rejected)
+TEST_F(tooling_t8n, legacy_chain_id_over_64_bits_is_rejected)
 {
     // The v of this legacy transaction encodes the chain ID 2^64 + 1 (EIP-155), while its
     // chainId field gives the chain's ID 1.
@@ -249,7 +248,7 @@ TEST(tooling_t8n, legacy_chain_id_over_64_bits_is_rejected)
     EXPECT_EQ(result.at("rejected")[0].at("error"), "TransactionException.INVALID_CHAINID");
 }
 
-TEST(tooling_t8n, a_block_requesting_nothing_reports_the_empty_requests_hash)
+TEST_F(tooling_t8n, a_block_requesting_nothing_reports_the_empty_requests_hash)
 {
     const auto result = json::parse(run_t8n(ALLOC_WITH_REQUEST_STUBS_JSON, "[]", EVMC_PRAGUE));
     EXPECT_FALSE(result.contains("blockException"));
@@ -259,7 +258,7 @@ TEST(tooling_t8n, a_block_requesting_nothing_reports_the_empty_requests_hash)
         "0xe3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
 }
 
-TEST(tooling_t8n, block_access_list_over_the_gas_limit_fails_the_block)
+TEST_F(tooling_t8n, block_access_list_over_the_gas_limit_fails_the_block)
 {
     // A zero gas limit allows no block access list items, but the block-end system calls access
     // the request contracts (EIP-7928).
@@ -281,21 +280,17 @@ TEST(tooling_t8n, block_access_list_over_the_gas_limit_fails_the_block)
     EXPECT_EQ(no_requests.at("blockException"), "BlockException.SYSTEM_CONTRACT_EMPTY");
 }
 
-TEST(tooling_t8n, no_inputs_no_outputs)
+TEST_F(tooling_t8n, no_inputs_no_outputs)
 {
     // Smoke: t8n() with everything left at defaults must not throw or crash.
-    evmc::VM vm{evmc_create_evmone()};
-
     tooling::T8NArgs args;
     args.rev = EVMC_OSAKA;
 
     tooling::t8n(vm, args);
 }
 
-TEST(tooling_t8n, result_written_to_out_streams)
+TEST_F(tooling_t8n, result_written_to_out_streams)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     tooling::T8NArgs args;
     args.rev = EVMC_OSAKA;
     std::ostringstream out_result;
@@ -312,10 +307,8 @@ TEST(tooling_t8n, result_written_to_out_streams)
     EXPECT_THAT(out_alloc.str(), Eq("{}"));
 }
 
-TEST(tooling_t8n, out_alloc_reports_the_beacon_root_write_and_the_created_account)
+TEST_F(tooling_t8n, out_alloc_reports_the_beacon_root_write_and_the_created_account)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     std::istringstream env{ENV_JSON};
     std::istringstream alloc{ALLOC_WITH_BEACON_ROOTS_JSON};
     std::istringstream txs{TX_JSON};
@@ -340,9 +333,10 @@ TEST(tooling_t8n, out_alloc_reports_the_beacon_root_write_and_the_created_accoun
     EXPECT_EQ(post.at("0x6295ee1b4f6dd65047762f924ecd367c17eabf8f").at("code"), "0x00");
 }
 
-TEST(tooling_t8n, open_trace_called_per_tx)
+TEST_F(tooling_t8n, open_trace_called_per_tx)
 {
-    evmc::VM vm{evmc_create_evmone()};
+    // The trace option adds a tracer that stays in the VM, so this test has its own VM.
+    evmc::VM traced_vm{evmc_create_evmone()};
 
     std::istringstream env{ENV_JSON};
     std::istringstream alloc{ALLOC_JSON};
@@ -365,7 +359,7 @@ TEST(tooling_t8n, open_trace_called_per_tx)
         return trace_buf;
     };
 
-    tooling::t8n(vm, args);
+    tooling::t8n(traced_vm, args);
 
     ASSERT_EQ(trace_calls.size(), 1U);
     EXPECT_EQ(trace_calls[0].first, 0U);
@@ -374,10 +368,8 @@ TEST(tooling_t8n, open_trace_called_per_tx)
     EXPECT_THAT(trace_buf.str(), HasSubstr("\"opName\":\"RETURN\""));
 }
 
-TEST(tooling_t8n, out_body_is_hex_rlp_of_transactions)
+TEST_F(tooling_t8n, out_body_is_hex_rlp_of_transactions)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     std::istringstream env{ENV_JSON};
     std::istringstream alloc{ALLOC_JSON};
     std::istringstream txs{TX_JSON};
@@ -402,7 +394,7 @@ TEST(tooling_t8n, out_body_is_hex_rlp_of_transactions)
     EXPECT_GT(out_body.str().size(), std::size_t{2});
 }
 
-TEST(tooling_t8n, pre_byzantium_sets_receipt_post_state)
+TEST_F(tooling_t8n, pre_byzantium_sets_receipt_post_state)
 {
     // The TX_JSON fixture uses PUSH0 in its init code, so the inner CREATE fails at Homestead,
     // but the outer tx still produces a receipt, which carries the post-state root instead of
@@ -413,10 +405,8 @@ TEST(tooling_t8n, pre_byzantium_sets_receipt_post_state)
     EXPECT_THAT(result, HasSubstr("\"root\": \"0x"));
 }
 
-TEST(tooling_t8n, mismatched_tx_hash_throws)
+TEST_F(tooling_t8n, mismatched_tx_hash_throws)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     // TX_JSON's tx with a deliberately wrong "hash" field. t8n() must detect
     // the mismatch against the recomputed hash and throw std::logic_error.
     static constexpr auto TX_WITH_BAD_HASH = R"([{
@@ -448,10 +438,8 @@ TEST(tooling_t8n, mismatched_tx_hash_throws)
     EXPECT_THROW(tooling::t8n(vm, args), std::logic_error);
 }
 
-TEST(tooling_t8n, max_chain_id)
+TEST_F(tooling_t8n, max_chain_id)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     // The maximum `chainId` (uint64 max = 0xffffffffffffffff) must be parsed and
     // executed without overflow; regression test for `chainId` being loaded as
     // `uint8_t`, which threw `from_json<uint8_t>: value > 0xFF`.
@@ -486,10 +474,8 @@ TEST(tooling_t8n, max_chain_id)
     EXPECT_THAT(out_result.str(), HasSubstr("\"transactionHash\""));
 }
 
-TEST(tooling_t8n, max_v)
+TEST_F(tooling_t8n, max_v)
 {
-    evmc::VM vm{evmc_create_evmone()};
-
     // Legacy EIP-155 `v` is chainId*2 + 35 + parity, exceeding 0xff for chainId > 110.
     // The maximum `v` (uint64 max = 0xffffffffffffffff) must be parsed and executed without
     // overflow; regression test for `v` being loaded as `uint8_t`, which threw
@@ -525,7 +511,7 @@ TEST(tooling_t8n, max_v)
     EXPECT_THAT(out_result.str(), HasSubstr("\"transactionHash\""));
 }
 
-TEST(tooling_t8n, receipt_reports_emitted_logs)
+TEST_F(tooling_t8n, receipt_reports_emitted_logs)
 {
     // MSTORE8(0, 0xaa); LOG1(offset=0, size=1, topic=0x42).
     const auto result = run_call_to("0x60aa600053604260016000a100", EVMC_SHANGHAI);
@@ -536,14 +522,14 @@ TEST(tooling_t8n, receipt_reports_emitted_logs)
     EXPECT_THAT(result, HasSubstr("\"data\": \"0xaa\""));
 }
 
-TEST(tooling_t8n, receipt_status_reports_failure)
+TEST_F(tooling_t8n, receipt_status_reports_failure)
 {
     // The callee is the INVALID instruction, so the transaction fails.
     EXPECT_THAT(run_call_to("0xfe", EVMC_SHANGHAI), HasSubstr("\"status\": \"0x0\""));
     EXPECT_THAT(run_call_to("0x00", EVMC_SHANGHAI), HasSubstr("\"status\": \"0x1\""));
 }
 
-TEST(tooling_t8n, block_gas_used_is_pre_refund_from_amsterdam)
+TEST_F(tooling_t8n, block_gas_used_is_pre_refund_from_amsterdam)
 {
     // The block gas is the pre-refund transaction gas from Amsterdam on (EIP-7778), while a
     // receipt reports what the sender paid. The callee clears a storage slot, so the transaction

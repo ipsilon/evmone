@@ -6,6 +6,7 @@
 /// a green run, but not the reports below them: those need evmone and a fixture to disagree.
 /// Neither is reachable from the suites the coverage job runs.
 
+#include "vm_fixture.hpp"
 #include <evmc/evmc.hpp>
 #include <evmone/evmone.h>
 #include <gmock/gmock.h>
@@ -51,17 +52,18 @@ BlockchainTest one_block_fixture()
     return t;
 }
 
+using blockchaintest_runner = VMFixture;
+
 std::vector<Failure> run(const BlockchainTest& t)
 {
     std::vector<Failure> failures;
     TestReport report{[&](const Failure& failure) { failures.push_back(failure); }};
-    evmc::VM vm{evmc_create_evmone()};
-    run_blockchain_test(t, vm, report);
+    run_blockchain_test(t, blockchaintest_runner::vm, report);
     return failures;
 }
 }  // namespace
 
-TEST(blockchaintest_runner, block_rejection_rules)
+TEST_F(blockchaintest_runner, block_rejection_rules)
 {
     struct Case
     {
@@ -117,7 +119,7 @@ TEST(blockchaintest_runner, block_rejection_rules)
     }
 }
 
-TEST(blockchaintest_runner, post_state_mismatch_dump)
+TEST_F(blockchaintest_runner, post_state_mismatch_dump)
 {
     auto t = one_block_fixture();
     t.test_blocks.clear();  // Nothing applied: the post state is the pre-state.
@@ -134,7 +136,7 @@ TEST(blockchaintest_runner, post_state_mismatch_dump)
     EXPECT_THAT(failures[0].detail, testing::HasSubstr("storage :"));
 }
 
-TEST(blockchaintest_runner, invalid_block_rlp_reported)
+TEST_F(blockchaintest_runner, invalid_block_rlp_reported)
 {
     struct Case
     {
