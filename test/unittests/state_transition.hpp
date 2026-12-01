@@ -39,8 +39,8 @@ protected:
 
     static constexpr auto Coinbase = 0xc014bace_address;
 
-    static inline evmc::VM vm{evmc_create_evmone()};
-    static inline evmc::VM tracing_vm{evmc_create_evmone(), {{"trace", "1"}}};
+    static inline evmc::VM vm;
+    static inline evmc::VM tracing_vm;
 
     struct ExpectedAccount
     {
@@ -109,6 +109,9 @@ protected:
     };
     TestState pre;
     Expectation expect;
+
+    static void SetUpTestSuite();
+    static void TearDownTestSuite();
 
     void SetUp() override;
 

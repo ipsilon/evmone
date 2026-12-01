@@ -93,6 +93,7 @@ target_sources(
     tooling_run_test.cpp
     tooling_t8n_test.cpp
     tracing_test.cpp
+    vm_fixture.hpp
 )
 target_link_libraries(evmone-unittests PRIVATE evmone evmone::experimental evmone::precompiles evmone::state evmone::testutils blst::blst GTest::gtest GTest::gtest_main)
 target_include_directories(evmone-unittests PRIVATE ${evmone_private_include_dir})
