@@ -20,7 +20,7 @@ namespace evmone::tooling
 using JSON = nlohmann::json;
 using namespace evmone::test;
 
-void t8n(evmc::VM& vm, const T8NArgs& args)
+void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
 {
     const auto rev = args.rev;
 
@@ -118,7 +118,7 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
 
         // No block reward from Paris (EIP-3675). A reward of 0 would still touch the coinbase,
         // which would then be read (EIP-7928).
-        auto res = apply_block(state, vm, block, block_hashes, txs, rev, blob_gas_limit,
+        auto res = apply_block(state, vm, vm_ctx, block, block_hashes, txs, rev, blob_gas_limit,
             {.block_reward = rev < EVMC_PARIS ? args.block_reward : std::nullopt,
                 .skip_system_calls = args.pre_state_only,
                 .open_trace = args.open_trace});

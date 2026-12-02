@@ -100,6 +100,6 @@ struct RunOptions
 /// Runs every selected fixture of one fixture file, which together are one test, and returns
 /// what each produced. A file which holds no fixture, or does not parse, is the one result.
 [[nodiscard]] std::vector<Result> run_fixture_file(
-    const std::filesystem::path& path, const RunOptions& options, evmc::VM& vm);
+    const std::filesystem::path& path, const RunOptions& options, evmc::VM& vm, VMContext& vm_ctx);
 
 }  // namespace evmone::test

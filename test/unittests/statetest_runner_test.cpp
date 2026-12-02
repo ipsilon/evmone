@@ -158,7 +158,7 @@ Run run(std::string_view fixture, bool trace_summary = false, bool state_diff = 
     std::vector<Failure> failures;
     TestReport report{[&](const Failure& failure) { failures.push_back(failure); }};
     for (const auto& t : tests)
-        run_state_test(t, statetest_runner::vm,
+        run_state_test(t, statetest_runner::vm, *statetest_runner::vm_ctx,
             {.output = output, .trace_summary = trace_summary, .state_diff = state_diff}, report);
     return {std::move(failures), std::move(output).str()};
 }

@@ -4,6 +4,7 @@
 #pragma once
 
 #include <evmc/mocked_host.hpp>
+#include <evmone/evmone.hpp>
 #include <gtest/gtest.h>
 #include <intx/intx.hpp>
 #include <test/utils/bytecode.hpp>
@@ -28,7 +29,7 @@
 
 namespace evmone::test
 {
-/// The "evm" test fixture with generic unit tests for EVMC-compatible VM implementations.
+/// The "evm" test fixture with generic unit tests for the evmone VMs.
 class evm : public testing::TestWithParam<evmc::VM*>
 {
 protected:
@@ -60,6 +61,9 @@ protected:
 
     evmc::MockedHost host;
 
+    /// The VM context, shared by the VMs.
+    static inline VMContextPtr vm_ctx;
+
     evm() noexcept : vm{*GetParam()} {}
 
 
@@ -82,7 +86,7 @@ protected:
             host.access_account(msg.recipient);
         }
 
-        result = vm.execute(host, rev, msg, code.data(), code.size());
+        result = vm.execute(*vm_ctx, host, rev, msg, code.data(), code.size());
         output = {result.output_data, result.output_size};
         gas_used = msg.gas - result.gas_left;
     }

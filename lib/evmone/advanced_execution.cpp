@@ -19,11 +19,13 @@ evmc_result execute(AdvancedExecutionState& state, const AdvancedCodeAnalysis& a
     return make_execution_result(state, state.gas_left);
 }
 
-evmc_result execute(evmc_vm* /*unused*/, const evmc_host_interface* host, evmc_host_context* ctx,
-    evmc_revision rev, const evmc_message* msg, const uint8_t* code, size_t code_size) noexcept
+evmc_result execute(evmc_vm* /*unused*/, VMContext& /*unused*/, const evmc_host_interface* host,
+    evmc_host_context* ctx, evmc_revision rev, const evmc_message* msg, const uint8_t* code,
+    size_t code_size) noexcept
 {
     const bytes_view container{code, code_size};
     const auto analysis = analyze(rev, container);
+    // TODO: Add support for VMContext.
     auto state = std::make_unique<AdvancedExecutionState>(*msg, rev, *host, ctx, container);
     return execute(*state, analysis);
 }

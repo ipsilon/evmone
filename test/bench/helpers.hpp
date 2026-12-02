@@ -11,6 +11,7 @@
 #include <evmone/advanced_execution.hpp>
 #include <evmone/baseline.hpp>
 #include <evmone/vm.hpp>
+#include <evmone/vm_context.hpp>
 #include <source_location>
 
 namespace evmone::test
@@ -35,16 +36,13 @@ constexpr auto default_revision = EVMC_ISTANBUL;
 constexpr auto default_gas_limit = std::numeric_limits<int64_t>::max();
 
 
-template <typename ExecutionStateT, typename AnalysisT>
-using ExecuteFn = evmc::Result(evmc::VM& vm, ExecutionStateT& exec_state, const AnalysisT&,
+template <typename ContextT, typename AnalysisT>
+using ExecuteFn = evmc::Result(evmc::VM& vm, ContextT& context, const AnalysisT&,
     const evmc_message&, evmc_revision, evmc::Host&, bytes_view);
 
 template <typename AnalysisT>
 using AnalyseFn = AnalysisT(evmc_revision, bytes_view);
 
-
-struct FakeExecutionState
-{};
 
 struct FakeCodeAnalysis
 {};
@@ -73,20 +71,20 @@ inline evmc::Result advanced_execute(evmc::VM& /*vm*/, advanced::AdvancedExecuti
     return evmc::Result{execute(exec_state, analysis)};
 }
 
-inline evmc::Result baseline_execute(evmc::VM& c_vm, [[maybe_unused]] ExecutionState& exec_state,
+inline evmc::Result baseline_execute(evmc::VM& c_vm, VMContext& vm_ctx,
     const baseline::CodeAnalysis& analysis, const evmc_message& msg, evmc_revision rev,
     evmc::Host& host, [[maybe_unused]] bytes_view code)
 {
     auto& vm = *static_cast<evmone::VM*>(c_vm.get_raw_pointer());
-    return evmc::Result{
-        baseline::execute(vm, evmc::Host::get_interface(), host.to_context(), rev, msg, analysis)};
+    return evmc::Result{baseline::execute(
+        vm, vm_ctx, evmc::Host::get_interface(), host.to_context(), rev, msg, analysis)};
 }
 
-inline evmc::Result evmc_execute(evmc::VM& vm, FakeExecutionState& /*exec_state*/,
+inline evmc::Result evmc_execute(evmc::VM& vm, VMContext& vm_ctx,
     const FakeCodeAnalysis& /*analysis*/, const evmc_message& msg, evmc_revision rev,
     evmc::Host& host, bytes_view code) noexcept
 {
-    return vm.execute(host, rev, msg, code.data(), code.size());
+    return vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
 }
 
 
@@ -107,8 +105,8 @@ inline void bench_analyse(benchmark::State& state, evmc_revision rev, bytes_view
 }
 
 
-template <typename ExecutionStateT, typename AnalysisT,
-    ExecuteFn<ExecutionStateT, AnalysisT> execute_fn, AnalyseFn<AnalysisT> analyse_fn>
+template <typename ContextT, typename AnalysisT, ExecuteFn<ContextT, AnalysisT> execute_fn,
+    AnalyseFn<AnalysisT> analyse_fn>
 inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code, bytes_view input,
     bytes_view expected_output) noexcept
 {
@@ -117,7 +115,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
 
     const auto analysis = analyse_fn(rev, code);
     evmc::MockedHost host;
-    ExecutionStateT exec_state;
+    ContextT context;
     evmc_message msg{};
     msg.kind = EVMC_CALL;
     msg.gas = gas_limit;
@@ -126,7 +124,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
 
 
     {  // Test run.
-        const auto r = execute_fn(vm, exec_state, analysis, msg, rev, host, code);
+        const auto r = execute_fn(vm, context, analysis, msg, rev, host, code);
         if (r.status_code != EVMC_SUCCESS)
         {
             state.SkipWithError("failure: " + std::to_string(r.status_code));
@@ -148,7 +146,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
     auto iteration_gas_used = int64_t{0};
     for (const auto _ : state)
     {
-        const auto r = execute_fn(vm, exec_state, analysis, msg, rev, host, code);
+        const auto r = execute_fn(vm, context, analysis, msg, rev, host, code);
         iteration_gas_used = gas_limit - r.gas_left;
         total_gas_used += iteration_gas_used;
     }
@@ -163,12 +161,12 @@ inline constexpr auto bench_advanced_execute = bench_execute<advanced::AdvancedE
     advanced::AdvancedCodeAnalysis, advanced_execute, advanced_analyse>;
 
 inline constexpr auto bench_baseline_execute =
-    bench_execute<ExecutionState, baseline::CodeAnalysis, baseline_execute, baseline_analyse>;
+    bench_execute<VMContext, baseline::CodeAnalysis, baseline_execute, baseline_analyse>;
 
 inline void bench_evmc_execute(benchmark::State& state, evmc::VM& vm, bytes_view code,
     bytes_view input = {}, bytes_view expected_output = {})
 {
-    bench_execute<FakeExecutionState, FakeCodeAnalysis, evmc_execute, evmc_analyse>(
+    bench_execute<VMContext, FakeCodeAnalysis, evmc_execute, evmc_analyse>(
         state, vm, code, input, expected_output);
 }
 
