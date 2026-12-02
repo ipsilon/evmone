@@ -3,17 +3,19 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <evmc/bytes.hpp>
 #include <evmc/evmc.h>
 #include <evmc/utils.h>
 
 namespace evmone::advanced
 {
-struct AdvancedExecutionState;
 struct AdvancedCodeAnalysis;
 
-/// Execute the already analyzed code using the provided execution state.
-EVMC_EXPORT evmc_result execute(
-    AdvancedExecutionState& state, const AdvancedCodeAnalysis& analysis) noexcept;
+/// Executes the analyzed code with the execution state of the message depth in the VM context.
+/// Requires msg.depth ≤ 1024. The VM context rules of evmc_execute_fn apply.
+EVMC_EXPORT evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host,
+    evmc_host_context* ctx, evmc_revision rev, const evmc_message& msg, evmc::bytes_view code,
+    const AdvancedCodeAnalysis& analysis) noexcept;
 
 /// EVMC-compatible execute() function.
 evmc_result execute(evmc_vm* vm, VMContext& vm_ctx, const evmc_host_interface* host,

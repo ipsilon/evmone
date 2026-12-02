@@ -27,14 +27,14 @@ inline void impl(AdvancedExecutionState& state) noexcept
 template <Opcode Op, void CoreFn(StackTop, ExecutionState&) noexcept = core::impl<Op>>
 inline void impl(AdvancedExecutionState& state) noexcept
 {
-    CoreFn(state.stack, state);
+    CoreFn(state.stack, state.base);
     state.adjust_stack_size(instr::traits[Op].stack_height_change);
 }
 
 template <Opcode Op, Result CoreFn(StackTop, int64_t, ExecutionState&) noexcept = core::impl<Op>>
 inline evmc_status_code impl(AdvancedExecutionState& state) noexcept
 {
-    const auto status = CoreFn(state.stack, state.gas_left, state);
+    const auto status = CoreFn(state.stack, state.gas_left, state.base);
     state.gas_left = status.gas_left;
     state.adjust_stack_size(instr::traits[Op].stack_height_change);
     return status.status;
@@ -45,14 +45,14 @@ template <Opcode Op,
 inline TermResult impl(AdvancedExecutionState& state) noexcept
 {
     // Stack height adjustment may be omitted.
-    return CoreFn(state.stack, state.gas_left, state);
+    return CoreFn(state.stack, state.gas_left, state.base);
 }
 
 template <Opcode Op,
     code_iterator CoreFn(StackTop, ExecutionState&, code_iterator) noexcept = core::impl<Op>>
 inline code_iterator impl(AdvancedExecutionState& state, code_iterator pos) noexcept
 {
-    const auto new_pos = CoreFn(state.stack, state, pos);
+    const auto new_pos = CoreFn(state.stack, state.base, pos);
     state.adjust_stack_size(instr::traits[Op].stack_height_change);
     return new_pos;
 }
@@ -131,10 +131,10 @@ const Instruction* op_jump(const Instruction*, AdvancedExecutionState& state) no
     const auto dst = state.stack.pop();
     auto pc = -1;
     if (std::numeric_limits<int>::max() < dst ||
-        (pc = find_jumpdest(*state.analysis, static_cast<int>(dst))) < 0)
+        (pc = find_jumpdest(state.analysis, static_cast<int>(dst))) < 0)
         return state.exit(EVMC_BAD_JUMP_DESTINATION);
 
-    return &state.analysis->instrs[static_cast<size_t>(pc)];
+    return &state.analysis.instrs[static_cast<size_t>(pc)];
 }
 
 const Instruction* op_jumpi(const Instruction* instr, AdvancedExecutionState& state) noexcept

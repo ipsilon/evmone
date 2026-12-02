@@ -4,29 +4,31 @@
 
 #include "advanced_execution.hpp"
 #include "advanced_analysis.hpp"
-#include <memory>
+#include "vm_context.hpp"
 
 namespace evmone::advanced
 {
-evmc_result execute(AdvancedExecutionState& state, const AdvancedCodeAnalysis& analysis) noexcept
+evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host, evmc_host_context* ctx,
+    evmc_revision rev, const evmc_message& msg, bytes_view code,
+    const AdvancedCodeAnalysis& analysis) noexcept
 {
-    state.analysis = &analysis;  // Allow accessing the analysis by instructions.
+    auto& base = vm_ctx.get_execution_state(static_cast<size_t>(msg.depth));
+    base.reset(msg, rev, host, ctx, code);
+    AdvancedExecutionState state{base, analysis};
 
-    const auto* instr = state.analysis->instrs.data();  // Get the first instruction.
+    const auto* instr = analysis.instrs.data();
     while (instr != nullptr)
         instr = instr->fn(instr, state);
 
-    return make_execution_result(state, state.gas_left);
+    return make_execution_result(base, state.gas_left);
 }
 
-evmc_result execute(evmc_vm* /*unused*/, VMContext& /*unused*/, const evmc_host_interface* host,
+evmc_result execute(evmc_vm* /*unused*/, VMContext& vm_ctx, const evmc_host_interface* host,
     evmc_host_context* ctx, evmc_revision rev, const evmc_message* msg, const uint8_t* code,
     size_t code_size) noexcept
 {
     const bytes_view container{code, code_size};
     const auto analysis = analyze(rev, container);
-    // TODO: Add support for VMContext.
-    auto state = std::make_unique<AdvancedExecutionState>(*msg, rev, *host, ctx, container);
-    return execute(*state, analysis);
+    return execute(vm_ctx, *host, ctx, rev, *msg, container, analysis);
 }
 }  // namespace evmone::advanced

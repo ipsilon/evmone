@@ -63,6 +63,7 @@ evmc_result execute(evmc_vm* vm, VMContext& vm_ctx, const evmc_host_interface* h
     size_t code_size) noexcept;
 
 /// Executes in Baseline interpreter with the pre-processed code.
+/// Requires msg.depth ≤ 1024. The VM context rules of evmc_execute_fn apply.
 EVMC_EXPORT evmc_result execute(VM&, VMContext& vm_ctx, const evmc_host_interface& host,
     evmc_host_context* ctx, evmc_revision rev, const evmc_message& msg,
     const CodeAnalysis& analysis) noexcept;
