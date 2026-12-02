@@ -22,8 +22,9 @@ public:
     VMContext(const VMContext&) = delete;
     VMContext& operator=(const VMContext&) = delete;
 
-    /// Returns the execution state of the call depth, creating it if needed.
-    /// Requires depth ≤ 1024.
-    [[nodiscard]] ExecutionState& get_execution_state(size_t depth) noexcept;
+    /// Returns the execution state of the message depth, reset for the execution of the message.
+    /// Requires msg.depth ≤ 1024.
+    [[nodiscard]] ExecutionState& enter(const evmc_message& msg, evmc_revision rev,
+        const evmc_host_interface& host, evmc_host_context* ctx, bytes_view code) noexcept;
 };
 }  // namespace evmone

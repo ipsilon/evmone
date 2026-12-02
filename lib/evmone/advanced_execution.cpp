@@ -12,8 +12,7 @@ evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host, evmc_hos
     evmc_revision rev, const evmc_message& msg, bytes_view code,
     const AdvancedCodeAnalysis& analysis) noexcept
 {
-    auto& base = vm_ctx.get_execution_state(static_cast<size_t>(msg.depth));
-    base.reset(msg, rev, host, ctx, code);
+    auto& base = vm_ctx.enter(msg, rev, host, ctx, code);
     AdvancedExecutionState state{base, analysis};
 
     const auto* instr = analysis.instrs.data();

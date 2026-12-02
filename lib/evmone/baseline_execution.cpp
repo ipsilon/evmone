@@ -272,8 +272,7 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
-    auto& state = vm_ctx.get_execution_state(static_cast<size_t>(msg.depth));
-    state.reset(msg, rev, host, ctx, code);
+    auto& state = vm_ctx.enter(msg, rev, host, ctx, code);
 
     state.jumpdest_bitset = analysis.jumpdest_bitset();
 
