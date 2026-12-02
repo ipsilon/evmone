@@ -40,7 +40,7 @@ class StackSpace
 public:
     static constexpr auto limit = Storage::limit;
 
-    /// Returns the pointer to the "bottom", i.e. below the stack space.
+    /// Returns the pointer to the first slot of the stack space, the end of the empty stack.
     [[nodiscard]] uint256* bottom() noexcept { return &m_stack_space->items[0]; }
 };
 

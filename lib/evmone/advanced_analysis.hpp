@@ -33,35 +33,40 @@ struct BlockInfo
 static_assert(sizeof(BlockInfo) == 8);
 
 
-/// The execution state specialized for the Advanced interpreter.
-struct AdvancedExecutionState : ExecutionState
+/// The execution state of the Advanced interpreter: the execution state of the call depth, shared
+/// with Baseline, and the fields only Advanced uses.
+struct AdvancedExecutionState
 {
-    int64_t gas_left = 0;
+    ExecutionState& base;
+
+    int64_t gas_left;
+
+    /// The stack bottom, in the base state's stack space.
+    const uint256* stack_bottom;
 
     /// Pointer to the stack top.
-    StackTop stack = stack_space.bottom();
+    StackTop stack;
 
     /// The gas cost of the current block.
     ///
     /// This is only needed to correctly calculate the "current gas left" value.
     uint32_t current_block_cost = 0;
 
-    /// The code analysis, set by execute() for the instructions to use.
-    const AdvancedCodeAnalysis* analysis = nullptr;
+    /// The code analysis for the instructions to use.
+    const AdvancedCodeAnalysis& analysis;
 
-    AdvancedExecutionState() noexcept = default;
-
-    AdvancedExecutionState(const evmc_message& message, evmc_revision revision,
-        const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
-        bytes_view _code) noexcept
-      : ExecutionState{message, revision, host_interface, host_ctx, _code}, gas_left{message.gas}
+    /// Starts the execution with @p base_state, already reset for the message.
+    AdvancedExecutionState(
+        ExecutionState& base_state, const AdvancedCodeAnalysis& code_analysis) noexcept
+      : base{base_state},
+        gas_left{base_state.msg->gas},
+        stack_bottom{base_state.stack_space.bottom()},
+        stack{base_state.stack_space.bottom()},
+        analysis{code_analysis}
     {}
 
     /// Computes the current EVM stack height.
-    [[nodiscard]] int stack_size() noexcept
-    {
-        return static_cast<int>(stack.end() - stack_space.bottom());
-    }
+    [[nodiscard]] int stack_size() noexcept { return static_cast<int>(stack.end() - stack_bottom); }
 
     /// Adjust the EVM stack height by given change.
     void adjust_stack_size(int change) noexcept { stack = stack.end() + change; }
@@ -69,21 +74,8 @@ struct AdvancedExecutionState : ExecutionState
     /// Terminates the execution with the given status code.
     const Instruction* exit(evmc_status_code status_code) noexcept
     {
-        status = status_code;
+        base.status = status_code;
         return nullptr;
-    }
-
-    /// Resets the contents of the execution_state so that it could be reused.
-    // NOLINTNEXTLINE(bugprone-derived-method-shadowing-base-method)
-    void reset(const evmc_message& message, evmc_revision revision,
-        const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
-        bytes_view _code) noexcept
-    {
-        ExecutionState::reset(message, revision, host_interface, host_ctx, _code);
-        gas_left = message.gas;
-        stack = stack_space.bottom();
-        analysis = nullptr;  // For consistency with previous behavior.
-        current_block_cost = 0;
     }
 };
 
