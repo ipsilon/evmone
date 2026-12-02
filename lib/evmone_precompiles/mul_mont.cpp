@@ -115,7 +115,7 @@ template <size_t W = 4>
     uint64_t lo = 0;
     uint64_t hi = 0;
     asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW4(m, a0) "adoxq %[a0], %[a5]"
-        : [a0] "+r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "+r"(a5),
+        : [a0] "+&r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "+r"(a5),
         [lo] "=&r"(lo), [hi] "=&r"(hi)
         : [m] "r"(&m), "d"(q), "m"(m)
         : "cc");
@@ -141,8 +141,8 @@ template <size_t W = 4>
     uint64_t lo = 0;
     uint64_t hi = 0;
     asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW4(m, a0)
-        : [a0] "+r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [lo] "=&r"(lo),
-        [hi] "=&r"(hi)
+        : [a0] "+&r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4),
+        [lo] "=&r"(lo), [hi] "=&r"(hi)
         : [m] "r"(&m), "d"(q), "m"(m)
         : "cc");
 }
@@ -432,7 +432,7 @@ struct Row;
             uint64_t lo = 0;                                                                       \
             uint64_t hi = 0;                                                                       \
             asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW##W(s, a0) "adoxq %[a0], %[top]"             \
-                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),               \
+                : ROW_OPERANDS##W("+&r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),              \
                 [hi] "=&r"(hi)                                                                     \
                 : [s] "r"(s), "d"(y), "m"(words<W>(s))                                             \
                 : "cc");                                                                           \
@@ -445,7 +445,7 @@ struct Row;
             uint64_t lo = 0;                                                                       \
             uint64_t hi = 0;                                                                       \
             asm("xorl %k[top], %k[top]\n\t" MULX_ADD_ROW##W(s, a0) "adoxq %[a0], %[top]"           \
-                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + (W) + 1]), [lo] "=&r"(lo),              \
+                : ROW_OPERANDS##W("+&r"), [top] "=&r"(a[P + (W) + 1]), [lo] "=&r"(lo),             \
                 [hi] "=&r"(hi)                                                                     \
                 : [s] "r"(s), "d"(y), "m"(words<W>(s))                                             \
                 : "cc");                                                                           \
