@@ -385,10 +385,14 @@ constexpr UintT modinv_scaled(const UintT& x, const UintT& scale, const UintT& m
 }
 // NOLINTEND(*-signed-bitwise)
 
-/// The modular arithmetic operations using the Montgomery form of the values.
+/// The modular arithmetic operations for an odd modulus.
+///
+/// The operations take and return values in the internal form, see to_internal().
 template <typename UintT>
 class ModArith
 {
+    // The internal form is the Montgomery form aR % mod, where R = 2ᴺ for the N-bit UintT.
+
     const UintT mod_;  ///< The modulus.
 
     const UintT r_squared_;  ///< R² % mod.
@@ -413,25 +417,25 @@ public:
     /// Returns the modulus.
     constexpr const UintT& mod() const noexcept { return mod_; }
 
-    /// Converts a value to Montgomery form.
-    ///
-    /// This is done by using Montgomery multiplication mul(x, R²)
-    /// what gives aR²R⁻¹ % mod = aR % mod.
-    constexpr UintT to_mont(const UintT& x) const noexcept { return mul(x, r_squared_); }
+    /// Converts a value to the internal form. The value is reduced modulo mod, so it can be any
+    /// value of UintT.
+    constexpr UintT to_internal(const UintT& x) const noexcept
+    {
+        // The Montgomery multiplication by R² gives xR²R⁻¹ % mod = xR % mod.
+        return mul(x, r_squared_);
+    }
 
-    /// Converts a value in Montgomery form back to normal value.
-    ///
-    /// Given the x is the Montgomery form x = aR, the conversion is done by using
-    /// Montgomery multiplication mul(x, 1) what gives aRR⁻¹ % mod = a % mod.
-    constexpr UintT from_mont(const UintT& x) const noexcept { return mul(x, 1); }
+    /// Converts a value in the internal form back to the value in [0, mod).
+    constexpr UintT from_internal(const UintT& x) const noexcept
+    {
+        // The Montgomery multiplication by 1 gives aRR⁻¹ % mod = a % mod.
+        return mul(x, 1);
+    }
 
-    /// Performs a Montgomery modular multiplication.
-    ///
-    /// Inputs must be in Montgomery form: x = aR, y = bR.
-    /// This computes Montgomery multiplication xyR⁻¹ % mod what gives aRbRR⁻¹ % mod = abR % mod.
-    /// The result (abR) is in Montgomery form.
+    /// Performs a modular multiplication of values in the internal form.
     constexpr UintT mul(const UintT& x, const UintT& y) const noexcept
     {
+        // The Montgomery multiplication: for x = aR and y = bR it computes xyR⁻¹ % mod = abR % mod.
         // Coarsely Integrated Operand Scanning (CIOS) Method
         // Based on 2.3.2 from
         // High-Speed Algorithms & Architectures For Number-Theoretic Cryptosystems
@@ -480,7 +484,7 @@ public:
         return modsub(x, y, mod_);
     }
 
-    /// Computes modular inverse of x in Montgomery form. Result is in Montgomery form.
+    /// Computes the modular inverse of a value in the internal form.
     /// Returns 0 for non-invertible x (including x == 0).
     constexpr UintT inv(const UintT& x) const noexcept
     {
