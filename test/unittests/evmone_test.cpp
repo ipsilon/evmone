@@ -4,8 +4,10 @@
 
 #include <evmc/evmc.hpp>
 #include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
 #include <evmone/vm.hpp>
 #include <gtest/gtest.h>
+#include <csignal>
 
 TEST(evmone, info)
 {
@@ -80,4 +82,19 @@ TEST(evmone, set_option_opcode_count)
 {
     evmc::VM vm{evmc_create_evmone()};
     EXPECT_EQ(vm.set_option("opcode.count", ""), EVMC_SET_OPTION_SUCCESS);
+}
+
+TEST(evmone, execute_depth_above_1024)
+{
+    auto vm = evmc::VM{evmc_create_evmone()};
+    const evmc_host_interface host{};
+    const evmc_message msg{.depth = 1025};
+    const auto vm_ctx = evmone::create_vm_context();
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, nullptr, 0);
+        },
+        "evmone: call depth above 1024");
 }

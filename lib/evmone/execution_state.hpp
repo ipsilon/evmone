@@ -4,11 +4,11 @@
 #pragma once
 
 #include "bitset_span.hpp"
+#include "fatal_error.hpp"
 #include "state_gas.hpp"
 #include <evmc/evmc.hpp>
 #include <intx/intx.hpp>
 #include <cassert>
-#include <exception>
 #include <memory>
 #include <string>
 #include <vector>
@@ -70,14 +70,11 @@ class Memory
     /// The size of allocated memory. The initialization value is the initial capacity.
     size_t m_capacity = page_size;
 
-    [[noreturn, gnu::cold]] static void handle_out_of_memory() noexcept { std::terminate(); }
-
     // TODO: Allocate the data aligned to 32 bytes, with allocate_at_least(), instead of realloc().
     void allocate_capacity() noexcept
     {
         m_data.reset(static_cast<uint8_t*>(std::realloc(m_data.release(), m_capacity)));
-        if (!m_data) [[unlikely]]
-            handle_out_of_memory();
+        abort_unless(m_data != nullptr, "out of memory");
     }
 
     /// Returns the pointer to the data at the offset, a multiple of 32, so aligned as the data.
