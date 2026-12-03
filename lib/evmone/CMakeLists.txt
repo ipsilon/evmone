@@ -23,6 +23,8 @@ add_library(evmone
     create_address.hpp
     delegation.cpp
     delegation.hpp
+    fatal_error.cpp
+    fatal_error.hpp
     instructions.hpp
     instructions_calls.cpp
     instructions_opcodes.hpp
