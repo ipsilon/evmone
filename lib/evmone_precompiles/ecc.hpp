@@ -177,22 +177,23 @@ struct AffinePoint
 /// Elliptic curve point in Jacobian coordinates (X, Y, Z)
 /// representing the affine point (X/Z², Y/Z³).
 template <typename Curve>
-struct ProjPoint
+struct JacobianPoint
 {
     using FE = Curve::Fp;
     FE x;
     FE y = FE::one();
     FE z;
 
-    ProjPoint() = default;
-    constexpr ProjPoint(const FE& x_, const FE& y_, const FE& z_) noexcept : x{x_}, y{y_}, z{z_} {}
-    constexpr explicit ProjPoint(const AffinePoint<Curve>& p) noexcept
+    JacobianPoint() = default;
+    constexpr JacobianPoint(const FE& x_, const FE& y_, const FE& z_) noexcept : x{x_}, y{y_}, z{z_}
+    {}
+    constexpr explicit JacobianPoint(const AffinePoint<Curve>& p) noexcept
       : x{p.x}, y{p.y}, z{FE::one()}
     {}
 
-    friend constexpr bool operator==(const ProjPoint& p, zero_t) noexcept { return p.z == 0; }
+    friend constexpr bool operator==(const JacobianPoint& p, zero_t) noexcept { return p.z == 0; }
 
-    friend constexpr bool operator==(const ProjPoint& p, const ProjPoint& q) noexcept
+    friend constexpr bool operator==(const JacobianPoint& p, const JacobianPoint& q) noexcept
     {
         const auto& [x1, y1, z1] = p;
         const auto& [x2, y2, z2] = q;
@@ -203,12 +204,15 @@ struct ProjPoint
         return x1 * z2z2 == x2 * z1z1 && y1 * z2z2z2 == y2 * z1z1z1;
     }
 
-    friend constexpr ProjPoint operator-(const ProjPoint& p) noexcept { return {p.x, -p.y, p.z}; }
+    friend constexpr JacobianPoint operator-(const JacobianPoint& p) noexcept
+    {
+        return {p.x, -p.y, p.z};
+    }
 };
 
-/// Converts a projected point to an affine point.
+/// Converts a point in Jacobian coordinates to affine coordinates.
 template <typename Curve>
-AffinePoint<Curve> to_affine(const ProjPoint<Curve>& p) noexcept
+AffinePoint<Curve> to_affine(const JacobianPoint<Curve>& p) noexcept
 {
     // This works correctly for the point at infinity (z == 0) because then z_inv == 0.
     const auto z_inv = 1 / p.z;
@@ -264,7 +268,7 @@ AffinePoint<Curve> add_affine(const AffinePoint<Curve>& p, const AffinePoint<Cur
 /// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve.
 /// This procedure handles all inputs (e.g. doubling or points at infinity).
 template <typename Curve>
-ProjPoint<Curve> add(const ProjPoint<Curve>& p, const ProjPoint<Curve>& q) noexcept
+JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
 {
     if (p == 0)
         return q;
@@ -322,12 +326,12 @@ ProjPoint<Curve> add(const ProjPoint<Curve>& p, const ProjPoint<Curve>& q) noexc
 /// Computes P ⊕ Q for a point P in Jacobian coordinates and a point Q in affine coordinates.
 /// This procedure handles all inputs (e.g. doubling or points at infinity).
 template <typename Curve>
-ProjPoint<Curve> add(const ProjPoint<Curve>& p, const AffinePoint<Curve>& q) noexcept
+JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const AffinePoint<Curve>& q) noexcept
 {
     if (q == 0)
         return p;
     if (p == 0)
-        return ProjPoint(q);
+        return JacobianPoint(q);
 
     // Use the "madd" formula for curve in Jacobian coordinates.
     // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian.html#addition-madd
@@ -369,7 +373,7 @@ ProjPoint<Curve> add(const ProjPoint<Curve>& p, const AffinePoint<Curve>& q) noe
 }
 
 template <typename Curve>
-constexpr ProjPoint<Curve> dbl(const ProjPoint<Curve>& p) noexcept
+constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
 {
     const auto& [x1, y1, z1] = p;
 
@@ -441,7 +445,7 @@ constexpr ProjPoint<Curve> dbl(const ProjPoint<Curve>& p) noexcept
 /// Not constant-time: execution time depends on the scalar value.
 /// Safe for EVM precompiles (public calldata), not for secret key operations.
 template <typename Curve>
-ProjPoint<Curve> mul(const AffinePoint<Curve>& p, typename Curve::uint_type c) noexcept
+JacobianPoint<Curve> mul(const AffinePoint<Curve>& p, typename Curve::uint_type c) noexcept
 {
     // Reduce the scalar by the curve group order.
     // This allows using more efficient add algorithm in the loop because doubling cannot happen.
@@ -454,7 +458,7 @@ ProjPoint<Curve> mul(const AffinePoint<Curve>& p, typename Curve::uint_type c) n
         c = reduced_c;
     }
 
-    ProjPoint<Curve> r;
+    JacobianPoint<Curve> r;
     for (size_t i = bit_width(c); i != 0; --i)
     {
         r = ecc::dbl(r);
@@ -469,10 +473,10 @@ ProjPoint<Curve> mul(const AffinePoint<Curve>& p, typename Curve::uint_type c) n
 /// Not constant-time. See mul() for details.
 /// The implementation uses the "Straus-Shamir trick": https://eprint.iacr.org/2003/257.pdf#page=7.
 template <typename Curve>
-ProjPoint<Curve> msm(const typename Curve::uint_type& u, const AffinePoint<Curve>& p,
+JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const AffinePoint<Curve>& p,
     const typename Curve::uint_type& v, const AffinePoint<Curve>& q)
 {
-    ProjPoint<Curve> r;
+    JacobianPoint<Curve> r;
 
     const auto bit_width = intx::bit_width(u | v);
     if (bit_width == 0)
