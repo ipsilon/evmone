@@ -67,10 +67,10 @@ TEST(secp256k1, scalar_inv)
          })
     {
         ASSERT_LT(t, Curve::ORDER);
-        const auto a = n.to_mont(t);
+        const auto a = n.to_internal(t);
         const auto a_inv = n.inv(a);
         const auto p = n.mul(a, a_inv);
-        EXPECT_EQ(n.from_mont(p), 1) << hex(t);
+        EXPECT_EQ(n.from_internal(p), 1) << hex(t);
     }
 }
 

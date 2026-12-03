@@ -82,7 +82,7 @@ using ExtPoint = ecc::AffinePoint<E2>;
 
 /// Validates that point is from the bn254 curve group
 ///
-/// Returns true if y^2 == x^3 + 3. Input is converted to the Montgomery form.
+/// Returns true if y² == x³ + 3.
 bool validate(const AffinePoint& pt) noexcept;
 
 /// Scalar multiplication in bn254 curve group.
