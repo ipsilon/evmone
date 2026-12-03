@@ -38,9 +38,9 @@ executors:
       # The Clang 23 libFuzzer crashes in fork mode:
       # https://github.com/llvm/llvm-project/issues/201274.
       - image: chfast/cpp-build-env:26-clang-22
-    resource_class: ipsilon/ha9x
+    resource_class: large
     environment:
-      CMAKE_BUILD_PARALLEL_LEVEL: 16
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
   linux-gcc-min:
     docker:
       - image: chfast/cpp-build-env:25-gcc-12
@@ -323,6 +323,14 @@ commands:
       binaries:
         type: string
         default: evmone evmone-unittests
+      library:
+        description: "The evmone shared library, empty if not built"
+        type: string
+        default: lib/libevmone.so
+      upload:
+        description: "Upload the coverage to Codecov"
+        type: boolean
+        default: true
     steps:
       - run:
           name: "Collect coverage data (clang, <<parameters.flags>>)"
@@ -330,7 +338,7 @@ commands:
           command: |
             IGNORE_FILENAME_REGEX='include/evmc<<#parameters.ignore_filename_regex>>|<<parameters.ignore_filename_regex>><</parameters.ignore_filename_regex>>'
             OBJECTS=$(printf -- '-object bin/%s ' <<parameters.binaries>>)
-            ARGS="lib/libevmone.so $OBJECTS -Xdemangler llvm-cxxfilt -instr-profile=evmone.profdata -ignore-filename-regex=$IGNORE_FILENAME_REGEX"
+            ARGS="<<parameters.library>> $OBJECTS -Xdemangler llvm-cxxfilt -instr-profile=evmone.profdata -ignore-filename-regex=$IGNORE_FILENAME_REGEX"
 
             rm -rf ~/coverage
             mkdir ~/coverage
@@ -346,11 +354,14 @@ commands:
       - store_artifacts:
           path: ~/coverage
           destination: <<parameters.flags>>
-      - codecov/upload:
-          plugins: noop
-          disable_search: true
-          files: ../build/coverage.json,../coverage/coverage.lcov
-          flags: <<parameters.flags>>
+      - when:
+          condition: << parameters.upload >>
+          steps:
+            - codecov/upload:
+                plugins: noop
+                disable_search: true
+                files: ../build/coverage.json,../coverage/coverage.lcov
+                flags: <<parameters.flags>>
 
   package:
     description: "Make package"
@@ -710,6 +721,23 @@ jobs:
       - store_artifacts:
           path: ~/fuzzing-corpus.tar.gz
           destination: fuzzing-corpus.tar.gz
+      - run:
+          name: "Build evmone-fuzzer with coverage"
+          working_directory: ~/build
+          command: |
+            cmake . -DCOVERAGE=1
+            cmake --build . --target evmone-fuzzer
+      - run:
+          name: "Run fuzzing corpus"
+          working_directory: ~/build
+          command: LLVM_PROFILE_FILE=fuzzing.profraw bin/evmone-fuzzer -runs=0 ~/corpus
+      - collect_coverage_clang:
+          flags: fuzzing
+          ignore_filename_regex: test/
+          binaries: evmone-fuzzer
+          library: ""
+          # Uploaded, it would mark the code only the fuzzer runs as covered by the tests.
+          upload: false
 
   macos-asan:
     executor: macos
