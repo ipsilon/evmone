@@ -31,7 +31,7 @@ struct ksi_t
 inline constexpr ksi_t ksi;
 
 /// Specifies Fq^12 extension field for bn254 curve. Fq^6 field extended with irreducible
-/// `w^2 - v` polynomial over the Fq^2 field. `v` is the Fq^6 field element.
+/// `w^2 - v` polynomial over the Fq^6 field. `v` is the Fq^6 field element.
 /// `w` is Fq^12 field element.
 struct Fq12Config
 {
@@ -60,6 +60,20 @@ constexpr Fq2 operator*(const Fq2& a, ksi_t) noexcept
     constexpr Fq NINE{9_u256};
     const auto& [a0, a1] = a;
     return {a0 * NINE - a1, a1 * NINE + a0};
+}
+
+struct GammaTag
+{};
+
+/// The constant gamma = w² = v defining the Fq^12 extension.
+inline constexpr GammaTag GAMMA;
+
+/// Multiplies an Fq^6 field element by gamma.
+constexpr Fq6 operator*(GammaTag, const Fq6& a) noexcept
+{
+    // (a0 + a1·v + a2·v²)·v = a2·ksi + a0·v + a1·v², because v³ = ksi.
+    const auto& [a0, a1, a2] = a;
+    return {a2 * ksi, a0, a1};
 }
 
 /// Squares an Fq^2 field element.
@@ -98,7 +112,7 @@ constexpr Fq12 multiply(const Fq12& a, const Fq12& b) noexcept
     const auto t0 = a0 * b0;
     const auto t1 = a1 * b1;
 
-    const auto c0 = t0 + Fq6{t1[2] * ksi, t1[0], t1[1]};  // gamma is sparse.
+    const auto c0 = t0 + GAMMA * t1;
     const auto c1 = (a0 + a1) * (b0 + b1) - t0 - t1;
 
     return {c0, c1};
@@ -152,7 +166,7 @@ inline Fq12 inverse(const Fq12& f) noexcept
     auto t0 = a0 * a0;
     auto t1 = a1 * a1;
 
-    t0 = t0 - Fq6{t1[2] * ksi, t1[0], t1[1]};  // gamma is sparse.
+    t0 = t0 - GAMMA * t1;
     t1 = t0.inv();
 
     const auto c0 = a0 * t1;

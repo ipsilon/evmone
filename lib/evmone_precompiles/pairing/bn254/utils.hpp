@@ -379,9 +379,9 @@ constexpr void lin_func(const ecc::JacobianPoint<E2>& P0, const ecc::AffinePoint
     // and a0² + γ·a1² = (a0 − a1)·(a0 − γ·a1) + a0·a1 + γ·a0·a1.
     const auto& [a0, a1] = f;
     const auto a0_minus_a1 = a0 - a1;
-    const auto a0_minus_gamma_a1 = a0 - Fq6{a1[2] * ksi, a1[0], a1[1]};
+    const auto a0_minus_gamma_a1 = a0 - GAMMA * a1;
     const auto a0a1 = a0 * a1;
-    const auto c0 = a0_minus_a1 * a0_minus_gamma_a1 + a0a1 + Fq6{a0a1[2] * ksi, a0a1[0], a0a1[1]};
+    const auto c0 = a0_minus_a1 * a0_minus_gamma_a1 + a0a1 + GAMMA * a0a1;
     const auto c1 = a0a1 + a0a1;
     return {c0, c1};
 }
