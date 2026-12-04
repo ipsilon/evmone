@@ -46,8 +46,8 @@ inline constexpr int8_t ATE_LOOP_COUNT_DIGITS[] = {
 Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
 {
     // The running point of every pair; starting at Q applies the omitted leading digit 1.
-    // TODO: Avoid the allocation: at most 492 pairs fit the transaction gas limit (EIP-7825).
-    // TODO: Caching -Q and -P.y next to the running points may be beneficial.
+    // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
+    //   (EIP-7825). Before Osaka, the number of pairs is limited only by the block gas limit.
     std::vector<ecc::JacobianPoint<E2>> Ts;
     Ts.reserve(pairs.size());
     for (const auto& [_, Q] : pairs)
@@ -68,7 +68,7 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
                 continue;
 
             auto& T = Ts[j];
-            mul_by_line(f, dbl_with_line(T), P.x, -P.y);
+            mul_by_line(f, dbl_with_line(T), P.x, P.y);
             if (digit != 0)
                 mul_by_line(f, add_with_line(T, digit > 0 ? Q : -Q), P.x, P.y);
         }

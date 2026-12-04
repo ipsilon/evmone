@@ -286,8 +286,7 @@ struct Line
     Fq2 t2;
 };
 
-/// Doubles the point T on the twisted curve and returns the line tangent to the untwisted T,
-/// with y negated: the tangent's value at the point (x, y) is the Line value at (x, −y).
+/// Doubles the point T on the twisted curve and returns the line tangent to the untwisted T.
 constexpr Line dbl_with_line(ecc::JacobianPoint<E2>& T) noexcept
 {
     const auto& [x, y, z] = T;
@@ -306,8 +305,10 @@ constexpr Line dbl_with_line(ecc::JacobianPoint<E2>& T) noexcept
     const auto N = y + z;
 
     const auto Xp = M * M - (S + S);
-    const auto Yp = M * (S - Xp) - (_4y_4 + _4y_4);
-    const auto Zp = N * N - y_squared - z_squared;  // 2yz = (y+z)^2 - y^2 - z^2
+    // Yp and Zp are the negated coordinates of the doubled point, which is the same point in
+    // Jacobian coordinates. This negates t0, so that the Line value at P is the tangent's value.
+    const auto Yp = (_4y_4 + _4y_4) - M * (S - Xp);
+    const auto Zp = y_squared + z_squared - N * N;  // −2yz = y² + z² − (y+z)²
 
     const Line line{Zp * z_squared, M * z_squared, R - M * x};
     T = {Xp, Yp, Zp};
@@ -323,7 +324,7 @@ struct AdditionLine
     Fq2 R;  ///< Q.y·T.z³ − T.y
 };
 
-/// Computes the AdditionLine of the points T and Q.
+/// Computes the AdditionLine of the points T and Q. Requires T ≠ ±Q.
 [[gnu::always_inline]] constexpr AdditionLine addition_line(
     const ecc::JacobianPoint<E2>& T, const ecc::AffinePoint<E2>& Q) noexcept
 {
@@ -337,6 +338,10 @@ struct AdditionLine
     const auto S2 = y1 * z0_cubed;
     const auto H = U2 - x0;
     const auto R = S2 - y0;
+
+    // T ≠ ±Q is an invariant of the Miller loop: T = [m]Q with 1 < m < r for Q of the prime
+    // order r. Otherwise H = 0 gives the zero line and the pairing check silently fails.
+    assert(H != Fq2{});
 
     return {
         {
