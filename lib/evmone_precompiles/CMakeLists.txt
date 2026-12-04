@@ -28,6 +28,8 @@ target_sources(
     pairing/bn254/utils.hpp
     pairing/field_template.hpp
     modarith.hpp
+    mul_mont_p256.hpp
+    mul_mont_p256.cpp
     modexp.hpp
     modexp.cpp
     mulmod.hpp

@@ -1,0 +1,47 @@
+// evmone: Fast Ethereum Virtual Machine implementation
+// Copyright 2026 The evmone Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+#include "modarith.hpp"
+
+#ifdef __x86_64__
+#include <cpuid.h>
+
+namespace evmone::crypto
+{
+extern const bool cpu_has_adx = []() noexcept {
+    unsigned eax = 0;
+    unsigned ebx = 0;
+    unsigned ecx = 0;
+    unsigned edx = 0;
+    return __get_cpuid_count(7, 0, &eax, &ebx, &ecx, &edx) != 0 && (ebx & bit_BMI2) != 0 &&
+           (ebx & bit_ADX) != 0;
+}();
+
+intx::uint256 mul_mont_256_generic(
+    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
+{
+    return mul_mont_generic(x, y, m, m_inv);
+}
+
+namespace
+{
+[[gnu::noinline]] intx::uint256 mul_mont_256_p256_adx(
+    const intx::uint256& x, const intx::uint256& y, const intx::uint256&, uint64_t) noexcept
+{
+    return p256_adx::mul(x, y);
+}
+}  // namespace
+
+constinit decltype(&mul_mont_256_generic) mul_mont_256_p256_ptr = mul_mont_256_generic;
+
+namespace
+{
+[[maybe_unused]] const bool adx_selected = []() noexcept {
+    if (cpu_has_adx)
+        mul_mont_256_p256_ptr = mul_mont_256_p256_adx;
+    return cpu_has_adx;
+}();
+}  // namespace
+}  // namespace evmone::crypto
+#endif

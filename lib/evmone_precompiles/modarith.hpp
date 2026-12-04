@@ -3,7 +3,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "mul_mont_p256.hpp"
 #include <intx/intx.hpp>
+#include <type_traits>
+
+// EXP_P256: 0 = main, 1 = inline asm behind cpu_has_adx, 2 = out-of-line kernel via pointer
+// + in-place product (the winner), 3 = in-place product only, 4 = pointer without in-place.
+#ifndef EXP_P256
+#define EXP_P256 2
+#endif
 #include <cassert>
 
 namespace evmone::crypto
@@ -388,6 +396,45 @@ constexpr UintT modinv_scaled(const UintT& x, const UintT& scale, const UintT& m
 /// The modular arithmetic operations for an odd modulus.
 ///
 /// The operations take and return values in the internal form, see to_internal().
+/// Portable CIOS Montgomery multiplication.
+template <typename UintT>
+constexpr UintT mul_mont_generic(
+    const UintT& x, const UintT& y, const UintT& mod, uint64_t mod_inv) noexcept
+{
+    // Coarsely Integrated Operand Scanning (CIOS) Method
+    // Based on 2.3.2 from
+    // High-Speed Algorithms & Architectures For Number-Theoretic Cryptosystems
+    // https://www.microsoft.com/en-us/research/wp-content/uploads/1998/06/97Acar.pdf
+
+    constexpr auto S = UintT::num_words;
+
+    intx::uint<UintT::num_bits + 64> t;
+    for (size_t i = 0; i != S; ++i)
+    {
+        uint64_t c = 0;
+#pragma GCC unroll 8
+        for (size_t j = 0; j != S; ++j)
+            std::tie(c, t[j]) = addmul(t[j], x[j], y[i], c);
+        auto tmp = intx::addc(t[S], c);
+        t[S] = tmp.value;
+        const auto d = tmp.carry;  // TODO: Carry is 0 for sparse modulus.
+
+        const auto m = t[0] * mod_inv;
+        std::tie(c, std::ignore) = addmul(t[0], m, mod[0], 0);
+#pragma GCC unroll 8
+        for (size_t j = 1; j != S; ++j)
+            std::tie(c, t[j - 1]) = addmul(t[j], m, mod[j], c);
+        tmp = intx::addc(t[S], c);
+        t[S - 1] = tmp.value;
+        t[S] = d + tmp.carry;  // TODO: Carry is 0 for sparse modulus.
+    }
+
+    if (t >= mod)
+        t -= mod;
+
+    return static_cast<UintT>(t);
+}
+
 template <typename UintT>
 class ModArith
 {
@@ -433,41 +480,30 @@ public:
     }
 
     /// Performs a modular multiplication of values in the internal form.
+#if defined(__x86_64__) && EXP_P256 != 0 && EXP_P256 != 3
+    [[gnu::always_inline]]
+#endif
     constexpr UintT mul(const UintT& x, const UintT& y) const noexcept
     {
-        // The Montgomery multiplication: for x = aR and y = bR it computes xyR⁻¹ % mod = abR % mod.
-        // Coarsely Integrated Operand Scanning (CIOS) Method
-        // Based on 2.3.2 from
-        // High-Speed Algorithms & Architectures For Number-Theoretic Cryptosystems
-        // https://www.microsoft.com/en-us/research/wp-content/uploads/1998/06/97Acar.pdf
-
-        constexpr auto S = UintT::num_words;
-
-        intx::uint<UintT::num_bits + 64> t;
-        for (size_t i = 0; i != S; ++i)
+#if defined(__x86_64__) && EXP_P256 != 0 && EXP_P256 != 3
+        if constexpr (std::is_same_v<UintT, intx::uint256>)
         {
-            uint64_t c = 0;
-#pragma GCC unroll 8
-            for (size_t j = 0; j != S; ++j)
-                std::tie(c, t[j]) = addmul(t[j], x[j], y[i], c);
-            auto tmp = intx::addc(t[S], c);
-            t[S] = tmp.value;
-            const auto d = tmp.carry;  // TODO: Carry is 0 for sparse modulus.
-
-            const auto m = t[0] * mod_inv_;
-            std::tie(c, std::ignore) = addmul(t[0], m, mod_[0], 0);
-#pragma GCC unroll 8
-            for (size_t j = 1; j != S; ++j)
-                std::tie(c, t[j - 1]) = addmul(t[j], m, mod_[j], c);
-            tmp = intx::addc(t[S], c);
-            t[S - 1] = tmp.value;
-            t[S] = d + tmp.carry;  // TODO: Carry is 0 for sparse modulus.
+            if (!std::is_constant_evaluated())
+            {
+                if (mod_ == P256_FIELD_PRIME)
+                {
+#if EXP_P256 == 1
+                    if (cpu_has_adx) [[likely]]
+                        return p256_adx::mul(x, y);
+                    return mul_mont_256_generic(x, y, mod_, mod_inv_);
+#else
+                    return mul_mont_256_p256_ptr(x, y, mod_, mod_inv_);
+#endif
+                }
+            }
         }
-
-        if (t >= mod_)
-            t -= mod_;
-
-        return static_cast<UintT>(t);
+#endif
+        return mul_mont_generic(x, y, mod_, mod_inv_);
     }
 
     /// Performs a modular addition.
