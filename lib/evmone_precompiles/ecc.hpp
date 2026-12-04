@@ -268,7 +268,8 @@ AffinePoint<Curve> add_affine(const AffinePoint<Curve>& p, const AffinePoint<Cur
 /// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve.
 /// This procedure handles all inputs (e.g. doubling or points at infinity).
 template <typename Curve>
-JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
+constexpr JacobianPoint<Curve> add(
+    const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
 {
     if (p == 0)
         return q;
@@ -326,7 +327,8 @@ JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const JacobianPoint<Curv
 /// Computes P ⊕ Q for a point P in Jacobian coordinates and a point Q in affine coordinates.
 /// This procedure handles all inputs (e.g. doubling or points at infinity).
 template <typename Curve>
-JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const AffinePoint<Curve>& q) noexcept
+constexpr JacobianPoint<Curve> add(
+    const JacobianPoint<Curve>& p, const AffinePoint<Curve>& q) noexcept
 {
     if (q == 0)
         return p;
