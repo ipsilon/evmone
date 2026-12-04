@@ -10,8 +10,8 @@
 #include <evmone/advanced_analysis.hpp>
 #include <evmone/advanced_execution.hpp>
 #include <evmone/baseline.hpp>
+#include <evmone/evmone.hpp>
 #include <evmone/vm.hpp>
-#include <evmone/vm_context.hpp>
 #include <source_location>
 
 namespace evmone::test
@@ -114,7 +114,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
 
     const auto analysis = analyse_fn(rev, code);
     evmc::MockedHost host;
-    VMContext vm_ctx;
+    const auto vm_ctx = create_vm_context();
     evmc_message msg{};
     msg.kind = EVMC_CALL;
     msg.gas = gas_limit;
@@ -123,7 +123,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
 
 
     {  // Test run.
-        const auto r = execute_fn(vm, vm_ctx, analysis, msg, rev, host, code);
+        const auto r = execute_fn(vm, *vm_ctx, analysis, msg, rev, host, code);
         if (r.status_code != EVMC_SUCCESS)
         {
             state.SkipWithError("failure: " + std::to_string(r.status_code));
@@ -145,7 +145,7 @@ inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code
     auto iteration_gas_used = int64_t{0};
     for (const auto _ : state)
     {
-        const auto r = execute_fn(vm, vm_ctx, analysis, msg, rev, host, code);
+        const auto r = execute_fn(vm, *vm_ctx, analysis, msg, rev, host, code);
         iteration_gas_used = gas_limit - r.gas_left;
         total_gas_used += iteration_gas_used;
     }
