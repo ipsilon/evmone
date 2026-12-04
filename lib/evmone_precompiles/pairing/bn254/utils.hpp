@@ -275,16 +275,22 @@ constexpr bool g2_subgroup_check(const ecc::AffinePoint<E2>& p_aff) noexcept
     return l == eee_2px;
 }
 
-/// Computes point Q doubling for twisted curve + line tangent (in untwisted Q) to
-/// the curve (not twisted curve) evaluated at point P
-/// Returns live evaluation coefficients (-t, tw, tvw)
+/// The coefficients of a line of the Miller loop. Its value at a point (x, y) of the curve is
+/// the sparse 𝔽q¹² element (t0·y, 0, 0) + (t1·x, t2, 0)·w, up to a factor in 𝔽q² that the final
+/// exponentiation removes.
 /// For more details see https://notes.ethereum.org/@ipsilon/Hkn2a2qk0
-constexpr ecc::JacobianPoint<E2> lin_func_and_dbl(
-    const ecc::JacobianPoint<E2>& Q, std::array<Fq2, 3>& t) noexcept
+struct Line
 {
-    const auto& x = Q.x;
-    const auto& y = Q.y;
-    const auto& z = Q.z;
+    Fq2 t0;
+    Fq2 t1;
+    Fq2 t2;
+};
+
+/// Doubles the point T on the twisted curve and returns the line tangent to the untwisted T,
+/// with y negated: the tangent's value at the point (x, y) is the Line value at (x, −y).
+constexpr Line dbl_with_line(ecc::JacobianPoint<E2>& T) noexcept
+{
+    const auto& [x, y, z] = T;
 
     const auto y_squared = y * y;
     const auto x_squared = x * x;
@@ -303,33 +309,58 @@ constexpr ecc::JacobianPoint<E2> lin_func_and_dbl(
     const auto Yp = M * (S - Xp) - (_4y_4 + _4y_4);
     const auto Zp = N * N - y_squared - z_squared;  // 2yz = (y+z)^2 - y^2 - z^2
 
-    t[0] = Zp * z_squared;
-    t[1] = M * z_squared;
-    t[2] = R - M * x;
-
-    return ecc::JacobianPoint<E2>{Xp, Yp, Zp};
+    const Line line{Zp * z_squared, M * z_squared, R - M * x};
+    T = {Xp, Yp, Zp};
+    return line;
 }
 
-/// Computes points P0 and P1 addition for twisted curve + line defined by untwisted P1 and P2
-/// points on the curve (not twisted curve) evaluated at point P. Formula is simplified for P1.z
-/// == 1. For more details see https://notes.ethereum.org/@ipsilon/Hkn2a2qk0
-[[nodiscard]] constexpr ecc::JacobianPoint<E2> lin_func_and_add(const ecc::JacobianPoint<E2>& P0,
-    const ecc::AffinePoint<E2>& P1, std::array<Fq2, 3>& t) noexcept
+/// The line through the untwisted points T and Q, with the terms H and R that the addition
+/// T + Q needs as well.
+struct AdditionLine
 {
-    const auto& x0 = P0.x;
-    const auto& y0 = P0.y;
-    const auto& z0 = P0.z;
+    Line line;
+    Fq2 H;  ///< Q.x·T.z² − T.x
+    Fq2 R;  ///< Q.y·T.z³ − T.y
+};
 
-    const auto& x1 = P1.x;
-    const auto& y1 = P1.y;
+/// Computes the AdditionLine of the points T and Q.
+[[gnu::always_inline]] constexpr AdditionLine addition_line(
+    const ecc::JacobianPoint<E2>& T, const ecc::AffinePoint<E2>& Q) noexcept
+{
+    const auto& [x0, y0, z0] = T;
+    const auto& [x1, y1] = Q;
 
     const auto z0_squared = z0 * z0;
     const auto z0_cubed = z0 * z0_squared;
 
     const auto U2 = x1 * z0_squared;
     const auto S2 = y1 * z0_cubed;
-    const auto H = U2 - x0;  // x1 * z0^2 - x0 * z1^2
-    const auto R = S2 - y0;  // y1 * z0^3 - y0 * z1^3
+    const auto H = U2 - x0;
+    const auto R = S2 - y0;
+
+    return {
+        {
+            -H * z0_cubed,   // = x0·z0³ − U2·z0³
+            R * z0_squared,  // = S2·z0² − y0·z0²
+            y0 * U2 - x0 * S2,
+        },
+        H,
+        R,
+    };
+}
+
+/// Returns the line through the untwisted points T and Q.
+constexpr Line line_through(const ecc::JacobianPoint<E2>& T, const ecc::AffinePoint<E2>& Q) noexcept
+{
+    return addition_line(T, Q).line;
+}
+
+/// Adds the affine point Q to the point T on the twisted curve and returns the line through
+/// the untwisted T and Q.
+constexpr Line add_with_line(ecc::JacobianPoint<E2>& T, const ecc::AffinePoint<E2>& Q) noexcept
+{
+    const auto& [x0, y0, z0] = T;
+    const auto [line, H, R] = addition_line(T, Q);
 
     const auto H_squared = H * H;
     const auto H_cubed = H * H_squared;
@@ -341,35 +372,8 @@ constexpr ecc::JacobianPoint<E2> lin_func_and_dbl(
     const auto Y3 = R * (V - X3) - y0 * H_cubed;
     const auto Z3 = H * z0;
 
-    t[0] = -H * z0_cubed;   // = x0·z0³ − U2·z0³
-    t[1] = R * z0_squared;  // = S2·z0² − y0·z0²
-    t[2] = y0 * U2 - x0 * S2;
-
-    return ecc::JacobianPoint<E2>{X3, Y3, Z3};
-}
-
-/// Computes points P0 and P1 addition for twisted curve + line defined by untwisted P1 and P2
-/// points on the curve (not twisted curve) evaluated at point P. Formula is simplified for P1.z
-/// == 1. For more details see https://notes.ethereum.org/@ipsilon/Hkn2a2qk0
-constexpr void lin_func(const ecc::JacobianPoint<E2>& P0, const ecc::AffinePoint<E2>& P1,
-    std::array<Fq2, 3>& t) noexcept
-{
-    const auto& x0 = P0.x;
-    const auto& y0 = P0.y;
-    const auto& z0 = P0.z;
-
-    const auto& x1 = P1.x;
-    const auto& y1 = P1.y;
-
-    const auto z0_squared = z0 * z0;
-    const auto z0_cubed = z0 * z0_squared;
-
-    const auto U2 = x1 * z0_squared;
-    const auto S2 = y1 * z0_cubed;
-
-    t[0] = (x0 - U2) * z0_cubed;    // = x0·z0³ − U2·z0³
-    t[1] = (S2 - y0) * z0_squared;  // = S2·z0² − y0·z0²
-    t[2] = y0 * U2 - x0 * S2;
+    T = {X3, Y3, Z3};
+    return line;
 }
 
 /// Computes f^2 for f in Fq12. For more ref https://eprint.iacr.org/2010/354.pdf Algorithm 22
