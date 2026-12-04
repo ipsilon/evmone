@@ -144,7 +144,7 @@ constexpr int64_t copy_cost(uint64_t size_in_bytes) noexcept
 /// - making check_memory() too costly to inline,
 /// - making mload()/mstore()/mstore8() too costly to inline.
 ///
-/// The most common growth, by one word within the capacity, is made here. Any other goes to
+/// The most common growth, by one word, is made here. Any other goes to
 /// grow_memory_general(), out of line, so that this function saves no callee-saved registers.
 ///
 /// @param new_size  The memory size needed, larger than the current one.
@@ -155,7 +155,7 @@ constexpr int64_t copy_cost(uint64_t size_in_bytes) noexcept
 {
     const auto size = memory.size();
     assert(new_size > size);
-    if (new_size <= size + word_size && size + word_size <= memory.capacity()) [[likely]]
+    if (new_size <= size + word_size) [[likely]]
     {
         // From n to n + 1 words the memory cost grows by 3 + (n + 1)^2 / 512 - n^2 / 512.
         // With n^2 = 512q + r, (n + 1)^2 = 512q + r + 2n + 1, so the growth is

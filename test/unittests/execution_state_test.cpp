@@ -8,9 +8,7 @@
 
 static_assert(std::is_default_constructible_v<evmone::ExecutionState>);
 static_assert(std::is_move_constructible_v<evmone::ExecutionState>);
-static_assert(!std::is_copy_constructible_v<evmone::ExecutionState>);
 static_assert(std::is_move_assignable_v<evmone::ExecutionState>);
-static_assert(!std::is_copy_assignable_v<evmone::ExecutionState>);
 
 TEST(execution_state, construct)
 {
@@ -49,7 +47,6 @@ TEST(execution_state, reset)
 
     evmone::ExecutionState st;
     st.gas_refund = 2;
-    st.memory.grow(64);
     st.msg = &msg;
     st.rev = EVMC_BYZANTIUM;
     st.return_data.push_back('0');
@@ -58,7 +55,6 @@ TEST(execution_state, reset)
     st.output_size = 4;
 
     EXPECT_EQ(st.gas_refund, 2);
-    EXPECT_EQ(st.memory.size(), 64);
     EXPECT_EQ(st.msg, &msg);
     EXPECT_EQ(st.rev, EVMC_BYZANTIUM);
     EXPECT_EQ(st.return_data.size(), 1);
@@ -76,7 +72,6 @@ TEST(execution_state, reset)
         // TODO: We are not able to test HostContext with current API. It may require an execution
         //       test.
         EXPECT_EQ(st.gas_refund, 0);
-        EXPECT_EQ(st.memory.size(), 0);
         EXPECT_EQ(st.msg, &msg2);
         EXPECT_EQ(st.rev, EVMC_HOMESTEAD);
         EXPECT_EQ(st.return_data.size(), 0);
@@ -88,7 +83,8 @@ TEST(execution_state, reset)
 
 TEST(execution_state, memory_view)
 {
-    evmone::Memory memory;
+    alignas(32) uint8_t data[64];
+    evmone::Memory memory{data, sizeof(data)};
     memory.grow(32);
 
     const evmone::bytes_view view{&memory[0], memory.size()};

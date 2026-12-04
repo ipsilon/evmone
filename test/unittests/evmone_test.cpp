@@ -98,3 +98,32 @@ TEST(evmone, execute_depth_above_1024)
         },
         "evmone: call depth above 1024");
 }
+
+TEST(evmone, execute_memory_64_mib)
+{
+    auto vm = evmc::VM{evmc_create_evmone()};
+    const evmc_host_interface host{};
+    const evmc_message msg{.gas = std::numeric_limits<int64_t>::max()};
+    const auto vm_ctx = evmone::create_vm_context();
+    // MSTORE(64 MiB - 32, 0)
+    const uint8_t code[]{0x5f, 0x63, 0x03, 0xff, 0xff, 0xe0, 0x52};
+    const auto result = vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, code, std::size(code));
+    EXPECT_EQ(result.status_code, EVMC_SUCCESS);
+}
+
+TEST(evmone, execute_memory_above_64_mib)
+{
+    auto vm = evmc::VM{evmc_create_evmone()};
+    const evmc_host_interface host{};
+    const evmc_message msg{.gas = std::numeric_limits<int64_t>::max()};
+    const auto vm_ctx = evmone::create_vm_context();
+    // MSTORE(64 MiB, 0)
+    const uint8_t code[]{0x5f, 0x64, 0x00, 0x04, 0x00, 0x00, 0x00, 0x52};
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, code, std::size(code));
+        },
+        "evmone: EVM memory above 64 MiB");
+}
