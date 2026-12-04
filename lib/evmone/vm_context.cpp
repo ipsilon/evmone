@@ -9,8 +9,9 @@ namespace evmone
 {
 ExecutionState& VMContext::get_execution_state(size_t depth) noexcept
 {
+    abort_unless(depth <= MAX_CALL_DEPTH, "call depth above 1024");
     // Capacity is sufficient for all possible depths, so no reallocation happens.
-    abort_unless(depth < m_execution_states.capacity(), "call depth above 1024");
+    assert(m_execution_states.capacity() >= MAX_CALL_DEPTH + 1);
     auto* const state = m_execution_states.data() + depth;
     if (state >= std::to_address(m_execution_states.end()))  // Optimization: check with pointers.
         m_execution_states.resize(depth + 1);
