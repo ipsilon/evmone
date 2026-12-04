@@ -51,3 +51,12 @@ target_compile_options(
     evmone_precompiles PRIVATE
     $<$<AND:$<CONFIG:Debug>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:-O1>
 )
+
+# GCC 15 clones ModArith::mul for the constant Fp arithmetic and does not inline the clone.
+# Whether the hot Fq2 multiplication calls it depends on the size of the whole file, so
+# unrelated changes move the pairing performance by up to 4% (#1836). Do not clone.
+# TODO: Revisit this, and raising inline-unit-growth, once the pairing code is stable.
+set_source_files_properties(
+    pairing/bn254/pairing.cpp PROPERTIES
+    COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU>:-fno-ipa-cp-clone>
+)
