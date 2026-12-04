@@ -23,7 +23,7 @@ jobs:
     # Native build on the RISE project runners (4 T-Head C910 cores):
     # https://riscv-runners.riseproject.dev.
     # Debug without debug info builds fastest; the precompiles still get -O1.
-    # The benchmark smoke tests are skipped: they take minutes unoptimized.
+    # The benchmarks are not built: their smoke tests take minutes unoptimized.
     runs-on: ubuntu-24.04-riscv
     timeout-minutes: 60
     env:
@@ -55,9 +55,11 @@ jobs:
           path: ~/.hunter/_Base/Cache
           key: ${{ steps.hunter-cache.outputs.cache-primary-key }}
       - name: Build
-        run: cmake --build build --parallel
+        run: cmake --build build --parallel --target evmone-unittests evmone-cli
       - name: Test
-        run: ctest --test-dir build --output-on-failure --no-tests=error --parallel $(nproc) -E ^evmone/bench/
+        run: >
+          ctest --test-dir build --output-on-failure --no-tests=error --parallel $(nproc)
+          -E '^evmone/(bench/|evmone-precompiles-bench$)'
       - name: Collect coverage
         # The Codecov uploader has no riscv64 build, so the report is uploaded by the next job.
         working-directory: build
