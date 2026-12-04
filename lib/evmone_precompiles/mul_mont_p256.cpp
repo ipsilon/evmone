@@ -24,9 +24,14 @@ intx::uint256 mul_mont_256_generic(
     return mul_mont_generic(x, y, m, m_inv);
 }
 
+#ifdef EXP_P256_ASM
+extern "C" intx::uint256 p256_mul_mont(const intx::uint256& x, const intx::uint256& y,
+    const intx::uint256& m, uint64_t m_inv) noexcept;
+#endif
+
 namespace
 {
-[[gnu::noinline]] intx::uint256 mul_mont_256_p256_adx(
+[[maybe_unused, gnu::noinline]] intx::uint256 mul_mont_256_p256_adx(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256&, uint64_t) noexcept
 {
     return p256_adx::mul(x, y);
@@ -39,7 +44,11 @@ namespace
 {
 [[maybe_unused]] const bool adx_selected = []() noexcept {
     if (cpu_has_adx)
+#ifdef EXP_P256_ASM
+        mul_mont_256_p256_ptr = p256_mul_mont;
+#else
         mul_mont_256_p256_ptr = mul_mont_256_p256_adx;
+#endif
     return cpu_has_adx;
 }();
 }  // namespace

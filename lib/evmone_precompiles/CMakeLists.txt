@@ -62,3 +62,10 @@ set_source_files_properties(
     pairing/bn254/pairing.cpp PROPERTIES
     COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU>:-fno-ipa-cp-clone>
 )
+
+# Experiment: an external P-256 asm kernel (EXP_P256_ASM=<path to .S>).
+if(EXP_P256_ASM)
+    enable_language(ASM)
+    target_sources(evmone_precompiles PRIVATE ${EXP_P256_ASM})
+    target_compile_definitions(evmone_precompiles PRIVATE EXP_P256_ASM)
+endif()
