@@ -19,7 +19,6 @@ struct ExtFieldElem
     static constexpr auto DEGREE = ConfigT::DEGREE;
     using CoeffArrT = std::array<ValueT, DEGREE>;
 
-    // TODO: Add operator[] for nicer access.
     CoeffArrT coeffs = {};
 
     constexpr ExtFieldElem() noexcept = default;
@@ -27,6 +26,12 @@ struct ExtFieldElem
     /// Create an element from an array of coefficients.
     /// TODO: This constructor may be optimized to avoid copying the array.
     explicit constexpr ExtFieldElem(const CoeffArrT& cs) noexcept : coeffs{cs} {}
+
+    /// Create an element from its coefficients, e.g. Fq2{a0, a1}.
+    template <typename... Ts>
+        requires(sizeof...(Ts) == DEGREE && (std::same_as<Ts, ValueT> && ...))
+    constexpr explicit(false) ExtFieldElem(Ts... cs) noexcept : coeffs{cs...}
+    {}
 
     /// Create an element from literal coefficient values, converted to the underlying
     /// representation at compile-time. Allows defining constants as e.g. Fq2{1, 2}.
@@ -40,13 +45,29 @@ struct ExtFieldElem
     constexpr ExtFieldElem conjugate() const noexcept
         requires(DEGREE == 2)
     {
-        return ExtFieldElem({coeffs[0], -coeffs[1]});
+        return {coeffs[0], -coeffs[1]};
+    }
+
+    constexpr ValueT& operator[](size_t i) noexcept { return coeffs[i]; }
+    constexpr const ValueT& operator[](size_t i) const noexcept { return coeffs[i]; }
+
+    /// Returns the I-th coefficient, for the structured bindings, e.g. auto& [a0, a1] = a.
+    template <size_t I>
+    constexpr ValueT& get() noexcept
+    {
+        return std::get<I>(coeffs);
+    }
+
+    template <size_t I>
+    constexpr const ValueT& get() const noexcept
+    {
+        return std::get<I>(coeffs);
     }
 
     static constexpr ExtFieldElem one() noexcept
     {
         ExtFieldElem res;
-        res.coeffs[0] = ValueT::one();
+        res[0] = ValueT::one();
         return res;
     }
 
@@ -56,7 +77,7 @@ struct ExtFieldElem
     {
         auto res = e1.coeffs;
         for (size_t i = 0; i < DEGREE; ++i)
-            res[i] = res[i] + e2.coeffs[i];
+            res[i] = res[i] + e2[i];
         return ExtFieldElem(res);
     }
 
@@ -64,7 +85,7 @@ struct ExtFieldElem
     {
         auto res = e1.coeffs;
         for (size_t i = 0; i < DEGREE; ++i)
-            res[i] = res[i] - e2.coeffs[i];
+            res[i] = res[i] - e2[i];
         return ExtFieldElem(res);
     }
 
@@ -72,7 +93,7 @@ struct ExtFieldElem
     {
         CoeffArrT ret;
         for (size_t i = 0; i < DEGREE; ++i)
-            ret[i] = -e.coeffs[i];
+            ret[i] = -e[i];
         return ExtFieldElem(ret);
     }
 
@@ -100,3 +121,14 @@ struct ExtFieldElem
 };
 
 }  // namespace evmone::crypto::ecc
+
+template <typename ConfigT>
+struct std::tuple_size<evmone::crypto::ecc::ExtFieldElem<ConfigT>>
+  : std::integral_constant<size_t, ConfigT::DEGREE>
+{};
+
+template <size_t I, typename ConfigT>
+struct std::tuple_element<I, evmone::crypto::ecc::ExtFieldElem<ConfigT>>
+{
+    using type = ConfigT::ValueT;
+};

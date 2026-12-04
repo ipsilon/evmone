@@ -118,18 +118,18 @@ template <int P>
 constexpr Fq12 endomorphism(const Fq12& f) noexcept
     requires(P == 1 || P == 3)
 {
-    return Fq12({
-        Fq6({
-            f.coeffs[0].coeffs[0].conjugate(),
-            f.coeffs[0].coeffs[1].conjugate() * FROBENIUS_COEFFS[P - 1][1],
-            f.coeffs[0].coeffs[2].conjugate() * FROBENIUS_COEFFS[P - 1][3],
-        }),
-        Fq6({
-            f.coeffs[1].coeffs[0].conjugate() * FROBENIUS_COEFFS[P - 1][0],
-            f.coeffs[1].coeffs[1].conjugate() * FROBENIUS_COEFFS[P - 1][2],
-            f.coeffs[1].coeffs[2].conjugate() * FROBENIUS_COEFFS[P - 1][4],
-        }),
-    });
+    return {
+        Fq6{
+            f[0][0].conjugate(),
+            f[0][1].conjugate() * FROBENIUS_COEFFS[P - 1][1],
+            f[0][2].conjugate() * FROBENIUS_COEFFS[P - 1][3],
+        },
+        Fq6{
+            f[1][0].conjugate() * FROBENIUS_COEFFS[P - 1][0],
+            f[1][1].conjugate() * FROBENIUS_COEFFS[P - 1][2],
+            f[1][2].conjugate() * FROBENIUS_COEFFS[P - 1][4],
+        },
+    };
 }
 
 /// Computes Frobenius operator for Fq12 field member values
@@ -138,18 +138,18 @@ template <int P>
 constexpr Fq12 endomorphism(const Fq12& f) noexcept
     requires(P == 2)
 {
-    return Fq12({
-        Fq6({
-            f.coeffs[0].coeffs[0],
-            f.coeffs[0].coeffs[1] * FROBENIUS_COEFFS[1][1],
-            f.coeffs[0].coeffs[2] * FROBENIUS_COEFFS[1][3],
-        }),
-        Fq6({
-            f.coeffs[1].coeffs[0] * FROBENIUS_COEFFS[1][0],
-            f.coeffs[1].coeffs[1] * FROBENIUS_COEFFS[1][2],
-            f.coeffs[1].coeffs[2] * FROBENIUS_COEFFS[1][4],
-        }),
-    });
+    return {
+        Fq6{
+            f[0][0],
+            f[0][1] * FROBENIUS_COEFFS[1][1],
+            f[0][2] * FROBENIUS_COEFFS[1][3],
+        },
+        Fq6{
+            f[1][0] * FROBENIUS_COEFFS[1][0],
+            f[1][1] * FROBENIUS_COEFFS[1][2],
+            f[1][2] * FROBENIUS_COEFFS[1][4],
+        },
+    };
 }
 
 /// Computes `P0 + P1` in Jacobian coordinates.
@@ -377,23 +377,20 @@ constexpr void lin_func(const ecc::JacobianPoint<E2>& P0, const ecc::AffinePoint
 {
     // (a0 + a1·w)² = (a0² + γ·a1²) + 2·a0·a1·w, where γ = w² = v,
     // and a0² + γ·a1² = (a0 − a1)·(a0 − γ·a1) + a0·a1 + γ·a0·a1.
-    const auto& a0 = f.coeffs[0];
-    const auto& a1 = f.coeffs[1];
+    const auto& [a0, a1] = f;
     const auto a0_minus_a1 = a0 - a1;
-    const auto a0_minus_gamma_a1 = a0 - Fq6({a1.coeffs[2] * ksi, a1.coeffs[0], a1.coeffs[1]});
+    const auto a0_minus_gamma_a1 = a0 - Fq6{a1[2] * ksi, a1[0], a1[1]};
     const auto a0a1 = a0 * a1;
-    const auto c0 = a0_minus_a1 * a0_minus_gamma_a1 + a0a1 +
-                    Fq6({a0a1.coeffs[2] * ksi, a0a1.coeffs[0], a0a1.coeffs[1]});
+    const auto c0 = a0_minus_a1 * a0_minus_gamma_a1 + a0a1 + Fq6{a0a1[2] * ksi, a0a1[0], a0a1[1]};
     const auto c1 = a0a1 + a0a1;
-    return Fq12({c0, c1});
+    return {c0, c1};
 }
 
 /// Computes `a^2` for `a` from `Fq^4 = Fq^2[V](V^2 - ksi)` where `V` is from Fq^2 extended field.
 /// For more reference see https://eprint.iacr.org/2010/354.pdf Algorithm 9
 constexpr std::pair<Fq2, Fq2> fq4_square(const std::pair<Fq2, Fq2>& a) noexcept
 {
-    const auto& a0 = a.first;
-    const auto& a1 = a.second;
+    const auto& [a0, a1] = a;
 
     const auto t0 = a0 * a0;
     const auto t1 = a1 * a1;
@@ -409,16 +406,9 @@ constexpr std::pair<Fq2, Fq2> fq4_square(const std::pair<Fq2, Fq2>& a) noexcept
 /// where `p` is FieldPrime. This holds after the easy part of the final exponentiation.
 constexpr Fq12 cyclotomic_square(const Fq12& c) noexcept
 {
-    const auto& g = c.coeffs[0];
-    const auto& h = c.coeffs[1];
-
-    const auto& g0 = g.coeffs[0];
-    const auto& g1 = g.coeffs[1];
-    const auto& g2 = g.coeffs[2];
-
-    const auto& h0 = h.coeffs[0];
-    const auto& h1 = h.coeffs[1];
-    const auto& h2 = h.coeffs[2];
+    const auto& [g, h] = c;
+    const auto& [g0, g1, g2] = g;
+    const auto& [h0, h1, h2] = h;
 
     const auto [t00, t11] = fq4_square({g0, h1});
     const auto [t01, t12] = fq4_square({h0, g2});  // Typo in paper t01 <-> t12
@@ -434,7 +424,7 @@ constexpr Fq12 cyclotomic_square(const Fq12& c) noexcept
     const auto c11 = h1 + h1 + t11 + t11 + t11;
     const auto c12 = h2 + h2 + t12 + t12 + t12;
 
-    return Fq12({Fq6({c00, c01, c02}), Fq6({c10, c11, c12})});
+    return {Fq6{c00, c01, c02}, Fq6{c10, c11, c12}};
 }
 
 /// Computes `a^X` where `X` is the curve seed parameter
