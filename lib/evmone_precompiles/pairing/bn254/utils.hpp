@@ -152,45 +152,6 @@ constexpr Fq12 endomorphism(const Fq12& f) noexcept
     };
 }
 
-/// Computes `P0 + P1` in Jacobian coordinates.
-/// P0 and P1 must not be the point at infinity, and must not be equal or negations of each other.
-constexpr ecc::JacobianPoint<E2> add(
-    const ecc::JacobianPoint<E2>& P0, const ecc::JacobianPoint<E2>& P1) noexcept
-{
-    const auto& x0 = P0.x;
-    const auto& y0 = P0.y;
-    const auto& z0 = P0.z;
-
-    const auto& x1 = P1.x;
-    const auto& y1 = P1.y;
-    const auto& z1 = P1.z;
-
-    const auto z0_squared = z0 * z0;
-    const auto z0_cubed = z0 * z0_squared;
-
-    const auto z1_squared = z1 * z1;
-    const auto z1_cubed = z1 * z1_squared;
-
-    const auto U1 = x0 * z1_squared;
-    const auto U2 = x1 * z0_squared;
-    const auto S1 = y0 * z1_cubed;
-    const auto S2 = y1 * z0_cubed;
-    const auto H = U2 - U1;  // x1 * z0^2 - x0 * z1^2
-    const auto R = S2 - S1;  // y1 * z0^3 - y0 * z1 ^3
-
-    const auto H_squared = H * H;
-    const auto H_cubed = H * H_squared;
-    const auto R_squared = R * R;
-
-    const auto V = U1 * H_squared;
-
-    const auto X3 = R_squared - H_cubed - (V + V);
-    const auto Y3 = R * (V - X3) - S1 * H_cubed;
-    const auto Z3 = H * z0 * z1;
-
-    return {X3, Y3, Z3};
-}
-
 /// Applies `sqr` to `a` N times.
 template <int N, typename T, typename SqrFn>
 constexpr T n_sqr(const T& a, SqrFn sqr) noexcept

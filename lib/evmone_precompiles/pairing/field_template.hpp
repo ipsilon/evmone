@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "../ecc.hpp"
 #include <array>
 #include <concepts>
 #include <type_traits>
@@ -110,6 +111,11 @@ struct ExtFieldElem
 
     friend constexpr bool operator==(
         const ExtFieldElem& e1, const ExtFieldElem& e2) noexcept = default;
+
+    friend constexpr bool operator==(const ExtFieldElem& e, zero_t) noexcept
+    {
+        return e == ExtFieldElem{};
+    }
 
     friend constexpr ExtFieldElem operator*(const ExtFieldElem& e, const Base& s) noexcept
     {
