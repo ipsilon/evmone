@@ -1,9 +1,14 @@
-// P-256 Montgomery multiplication, reductions RRRR, on top of sched/gen/g_xreg_xxxa.S.
+// P-256 Montgomery multiplication, genome C-gx-ROOO-m (ga/gen.py).
     .intel_syntax noprefix
     .section .rodata
-    .p2align 3
+    .p2align 5
 .LC_2P32: .quad 0x0000000100000000
 .LC_P3: .quad 0xffffffff00000001
+.LC_P1: .quad 0x00000000ffffffff
+.LC_C1: .quad 0xffffffff00000000
+.LC_C3: .quad 0x00000000fffffffe
+.LC_ONE: .quad 1
+.LC_M1: .quad -1
 
     .text
     .globl p256_mul_mont
@@ -32,6 +37,7 @@ p256_mul_mont:
     mulx r11, rbx, r15
     adcx rax, rbx
     adcx r11, rdi
+    // reduce R: q = r8
     mov rdx, r8
     xor r8d, r8d
     mulx rbp, rbx, [rip+.LC_2P32]
@@ -57,9 +63,12 @@ p256_mul_mont:
     adcx rbp, r8
     adox rdi, rbp
     adox r8, r8
+    // reduce O: q = r9
+    mov esi, 32
+    shlx rbx, r9, rsi
+    shrx rbp, r9, rsi
     mov rdx, r9
     xor r9d, r9d
-    mulx rbp, rbx, [rip+.LC_2P32]
     adcx r10, rbx
     adcx rax, rbp
     mulx rbp, rbx, [rip+.LC_P3]
@@ -82,9 +91,11 @@ p256_mul_mont:
     adcx rbp, r9
     adox r8, rbp
     adox r9, r9
+    // reduce O: q = r10
+    shlx rbx, r10, rsi
+    shrx rbp, r10, rsi
     mov rdx, r10
     xor r10d, r10d
-    mulx rbp, rbx, [rip+.LC_2P32]
     adcx rax, rbx
     adcx r11, rbp
     mulx rbp, rbx, [rip+.LC_P3]
@@ -107,20 +118,22 @@ p256_mul_mont:
     adcx rbp, r10
     adox r9, rbp
     adox r10, r10
+    // reduce O: q = rax
+    shlx rbx, rax, rsi
+    shrx rbp, rax, rsi
     mov rdx, rax
     xor eax, eax
-    mulx rbp, rbx, [rip+.LC_2P32]
     adcx r11, rbx
     adcx rdi, rbp
     mulx rbp, rbx, [rip+.LC_P3]
     adcx r8, rbx
     adcx r9, rbp
     adcx r10, rax
-    mov edx, 0xffffffff
+    // final subtraction
     mov rbx, r11
     sub rbx, -1
     mov rbp, rdi
-    sbb rbp, rdx
+    sbb rbp, [rip+.LC_P1]
     mov rcx, r8
     sbb rcx, 0
     mov rsi, r9

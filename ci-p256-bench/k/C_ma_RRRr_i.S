@@ -1,34 +1,26 @@
-// P-256 Montgomery multiplication: r = x·y·2⁻²⁵⁶ mod p, for x, y < p, result < p.
-// p = 2²⁵⁶ − 2²²⁴ + 2¹⁹² + 2⁹⁶ − 1 = [−1, 2³²−1, 0, 0xffffffff00000001] (little-endian words).
-//
-// ABI (SysV x86-64), compatible with evmone's
-//   intx::uint256 (*)(const uint256& x, const uint256& y, const uint256& m, uint64_t m_inv):
-//   rdi = result pointer (hidden sret, returned in rax), rsi = x, rdx = y; rcx, r8 ignored.
-//
-// CIOS with MULX/ADCX/ADOX. Because p0 = −1, m_inv = 1 and q = t0. Words 0 and 1 of p sum to
-// 2⁹⁶ − 1, so t0 + q·(2⁹⁶ − 1) = q·2⁹⁶: each reduction row adds q·2³² to words 1-2 and q·p3
-// to words 3-4.
-
+// P-256 Montgomery multiplication, genome C-ma-RRRr-i (ga/gen.py).
     .intel_syntax noprefix
     .section .rodata
-    .p2align 3
+    .p2align 5
 .LC_2P32: .quad 0x0000000100000000
 .LC_P3: .quad 0xffffffff00000001
+.LC_P1: .quad 0x00000000ffffffff
+.LC_C1: .quad 0xffffffff00000000
+.LC_C3: .quad 0x00000000fffffffe
+.LC_ONE: .quad 1
+.LC_M1: .quad -1
 
     .text
     .globl p256_mul_mont
     .type p256_mul_mont, @function
     .p2align 5
 p256_mul_mont:
-    // t0=r8 t1=r9 t2=r10 t3=rax t4=r11 t5=rdi, mulx lo=rbx hi=rbp, x=rsi, y=rcx.
     push rbx
     push rbp
     push rdi
     mov rcx, rdx
-
-    // Row 0: t = x·y0.
     mov rdx, [rcx]
-    mulx r9, r8, [rsi]
+    mulx r9, r8, [rsi+0]
     mulx r10, rbx, [rsi+8]
     add r9, rbx
     mulx rax, rbx, [rsi+16]
@@ -37,20 +29,19 @@ p256_mul_mont:
     adc rax, rbx
     adc r11, 0
     xor edi, edi
-    // Reduce 0: q = r8. Words: r9 r10 rax r11 rdi.
+    // reduce R: q = r8
     mov rdx, r8
+    xor r8d, r8d
     mulx rbp, rbx, [rip+.LC_2P32]
-    add r9, rbx
-    adc r10, rbp
+    adcx r9, rbx
+    adcx r10, rbp
     mulx rbp, rbx, [rip+.LC_P3]
-    adc rax, rbx
-    adc r11, rbp
-    adc rdi, 0
-
-    // Row 1: a = r9 r10 rax r11 rdi, z = r8.
+    adcx rax, rbx
+    adcx r11, rbp
+    adcx rdi, r8
     mov rdx, [rcx+8]
     xor r8d, r8d
-    mulx rbp, rbx, [rsi]
+    mulx rbp, rbx, [rsi+0]
     adcx r9, rbx
     adox r10, rbp
     mulx rbp, rbx, [rsi+8]
@@ -64,20 +55,19 @@ p256_mul_mont:
     adcx rbp, r8
     adox rdi, rbp
     adox r8, r8
-    // Reduce 1: q = r9. Words: r10 rax r11 rdi r8.
+    // reduce R: q = r9
     mov rdx, r9
+    xor r9d, r9d
     mulx rbp, rbx, [rip+.LC_2P32]
-    add r10, rbx
-    adc rax, rbp
+    adcx r10, rbx
+    adcx rax, rbp
     mulx rbp, rbx, [rip+.LC_P3]
-    adc r11, rbx
-    adc rdi, rbp
-    adc r8, 0
-
-    // Row 2: a = r10 rax r11 rdi r8, z = r9.
+    adcx r11, rbx
+    adcx rdi, rbp
+    adcx r8, r9
     mov rdx, [rcx+16]
     xor r9d, r9d
-    mulx rbp, rbx, [rsi]
+    mulx rbp, rbx, [rsi+0]
     adcx r10, rbx
     adox rax, rbp
     mulx rbp, rbx, [rsi+8]
@@ -91,20 +81,19 @@ p256_mul_mont:
     adcx rbp, r9
     adox r8, rbp
     adox r9, r9
-    // Reduce 2: q = r10. Words: rax r11 rdi r8 r9.
+    // reduce R: q = r10
     mov rdx, r10
+    xor r10d, r10d
     mulx rbp, rbx, [rip+.LC_2P32]
-    add rax, rbx
-    adc r11, rbp
+    adcx rax, rbx
+    adcx r11, rbp
     mulx rbp, rbx, [rip+.LC_P3]
-    adc rdi, rbx
-    adc r8, rbp
-    adc r9, 0
-
-    // Row 3: a = rax r11 rdi r8 r9, z = r10.
+    adcx rdi, rbx
+    adcx r8, rbp
+    adcx r9, r10
     mov rdx, [rcx+24]
     xor r10d, r10d
-    mulx rbp, rbx, [rsi]
+    mulx rbp, rbx, [rsi+0]
     adcx rax, rbx
     adox r11, rbp
     mulx rbp, rbx, [rsi+8]
@@ -118,7 +107,7 @@ p256_mul_mont:
     adcx rbp, r10
     adox r9, rbp
     adox r10, r10
-    // Reduce 3: q = rax. Words: r11 rdi r8 r9 r10 (< 2p).
+    // reduce r: q = rax
     mov rdx, rax
     mulx rbp, rbx, [rip+.LC_2P32]
     add r11, rbx
@@ -127,8 +116,7 @@ p256_mul_mont:
     adc r8, rbx
     adc r9, rbp
     adc r10, 0
-
-    // Final subtraction: r − p if r ≥ p.
+    // final subtraction
     mov edx, 0xffffffff
     mov rbx, r11
     sub rbx, -1

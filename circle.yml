@@ -17,10 +17,12 @@ jobs:
     parameters:
       rc:
         type: string
+      n:
+        type: integer
     docker:
       - image: cimg/base:edge-24.04
     resource_class: << parameters.rc >>
-    parallelism: 5
+    parallelism: << parameters.n >>
     steps:
       - checkout
       - attach_workspace:
@@ -31,7 +33,7 @@ jobs:
     machine:
       image: ubuntu-2404:current
     resource_class: medium
-    parallelism: 5
+    parallelism: 4
     steps:
       - checkout
       - attach_workspace:
@@ -45,9 +47,14 @@ workflows:
     jobs:
       - build
       - bench-docker:
+          name: bench-docker-medium
           requires: [build]
-          matrix:
-            parameters:
-              rc: [medium, large, ipsilon/ha9x]
+          rc: medium
+          n: 4
+      - bench-docker:
+          name: bench-docker-ha9x
+          requires: [build]
+          rc: ipsilon/ha9x
+          n: 2
       - bench-machine:
           requires: [build]

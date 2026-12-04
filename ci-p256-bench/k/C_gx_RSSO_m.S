@@ -1,9 +1,14 @@
-// P-256 Montgomery multiplication, reductions XXXX, on top of sched/gen/g_xreg_xxxa.S.
+// P-256 Montgomery multiplication, genome C-gx-RSSO-m (ga/gen.py).
     .intel_syntax noprefix
     .section .rodata
-    .p2align 3
+    .p2align 5
 .LC_2P32: .quad 0x0000000100000000
 .LC_P3: .quad 0xffffffff00000001
+.LC_P1: .quad 0x00000000ffffffff
+.LC_C1: .quad 0xffffffff00000000
+.LC_C3: .quad 0x00000000fffffffe
+.LC_ONE: .quad 1
+.LC_M1: .quad -1
 
     .text
     .globl p256_mul_mont
@@ -32,19 +37,16 @@ p256_mul_mont:
     mulx r11, rbx, r15
     adcx rax, rbx
     adcx r11, rdi
-    mov rbx, r8
-    shl rbx, 32
-    mov rbp, r8
-    shr rbp, 32
+    // reduce R: q = r8
     mov rdx, r8
-    sub rdx, rbx
-    sbb r8, rbp
-    xor esi, esi
+    xor r8d, r8d
+    mulx rbp, rbx, [rip+.LC_2P32]
     adcx r9, rbx
     adcx r10, rbp
-    adcx rax, rdx
-    adcx r11, r8
-    adcx rdi, rsi
+    mulx rbp, rbx, [rip+.LC_P3]
+    adcx rax, rbx
+    adcx r11, rbp
+    adcx rdi, r8
     mov rdx, [rcx+8]
     xor r8d, r8d
     mulx rbp, rbx, r12
@@ -61,19 +63,18 @@ p256_mul_mont:
     adcx rbp, r8
     adox rdi, rbp
     adox r8, r8
-    mov rbx, r9
-    shl rbx, 32
-    mov rbp, r9
-    shr rbp, 32
+    // reduce S: q = r9
+    mov esi, 32
+    shlx rbx, r9, rsi
+    shrx rbp, r9, rsi
     mov rdx, r9
     sub rdx, rbx
     sbb r9, rbp
-    xor esi, esi
-    adcx r10, rbx
-    adcx rax, rbp
-    adcx r11, rdx
-    adcx rdi, r9
-    adcx r8, rsi
+    add r10, rbx
+    adc rax, rbp
+    adc r11, rdx
+    adc rdi, r9
+    adc r8, 0
     mov rdx, [rcx+16]
     xor r9d, r9d
     mulx rbp, rbx, r12
@@ -90,19 +91,17 @@ p256_mul_mont:
     adcx rbp, r9
     adox r8, rbp
     adox r9, r9
-    mov rbx, r10
-    shl rbx, 32
-    mov rbp, r10
-    shr rbp, 32
+    // reduce S: q = r10
+    shlx rbx, r10, rsi
+    shrx rbp, r10, rsi
     mov rdx, r10
     sub rdx, rbx
     sbb r10, rbp
-    xor esi, esi
-    adcx rax, rbx
-    adcx r11, rbp
-    adcx rdi, rdx
-    adcx r8, r10
-    adcx r9, rsi
+    add rax, rbx
+    adc r11, rbp
+    adc rdi, rdx
+    adc r8, r10
+    adc r9, 0
     mov rdx, [rcx+24]
     xor r10d, r10d
     mulx rbp, rbx, r12
@@ -119,24 +118,22 @@ p256_mul_mont:
     adcx rbp, r10
     adox r9, rbp
     adox r10, r10
-    mov rbx, rax
-    shl rbx, 32
-    mov rbp, rax
-    shr rbp, 32
+    // reduce O: q = rax
+    shlx rbx, rax, rsi
+    shrx rbp, rax, rsi
     mov rdx, rax
-    sub rdx, rbx
-    sbb rax, rbp
-    xor esi, esi
+    xor eax, eax
     adcx r11, rbx
     adcx rdi, rbp
-    adcx r8, rdx
-    adcx r9, rax
-    adcx r10, rsi
-    mov edx, 0xffffffff
+    mulx rbp, rbx, [rip+.LC_P3]
+    adcx r8, rbx
+    adcx r9, rbp
+    adcx r10, rax
+    // final subtraction
     mov rbx, r11
     sub rbx, -1
     mov rbp, rdi
-    sbb rbp, rdx
+    sbb rbp, [rip+.LC_P1]
     mov rcx, r8
     sbb rcx, 0
     mov rsi, r9
