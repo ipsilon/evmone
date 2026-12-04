@@ -4,6 +4,8 @@ on:
   push:
     branches:
       - ci/p256-mont-bench
+    paths:
+      - ci-p256-bench/k/**
 
 permissions:
   contents: read

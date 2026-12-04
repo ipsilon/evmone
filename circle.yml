@@ -1,17 +1,21 @@
-# Throwaway: benchmarks the P-256 Montgomery multiplication kernels on the CircleCI machines.
+# Throwaway: end-to-end p256verify with the P-256 Montgomery multiplication kernels.
 version: 2.1
 
 jobs:
   build:
+    parameters:
+      cc:
+        type: string
     docker:
-      - image: chfast/cpp-build-env:26-clang-23
-    resource_class: small
+      - image: chfast/cpp-build-env:26-<< parameters.cc >>
+    resource_class: large
     steps:
       - checkout
-      - run: ci-p256-bench/build.sh pb clang++
+      - run: git submodule update --init --recursive
+      - run: ci-p256-bench/e2e_build.sh << parameters.cc >> $(cat ci-p256-bench/e2e_kernels.txt)
       - persist_to_workspace:
           root: .
-          paths: [pb]
+          paths: [<< parameters.cc >>/pv_*, << parameters.cc >>/cpu]
 
   bench-docker:
     parameters:
@@ -27,7 +31,7 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
-      - run: TESTN=100000 ci-p256-bench/run.sh pb 40
+      - run: ci-p256-bench/e2e_run.sh 5 clang-23 gcc-16
 
   bench-machine:
     machine:
@@ -38,23 +42,25 @@ jobs:
       - checkout
       - attach_workspace:
           at: .
-      - run: |
-          sudo sysctl -w kernel.perf_event_paranoid=1 || true
-          TESTN=100000 taskset -c $(($(nproc) - 1)) ci-p256-bench/run.sh pb 40
+      - run: taskset -c $(($(nproc) - 1)) ci-p256-bench/e2e_run.sh 5 clang-23 gcc-16
 
 workflows:
   bench:
     jobs:
-      - build
+      - build:
+          name: build-<< matrix.cc >>
+          matrix:
+            parameters:
+              cc: [clang-23, gcc-16]
       - bench-docker:
           name: bench-docker-medium
-          requires: [build]
+          requires: [build-clang-23, build-gcc-16]
           rc: medium
           n: 4
       - bench-docker:
           name: bench-docker-ha9x
-          requires: [build]
+          requires: [build-clang-23, build-gcc-16]
           rc: ipsilon/ha9x
           n: 2
       - bench-machine:
-          requires: [build]
+          requires: [build-clang-23, build-gcc-16]

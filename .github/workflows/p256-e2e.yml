@@ -1,0 +1,54 @@
+name: P-256 end-to-end
+
+on:
+  push:
+    branches:
+      - ci/p256-mont-bench
+    paths:
+      - ci-p256-bench/e2e_kernels.txt
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    strategy:
+      matrix:
+        cc: [clang-23, gcc-16]
+    runs-on: ubuntu-24.04
+    container:
+      image: chfast/cpp-build-env:26-${{ matrix.cc }}
+      options: --user root
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - run: ci-p256-bench/e2e_build.sh ${{ matrix.cc }} $(cat ci-p256-bench/e2e_kernels.txt)
+      - uses: actions/upload-artifact@v5
+        with:
+          name: ${{ matrix.cc }}
+          path: |
+            ${{ matrix.cc }}/pv_*
+            ${{ matrix.cc }}/cpu
+
+  bench:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: clang-23
+          path: clang-23
+      - uses: actions/download-artifact@v5
+        with:
+          name: gcc-16
+          path: gcc-16
+      - run: |
+          chmod +x clang-23/* gcc-16/*
+          taskset -c $(($(nproc) - 1)) ci-p256-bench/e2e_run.sh 5 clang-23 gcc-16
