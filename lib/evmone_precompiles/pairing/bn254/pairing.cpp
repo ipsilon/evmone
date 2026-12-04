@@ -21,18 +21,12 @@ constexpr void multiply_by_lin_func_value(
     const auto t1x = t[1] * x;
     const auto t2ksi = t[2] * ksi;
 
-    fr.coeffs[0].coeffs[0] = f.coeffs[0].coeffs[0] * t0y + f.coeffs[1].coeffs[2] * t1x * ksi +
-                             f.coeffs[1].coeffs[1] * t2ksi;
-    fr.coeffs[0].coeffs[1] =
-        f.coeffs[0].coeffs[1] * t0y + f.coeffs[1].coeffs[0] * t1x + f.coeffs[1].coeffs[2] * t2ksi;
-    fr.coeffs[0].coeffs[2] =
-        f.coeffs[0].coeffs[2] * t0y + f.coeffs[1].coeffs[1] * t1x + f.coeffs[1].coeffs[0] * t[2];
-    fr.coeffs[1].coeffs[0] =
-        f.coeffs[1].coeffs[0] * t0y + f.coeffs[0].coeffs[0] * t1x + f.coeffs[0].coeffs[2] * t2ksi;
-    fr.coeffs[1].coeffs[1] =
-        f.coeffs[1].coeffs[1] * t0y + f.coeffs[0].coeffs[1] * t1x + f.coeffs[0].coeffs[0] * t[2];
-    fr.coeffs[1].coeffs[2] =
-        f.coeffs[1].coeffs[2] * t0y + f.coeffs[0].coeffs[2] * t1x + f.coeffs[0].coeffs[1] * t[2];
+    fr[0][0] = f[0][0] * t0y + f[1][2] * t1x * ksi + f[1][1] * t2ksi;
+    fr[0][1] = f[0][1] * t0y + f[1][0] * t1x + f[1][2] * t2ksi;
+    fr[0][2] = f[0][2] * t0y + f[1][1] * t1x + f[1][0] * t[2];
+    fr[1][0] = f[1][0] * t0y + f[0][0] * t1x + f[0][2] * t2ksi;
+    fr[1][1] = f[1][1] * t0y + f[0][1] * t1x + f[0][0] * t[2];
+    fr[1][2] = f[1][2] * t0y + f[0][2] * t1x + f[0][1] * t[2];
 }
 
 /// The signed digits of the ate loop count 6x+2 = 29793968203157093288, most significant first,

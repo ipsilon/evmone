@@ -45,9 +45,9 @@ using Fq12 = ecc::ExtFieldElem<Fq12Config>;
 /// Multiplies two Fq^2 field elements
 constexpr Fq2 multiply(const Fq2& a, const Fq2& b) noexcept
 {
-    const auto& [a0, a1] = a.coeffs;
-    const auto& [b0, b1] = b.coeffs;
-    return Fq2({a0 * b0 - a1 * b1, a1 * b0 + a0 * b1});
+    const auto& [a0, a1] = a;
+    const auto& [b0, b1] = b;
+    return {a0 * b0 - a1 * b1, a1 * b0 + a0 * b1};
 }
 
 /// Multiplies an Fq^2 field element by ksi.
@@ -58,25 +58,25 @@ constexpr Fq2 operator*(const Fq2& a, ksi_t) noexcept
     //   with Clang but much slower with GCC: revisit once Fq addition and multiplication
     //   are optimized.
     constexpr Fq NINE{9_u256};
-    const auto& [a0, a1] = a.coeffs;
-    return Fq2({a0 * NINE - a1, a1 * NINE + a0});
+    const auto& [a0, a1] = a;
+    return {a0 * NINE - a1, a1 * NINE + a0};
 }
 
 /// Squares an Fq^2 field element.
 constexpr Fq2 sqr(const Fq2& a) noexcept
 {
-    const auto& [a0, a1] = a.coeffs;
+    const auto& [a0, a1] = a;
 
     // (a0 + a1*u)^2 = (a0+a1)*(a0-a1) + 2a0a1*u.
     const auto a0a1 = a0 * a1;
-    return Fq2({(a0 + a1) * (a0 - a1), a0a1 + a0a1});
+    return {(a0 + a1) * (a0 - a1), a0a1 + a0a1};
 }
 
 /// Multiplies two Fq^6 field elements
 constexpr Fq6 multiply(const Fq6& a, const Fq6& b) noexcept
 {
-    const auto& [a0, a1, a2] = a.coeffs;
-    const auto& [b0, b1, b2] = b.coeffs;
+    const auto& [a0, a1, a2] = a;
+    const auto& [b0, b1, b2] = b;
 
     const auto t0 = a0 * b0;
     const auto t1 = a1 * b1;
@@ -86,28 +86,28 @@ constexpr Fq6 multiply(const Fq6& a, const Fq6& b) noexcept
     const auto c1 = (a0 + a1) * (b0 + b1) - t0 - t1 + t2 * ksi;
     const auto c2 = (a0 + a2) * (b0 + b2) - t0 - t2 + t1;
 
-    return Fq6({c0, c1, c2});
+    return {c0, c1, c2};
 }
 
 /// Multiplies two Fq^12 field elements
 constexpr Fq12 multiply(const Fq12& a, const Fq12& b) noexcept
 {
-    const auto& [a0, a1] = a.coeffs;
-    const auto& [b0, b1] = b.coeffs;
+    const auto& [a0, a1] = a;
+    const auto& [b0, b1] = b;
 
     const auto t0 = a0 * b0;
     const auto t1 = a1 * b1;
 
-    const auto c0 = t0 + Fq6({t1.coeffs[2] * ksi, t1.coeffs[0], t1.coeffs[1]});  // gamma is sparse.
+    const auto c0 = t0 + Fq6{t1[2] * ksi, t1[0], t1[1]};  // gamma is sparse.
     const auto c1 = (a0 + a1) * (b0 + b1) - t0 - t1;
 
-    return Fq12({c0, c1});
+    return {c0, c1};
 }
 
 /// Inverses the Fq^2 field element
 inline Fq2 inverse(const Fq2& f) noexcept
 {
-    const auto& [a0, a1] = f.coeffs;
+    const auto& [a0, a1] = f;
 
     auto t0 = a0 * a0;
     auto t1 = a1 * a1;
@@ -118,13 +118,13 @@ inline Fq2 inverse(const Fq2& f) noexcept
     const auto c0 = a0 * t1;
     const auto c1 = -(a1 * t1);
 
-    return Fq2({c0, c1});
+    return {c0, c1};
 }
 
 /// Inverses the Fq^6 field element
 inline Fq6 inverse(const Fq6& f) noexcept
 {
-    const auto& [a0, a1, a2] = f.coeffs;
+    const auto& [a0, a1, a2] = f;
 
     const auto t0 = a0 * a0;
     const auto t1 = a1 * a1;
@@ -141,23 +141,23 @@ inline Fq6 inverse(const Fq6& f) noexcept
     const auto t = a0 * c0 + (a2 * c1 + a1 * c2) * ksi;
     const auto t6 = t.inv();
 
-    return Fq6({c0 * t6, c1 * t6, c2 * t6});
+    return {c0 * t6, c1 * t6, c2 * t6};
 }
 
 /// Inverses the Fq^12 field element
 inline Fq12 inverse(const Fq12& f) noexcept
 {
-    const auto& [a0, a1] = f.coeffs;
+    const auto& [a0, a1] = f;
 
     auto t0 = a0 * a0;
     auto t1 = a1 * a1;
 
-    t0 = t0 - Fq6({t1.coeffs[2] * ksi, t1.coeffs[0], t1.coeffs[1]});  // gamma is sparse.
+    t0 = t0 - Fq6{t1[2] * ksi, t1[0], t1[1]};  // gamma is sparse.
     t1 = t0.inv();
 
     const auto c0 = a0 * t1;
     const auto c1 = -(a1 * t1);
 
-    return Fq12({c0, c1});
+    return {c0, c1};
 }
 }  // namespace evmone::crypto::bn254
