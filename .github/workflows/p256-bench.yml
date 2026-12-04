@@ -1,0 +1,42 @@
+name: P-256 kernel benchmark
+
+on:
+  push:
+    branches:
+      - ci/p256-mont-bench
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    container:
+      image: chfast/cpp-build-env:26-clang-23
+      options: --user root
+    steps:
+      - uses: actions/checkout@v5
+      - run: ci-p256-bench/build.sh pb clang++
+      - uses: actions/upload-artifact@v5
+        with:
+          name: pb
+          path: pb
+
+  bench:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, ubuntu-22.04]
+        n: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/download-artifact@v5
+        with:
+          name: pb
+          path: pb
+      - run: |
+          chmod +x pb/bench pb/test_*
+          sudo sysctl -w kernel.perf_event_paranoid=1 || true
+          TESTN=100000 taskset -c $(($(nproc) - 1)) ci-p256-bench/run.sh pb 40
