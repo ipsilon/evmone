@@ -25,6 +25,9 @@ constexpr auto MAX_INITCODE_SIZE_AMSTERDAM = 2 * MAX_CODE_SIZE_AMSTERDAM;
 /// Defined by [EIP-2681](https://eips.ethereum.org/EIPS/eip-2681).
 constexpr auto MAX_NONCE = 0xffff'ffff'ffff'ffff;
 
+/// The largest depth of a transaction's internal calls.
+constexpr auto MAX_CALL_DEPTH = 1024;
+
 /// The gas given back to a value-transferring CALL, the Yellow Paper's G_callstipend.
 constexpr auto CALL_STIPEND = 2300;
 
