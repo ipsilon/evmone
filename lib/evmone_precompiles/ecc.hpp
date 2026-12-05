@@ -439,20 +439,17 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         const auto e = xx + xx + xx;
         const auto f = sqr(e);
         const auto t4 = d + d;
-        const auto x3 = f - t4;
-        const auto t6 = d - x3;
+        // Construct the result in place, each coordinate as soon as it is computed. GCC otherwise
+        // copies the coordinates with 16-byte loads which miss the store forwarding.
+        JacobianPoint<Curve> r;
+        r.x = f - t4;
+        const auto t6 = d - r.x;
         const auto yyyy2 = yyyy + yyyy;
         const auto yyyy4 = yyyy2 + yyyy2;
         const auto yyyy8 = yyyy4 + yyyy4;
         const auto t10 = y1 * z1;
-        const auto z3 = t10 + t10;
+        r.z = t10 + t10;
         const auto t9 = e * t6;
-
-        // Construct the result in place, with Y3 computed last directly into it. GCC otherwise
-        // copies the coordinates with 16-byte loads which miss the store forwarding.
-        JacobianPoint<Curve> r;
-        r.x = x3;
-        r.z = z3;
         r.y = t9 - yyyy8;
         return r;
     }
@@ -474,18 +471,15 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         const auto yy4 = yy2 + yy2;
         const auto xyy4 = x1 * yy4;
         const auto xyy8 = xyy4 + xyy4;
-        const auto x3 = t3 - xyy8;
+        // Construct the result in place, as above.
+        JacobianPoint<Curve> r;
+        r.x = t3 - xyy8;
         const auto t5 = y1 * z1;
-        const auto z3 = t5 + t5;
-        const auto t9 = xyy4 - x3;
+        r.z = t5 + t5;
+        const auto t9 = xyy4 - r.x;
         const auto yyyy4 = sqr(yy2);
         const auto yyyy8 = yyyy4 + yyyy4;
         const auto t12 = alpha * t9;
-
-        // Construct the result in place, as above.
-        JacobianPoint<Curve> r;
-        r.x = x3;
-        r.z = z3;
         r.y = t12 - yyyy8;
         return r;
     }
