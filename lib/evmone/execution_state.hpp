@@ -126,9 +126,9 @@ public:
     [[nodiscard]] uint8_t* end() noexcept { return &m_data[m_size]; }
 
     /// Grows the memory to the given size. The extent is filled with zeros.
+    /// Aborts the process if the size exceeds MAX_MEMORY_SIZE or the capacity.
     ///
-    /// @param new_size  New memory size. Must be larger than the current size, a multiple of 32
-    ///                  and, up to MAX_MEMORY_SIZE, at most the capacity.
+    /// @param new_size  New memory size. Must be larger than the current size and a multiple of 32.
     void grow(size_t new_size) noexcept
     {
         // Restriction for future changes. EVM always has memory size as multiple of 32 bytes.
@@ -137,8 +137,8 @@ public:
         // Allow only growing memory. Include hint for optimizing compiler.
         INTX_REQUIRE(new_size > m_size);
 
-        abort_unless(new_size <= MAX_MEMORY_SIZE, "EVM memory above 64 MiB");
-        assert(new_size <= m_capacity);
+        abort_unless(new_size <= MAX_MEMORY_SIZE && new_size <= m_capacity,
+            "EVM memory above 64 MiB or its reservation");
 
         asan_unpoison(&m_data[m_size], new_size - m_size);
         std::memset(aligned_at(m_size), 0, new_size - m_size);

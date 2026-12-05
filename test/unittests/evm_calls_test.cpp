@@ -7,6 +7,7 @@
 #include "evm_fixture.hpp"
 #include <evmone/create_address.hpp>
 #include <evmone/execution_state.hpp>
+#include <csignal>
 
 using namespace evmc::literals;
 using namespace evmone::test;
@@ -943,4 +944,19 @@ TEST_P(evm, vm_context_nested_call_memory_reuse)
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(0);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
+}
+
+TEST_P(evm, vm_context_call_returns_excess_gas)
+{
+    // The host returns more gas than the CALL gives. The memory the gas pays for then exceeds
+    // the reservation, which the gas of the execution bounds.
+    host.call_result.gas_left = int64_t{1} << 40;
+    const auto code = call(0) + OP_POP + mstore(16 << 20, 0);
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            execute(1'000'000, code);
+        },
+        "evmone: EVM memory above 64 MiB or its reservation");
 }
