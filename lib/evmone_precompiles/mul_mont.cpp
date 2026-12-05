@@ -449,16 +449,15 @@ struct Regs
         : "cc", "rdx", "memory");
 }
 
-/// Adds b0..b3 to a0..a3, the carry goes to c.
+/// Adds b0..b3 to a0..a3, the carry goes to c as 0 or 2⁶⁴ − 1.
 [[gnu::always_inline]] inline void add(uint64_t& a0, uint64_t& a1, uint64_t& a2, uint64_t& a3,
     uint64_t& c, uint64_t b0, uint64_t b1, uint64_t b2, uint64_t b3) noexcept
 {
-    asm("xorl %k[c], %k[c]\n\t"
-        "adcq %[b0], %[a0]\n\t"
+    asm("addq %[b0], %[a0]\n\t"
         "adcq %[b1], %[a1]\n\t"
         "adcq %[b2], %[a2]\n\t"
         "adcq %[b3], %[a3]\n\t"
-        "adcq %[c], %[c]"
+        "sbbq %[c], %[c]"
         : [a0] "+&r"(a0), [a1] "+&r"(a1), [a2] "+&r"(a2), [a3] "+r"(a3), [c] "=&r"(c)
         : [b0] "r"(b0), [b1] "r"(b1), [b2] "r"(b2), [b3] "r"(b3)
         : "cc");
@@ -596,8 +595,8 @@ inline constexpr uint64_t C3 = 0x00000000fffffffe;
         : "cc");
 }
 
-/// Subtracts p from r0..r3 if r ≥ p, by adding 2²⁵⁶ − p with the carry word c: the carry out
-/// means r ≥ p. Requires r < 2p.
+/// Subtracts p from r0..r3 if r ≥ p, by adding 2²⁵⁶ − p with the carry word c, which is non-zero
+/// if r ≥ 2²⁵⁶: the carry out means r ≥ p. Requires r < 2p.
 [[gnu::always_inline]] inline void sub_p_by_add(
     uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, uint64_t c, Regs& regs) noexcept
 {
