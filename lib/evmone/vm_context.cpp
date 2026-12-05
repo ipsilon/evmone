@@ -7,15 +7,11 @@
 
 namespace evmone
 {
-ExecutionState& VMContext::get_execution_state(size_t depth) noexcept
+void VMContext::create_execution_states(size_t depth) noexcept
 {
-    abort_unless(depth <= MAX_CALL_DEPTH, "call depth above 1024");
-    // Capacity is sufficient for all possible depths, so no reallocation happens.
-    assert(m_execution_states.capacity() >= MAX_CALL_DEPTH + 1);
-    auto* const state = m_execution_states.data() + depth;
-    if (state >= std::to_address(m_execution_states.end()))  // Optimization: check with pointers.
-        m_execution_states.resize(depth + 1);
-    return *state;
+    // Out of line: GCC inlines the resize into execute(), which slows down the lookup.
+    // TODO: Create one state at a time once the API forbids arbitrary depths (used in tests).
+    m_execution_states.resize(depth + 1);
 }
 
 VMContextPtr create_vm_context() noexcept
