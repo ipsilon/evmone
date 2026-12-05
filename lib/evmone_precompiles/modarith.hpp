@@ -174,8 +174,9 @@ constexpr UintT modadd(const UintT& x, const UintT& y, const UintT& mod) noexcep
         bool borrow = false;
         ((std::tie(s[I], carry) = intx::addc(x[I], y[I], carry)), ...);
         ((std::tie(d[I], borrow) = intx::subc(s[I], mod[I], borrow)), ...);
-        const bool use_s = !carry && borrow;
-        return UintT{(use_s ? s[I] : d[I])...};
+        // Select with a mask: GCC compiles a conditional select to branches, which mispredict.
+        const auto mask = uint64_t{0} - (!carry && borrow);
+        return UintT{(d[I] ^ ((s[I] ^ d[I]) & mask))...};
     }(std::make_index_sequence<UintT::num_words>{});
 }
 
