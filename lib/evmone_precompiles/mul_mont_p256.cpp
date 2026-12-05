@@ -18,7 +18,7 @@ extern const bool cpu_has_adx = []() noexcept {
            (ebx & bit_ADX) != 0;
 }();
 
-intx::uint256 mul_mont_256_generic(
+EVMONE_NOCF_CHECK intx::uint256 mul_mont_256_generic(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {
     return mul_mont_generic(x, y, m, m_inv);
@@ -28,8 +28,8 @@ intx::uint256 mul_mont_256_generic(
 #ifdef __clang__
 #pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
 #endif
-extern "C" intx::uint256 p256_mul_mont(const intx::uint256& x, const intx::uint256& y,
-    const intx::uint256& m, uint64_t m_inv) noexcept;
+extern "C" EVMONE_NOCF_CHECK intx::uint256 p256_mul_mont(const intx::uint256& x,
+    const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept;
 #endif
 
 namespace
@@ -37,7 +37,8 @@ namespace
 // EXP_P256_ABS: 0 = the committed row helpers, 1 and 2 = the building blocks of C-gx-RRRr-m
 // and S-xe-aa.
 // Aligned as the reference kernels.
-[[maybe_unused, gnu::noinline, gnu::aligned(32)]] intx::uint256 mul_mont_256_p256_adx(
+EVMONE_NOCF_CHECK [[maybe_unused, gnu::noinline, gnu::aligned(32)]] intx::uint256
+mul_mont_256_p256_adx(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256&, uint64_t) noexcept
 {
 #if EXP_P256_ABS == 1

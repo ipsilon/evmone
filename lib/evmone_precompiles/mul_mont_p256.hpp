@@ -6,6 +6,15 @@
 #include <intx/intx.hpp>
 
 #ifdef __x86_64__
+// For the targets of mul_mont_256_p256_ptr: no endbr64 at the entry, and the calls through the
+// pointer get the notrack prefix (CET indirect branch tracking). The attribute is part of the
+// function type, so every declaration of a target needs it.
+#if defined(__CET__) && (__CET__ & 1)
+#define EVMONE_NOCF_CHECK [[gnu::nocf_check]]
+#else
+#define EVMONE_NOCF_CHECK
+#endif
+
 namespace evmone::crypto
 {
 /// The P-256 field prime 2²⁵⁶ - 2²²⁴ + 2¹⁹² + 2⁹⁶ - 1.
@@ -14,8 +23,8 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
 
 [[gnu::visibility("hidden")]] extern const bool cpu_has_adx;
 
-[[gnu::noinline]] intx::uint256 mul_mont_256_generic(const intx::uint256& x, const intx::uint256& y,
-    const intx::uint256& m, uint64_t m_inv) noexcept;
+EVMONE_NOCF_CHECK [[gnu::noinline]] intx::uint256 mul_mont_256_generic(const intx::uint256& x,
+    const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept;
 
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_p256_ptr;
 
