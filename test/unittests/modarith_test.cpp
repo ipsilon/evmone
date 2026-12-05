@@ -152,7 +152,7 @@ TYPED_TEST(modarith_test, add)
             EXPECT_EQ(s1, expected);
 
             // Conversion to Montgomery form is not necessary for addition to work.
-            const auto s2 = m.add(x, y);
+            const auto s2 = m.reduce(m.add(x, y));
             EXPECT_EQ(s2, expected);
         }
     }
@@ -334,3 +334,29 @@ TYPED_TEST(modarith_test, inv)
         EXPECT_EQ(m.from_internal(pm), 1);
     }
 }
+
+#ifdef __x86_64__
+TEST(modarith, p256_almost_reduced)
+{
+    // The internal values for the P-256 field prime are any values below 2²⁵⁶.
+    const ModArith m{SECP256R1_MOD};
+    const auto reduce = [](const uint256& x) { return x >= SECP256R1_MOD ? x - SECP256R1_MOD : x; };
+    const uint256 values[]{0, 1, 2, SECP256R1_MOD - 1, SECP256R1_MOD, SECP256R1_MOD + 1,
+        SECP256R1_MOD + ((M256 - SECP256R1_MOD) >> 1), M256 - 1, M256};
+    for (const auto& x : values)
+    {
+        EXPECT_EQ(m.reduce(x), reduce(x));
+        EXPECT_EQ(m.from_internal(x), m.from_internal(reduce(x)));
+        EXPECT_EQ(m.inv(x), m.inv(reduce(x)));
+        for (const auto& y : values)
+        {
+            // M256 + M256 and 0 - M256 need a second correction.
+            const auto xr = reduce(x);
+            const auto yr = reduce(y);
+            EXPECT_EQ(m.reduce(m.add(x, y)), udivrem(uint320{xr} + yr, SECP256R1_MOD).rem);
+            EXPECT_EQ(m.reduce(m.sub(x, y)), xr >= yr ? xr - yr : xr + SECP256R1_MOD - yr);
+            EXPECT_EQ(m.reduce(m.mul(x, y)), m.reduce(m.mul(xr, yr)));
+        }
+    }
+}
+#endif

@@ -86,13 +86,14 @@ inline constexpr bool cpu_has_adx = true;
 [[gnu::visibility("hidden")]] extern const bool cpu_has_adx;
 #endif
 
-/// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ % m with portable code.
-/// Requires odd m, x < m, y < m and m⋅m_inv ≡ -1 (mod 2⁶⁴). The result is less than m.
+/// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod m with portable code, a value below 2²⁵⁶.
+/// Requires odd m and m⋅m_inv ≡ -1 (mod 2⁶⁴). The result is less than m if x < m.
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(const intx::uint256& x,
     const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept;
 
 // The kernels below compute mul_mont_256_generic() with the BMI2 and ADX instructions if the CPU
-// has them: the program start sets them, they run mul_mont_256_generic() until then.
+// has them: the program start sets them, they run mul_mont_256_generic() until then. The P-256
+// kernels may return a different value below 2²⁵⁶ congruent mod m.
 
 /// The Montgomery multiplication kernel for any m.
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256;
@@ -110,8 +111,8 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
 /// The Montgomery multiplication kernel for m = P256_FIELD_PRIME.
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_p256;
 
-/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ % m with portable code.
-/// Requires odd m, x < m and m⋅m_inv ≡ -1 (mod 2⁶⁴). The result is less than m.
+/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod m with portable code, a value below 2²⁵⁶.
+/// Requires odd m and m⋅m_inv ≡ -1 (mod 2⁶⁴). The result is less than m if x < m.
 EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
     const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept;
 
@@ -120,53 +121,53 @@ EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
 
 // NOLINTBEGIN(hicpp-no-assembler)
 
-/// Computes x + y mod P256_FIELD_PRIME. Requires x, y < P256_FIELD_PRIME.
+/// Computes x + y mod P256_FIELD_PRIME for any x, y below 2²⁵⁶. The result is below 2²⁵⁶.
 [[gnu::always_inline]] inline intx::uint256 modadd_p256(
     const intx::uint256& x, const intx::uint256& y) noexcept
 {
-    // The difference d = s − p for the sum s, and c = −carry of s minus the borrow of d, which
-    // borrows only if s < p: then s is the result, otherwise d.
-    static constexpr uint64_t P1 = P256_FIELD_PRIME[1];
-    static constexpr uint64_t P3 = P256_FIELD_PRIME[3];
+    // For the carry of x + y, s = x + y − 2²⁵⁶ is congruent to s − p. Subtracting p does not
+    // borrow only if s ≥ p: then subtracting p again gives s − 2p + 2²⁵⁶ in [0, 2²⁵⁶ − p).
     uint64_t s0 = x[0];
     uint64_t s1 = x[1];
     uint64_t s2 = x[2];
     uint64_t s3 = x[3];
-    uint64_t c = 0;
-    uint64_t d0 = 0;
-    uint64_t d1 = 0;
-    uint64_t d2 = 0;
-    uint64_t d3 = 0;
+    uint64_t m = 0;
+    uint64_t t = 0;
+    uint64_t t3 = 0;
+    bool again = false;
     asm("addq %[y0], %[s0]\n\t"
         "adcq %[y1], %[s1]\n\t"
         "adcq %[y2], %[s2]\n\t"
         "adcq %[y3], %[s3]\n\t"
-        "sbbq %[c], %[c]\n\t"
-        "movq %[s0], %[d0]\n\t"
-        "subq $-1, %[d0]\n\t"
-        "movq %[s1], %[d1]\n\t"
-        "sbbq %[p1], %[d1]\n\t"
-        "movq %[s2], %[d2]\n\t"
-        "sbbq $0, %[d2]\n\t"
-        "movq %[s3], %[d3]\n\t"
-        "sbbq %[p3], %[d3]\n\t"
-        "sbbq $0, %[c]\n\t"
-        "cmovncq %[d0], %[s0]\n\t"
-        "cmovncq %[d1], %[s1]\n\t"
-        "cmovncq %[d2], %[s2]\n\t"
-        "cmovncq %[d3], %[s3]"
-        : [s0] "+&r"(s0), [s1] "+&r"(s1), [s2] "+&r"(s2), [s3] "+&r"(s3), [c] "=&r"(c),
-        [d0] "=&r"(d0), [d1] "=&r"(d1), [d2] "=&r"(d2), [d3] "=&r"(d3)
-        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]), [p1] "m"(P1), [p3] "m"(P3)
-        : "cc");
+        "sbbq %[m], %[m]\n\t"
+        "movl %k[m], %k[t]\n\t"
+        "movq %[t], %[t3]\n\t"
+        "negq %[t3]\n\t"
+        "subq %[m], %[s0]\n\t"
+        "sbbq %[t], %[s1]\n\t"
+        "sbbq $0, %[s2]\n\t"
+        "sbbq %[t3], %[s3]\n\t"
+        "adcq $0, %[m]"
+        : [s0] "+&r"(s0), [s1] "+&r"(s1), [s2] "+&r"(s2), [s3] "+&r"(s3), [m] "=&r"(m),
+        [t] "=&r"(t), [t3] "=&r"(t3), "=@ccnz"(again)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]));
+    if (again) [[unlikely]]
+    {
+        bool borrow = false;
+        std::tie(s0, borrow) = intx::subc(s0, P256_FIELD_PRIME[0], borrow);
+        std::tie(s1, borrow) = intx::subc(s1, P256_FIELD_PRIME[1], borrow);
+        std::tie(s2, borrow) = intx::subc(s2, P256_FIELD_PRIME[2], borrow);
+        std::tie(s3, borrow) = intx::subc(s3, P256_FIELD_PRIME[3], borrow);
+    }
     return {s0, s1, s2, s3};
 }
 
-/// Computes x − y mod P256_FIELD_PRIME. Requires x, y < P256_FIELD_PRIME.
+/// Computes x − y mod P256_FIELD_PRIME for any x, y below 2²⁵⁶. The result is below 2²⁵⁶.
 [[gnu::always_inline]] inline intx::uint256 modsub_p256(
     const intx::uint256& x, const intx::uint256& y) noexcept
 {
-    // Adds p⋅m for the borrow mask m: the words of p⋅m are m, m mod 2³², 0 and −(m mod 2³²).
+    // For the borrow of x − y, adding p to d = x − y + 2²⁵⁶ does not carry only if y > x + p.
+    // Then adding p again gives x − y + 2p in [0, p).
     uint64_t d0 = x[0];
     uint64_t d1 = x[1];
     uint64_t d2 = x[2];
@@ -174,6 +175,7 @@ EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
     uint64_t m = 0;
     uint64_t t = 0;
     uint64_t t3 = 0;
+    bool again = false;
     asm("subq %[y0], %[d0]\n\t"
         "sbbq %[y1], %[d1]\n\t"
         "sbbq %[y2], %[d2]\n\t"
@@ -185,19 +187,28 @@ EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
         "addq %[m], %[d0]\n\t"
         "adcq %[t], %[d1]\n\t"
         "adcq $0, %[d2]\n\t"
-        "adcq %[t3], %[d3]"
+        "adcq %[t3], %[d3]\n\t"
+        "adcq $0, %[m]"
         : [d0] "+&r"(d0), [d1] "+&r"(d1), [d2] "+&r"(d2), [d3] "+&r"(d3), [m] "=&r"(m),
-        [t] "=&r"(t), [t3] "=&r"(t3)
-        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3])
-        : "cc");
+        [t] "=&r"(t), [t3] "=&r"(t3), "=@ccnz"(again)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]));
+    if (again) [[unlikely]]
+    {
+        bool carry = false;
+        std::tie(d0, carry) = intx::addc(d0, P256_FIELD_PRIME[0], carry);
+        std::tie(d1, carry) = intx::addc(d1, P256_FIELD_PRIME[1], carry);
+        std::tie(d2, carry) = intx::addc(d2, P256_FIELD_PRIME[2], carry);
+        std::tie(d3, carry) = intx::addc(d3, P256_FIELD_PRIME[3], carry);
+    }
     return {d0, d1, d2, d3};
 }
 
 // NOLINTEND(hicpp-no-assembler)
 #endif
 
-/// Computes the Montgomery product x⋅y⋅R⁻¹ % mod for R = 2^(64⋅N) of N-word UintT, portably.
-/// Requires odd mod, x < mod, y < mod and mod⋅mod_inv ≡ -1 (mod 2⁶⁴). The result is less than mod.
+/// Computes the Montgomery product x⋅y⋅R⁻¹ mod mod for R = 2^(64⋅N) of N-word UintT, portably.
+/// Requires odd mod and mod⋅mod_inv ≡ -1 (mod 2⁶⁴). The result is below R, and less than mod if
+/// x < mod.
 template <typename UintT>
 constexpr UintT mul_mont_generic(
     const UintT& x, const UintT& y, const UintT& mod, uint64_t mod_inv) noexcept
@@ -573,7 +584,9 @@ constexpr UintT modinv_scaled(const UintT& x, const UintT& scale, const UintT& m
 
 /// The modular arithmetic operations for an odd modulus.
 ///
-/// The operations take and return values in the internal form, see to_internal().
+/// The operations take and return values in the internal form, see to_internal(). On x86-64 the
+/// internal values for P256_FIELD_PRIME are any values below 2²⁵⁶ congruent to the Montgomery
+/// form, see reduce().
 template <typename UintT>
 class ModArith
 {
@@ -616,7 +629,20 @@ public:
     constexpr UintT from_internal(const UintT& x) const noexcept
     {
         // The Montgomery multiplication by 1 gives aRR⁻¹ % mod = a % mod.
-        return mul(x, 1);
+        return reduce(mul(x, 1));
+    }
+
+    /// Reduces a value in the internal form to [0, mod).
+    constexpr UintT reduce(const UintT& x) const noexcept
+    {
+#ifdef __x86_64__
+        if constexpr (std::is_same_v<UintT, intx::uint256>)
+        {
+            if (mod_ == P256_FIELD_PRIME && x >= mod_)
+                return x - mod_;
+        }
+#endif
+        return x;
     }
 
     /// Performs a modular multiplication of values in the internal form.
@@ -705,7 +731,7 @@ public:
     {
         // The input XR would invert to X⁻¹R⁻¹, so scaling by R² gives the expected Montgomery
         // form X⁻¹R at no extra cost.
-        return modinv_scaled(x, r_squared_, mod_);
+        return modinv_scaled(reduce(x), r_squared_, mod_);
     }
 };
 }  // namespace evmone::crypto

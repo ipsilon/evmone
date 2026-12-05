@@ -516,7 +516,8 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
         : "cc");
 }
 
-/// Subtracts p from r0..r3 unless it borrows, also from the carry word c. Requires r < 2p.
+/// Subtracts p from r0..r3 unless it borrows, also from the carry word c. Requires r < 2²⁵⁶ + p.
+/// The result is less than p if r < 2p.
 [[gnu::always_inline]] inline void sub_p(
     uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, uint64_t c, Regs& regs) noexcept
 {
@@ -540,10 +541,6 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
         : [p1] "m"(P1), [p3] "m"(P3)
         : "cc");
 }
-
-/// The words 1 and 3 of 2²⁵⁶ − p; the words 0 and 2 are 1 and −1.
-inline constexpr uint64_t C1 = 0xffffffff00000000;
-inline constexpr uint64_t C3 = 0x00000000fffffffe;
 
 /// Reduces the low half t0..t3 of the product T in one pass: sets e0..e3 (in e0, t0, t1, t2)
 /// to E = ⌊(T_lo + Q⋅2⁹⁶ + Q⋅p3⋅2¹⁹²) / 2²⁵⁶⌋ for the quotient Q with T + Q⋅p ≡ 0 mod 2²⁵⁶.
@@ -595,36 +592,29 @@ inline constexpr uint64_t C3 = 0x00000000fffffffe;
         : "cc");
 }
 
-/// Subtracts p from r0..r3 if r ≥ p, by adding 2²⁵⁶ − p with the carry word c, which is non-zero
-/// if r ≥ 2²⁵⁶: the carry out means r ≥ p. Requires r < 2p.
-[[gnu::always_inline]] inline void sub_p_by_add(
+/// Reduces the value r0..r3 + 2²⁵⁶ below 2²⁵⁶ by subtracting p if the carry word c is 2⁶⁴ − 1,
+/// otherwise keeps r0..r3. Requires the value below 2²⁵⁶ + p.
+[[gnu::always_inline]] inline void sub_p_if_carry(
     uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, uint64_t c, Regs& regs) noexcept
 {
-    uint64_t d2 = 0;
-    uint64_t d3 = 0;
-    asm("movq %[r0], %[d0]\n\t"
-        "addq $1, %[d0]\n\t"
-        "movq %[r1], %[d1]\n\t"
-        "adcq %[c1], %[d1]\n\t"
-        "movq %[r2], %[d2]\n\t"
-        "adcq $-1, %[d2]\n\t"
-        "movq %[r3], %[d3]\n\t"
-        "adcq %[c3], %[d3]\n\t"
-        "adcq $-1, %[c]\n\t"
-        "cmovcq %[d0], %[r0]\n\t"
-        "cmovcq %[d1], %[r1]\n\t"
-        "cmovcq %[d2], %[r2]\n\t"
-        "cmovcq %[d3], %[r3]"
-        : [r0] "+r"(r0), [r1] "+r"(r1), [r2] "+r"(r2), [r3] "+r"(r3), [c] "+r"(c),
-        [d0] "+&r"(regs.lo), [d1] "+&r"(regs.hi), [d2] "=&r"(d2), [d3] "=&r"(d3)
-        : [c1] "m"(C1), [c3] "m"(C3)
+    // p⋅c for the mask c: the words c, c mod 2³², 0 and −(c mod 2³²).
+    asm("movl %k[c], %k[t]\n\t"
+        "movq %[t], %[t3]\n\t"
+        "negq %[t3]\n\t"
+        "subq %[c], %[r0]\n\t"
+        "sbbq %[t], %[r1]\n\t"
+        "sbbq $0, %[r2]\n\t"
+        "sbbq %[t3], %[r3]"
+        : [r0] "+r"(r0), [r1] "+r"(r1), [r2] "+r"(r2), [r3] "+r"(r3), [t] "+&r"(regs.lo),
+        [t3] "+&r"(regs.hi)
+        : [c] "r"(c)
         : "cc");
 }
 
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 
-/// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for x, y < p: CIOS with ADCX reductions
-/// except the last one. The result is less than p.
+/// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for any x, y below 2²⁵⁶: CIOS with ADCX
+/// reductions except the last one. The result is below 2²⁵⁶, and less than p if x < p.
 [[maybe_unused, gnu::always_inline]] inline intx::uint256 mul_cios(
     const intx::uint256& x, const intx::uint256& y) noexcept
 {
@@ -650,8 +640,8 @@ inline constexpr uint64_t C3 = 0x00000000fffffffe;
     return {t4, t5, t0, t1};
 }
 
-/// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for x, y < p: SOS with one P-256 specific
-/// reduction pass. The result is less than p.
+/// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for any x, y below 2²⁵⁶: SOS with one P-256
+/// specific reduction pass. The result is below 2²⁵⁶.
 [[maybe_unused, gnu::always_inline]] inline intx::uint256 mul_sos(
     const intx::uint256& x, const intx::uint256& y) noexcept
 {
@@ -672,12 +662,11 @@ inline constexpr uint64_t C3 = 0x00000000fffffffe;
     reduce_sos(t0, t1, t2, t3, e0, regs);
     uint64_t c = 0;
     adx::add(t4, t5, t6, t7, c, e0, t0, t1, t2);
-    sub_p_by_add(t4, t5, t6, t7, c, regs);
+    sub_p_if_carry(t4, t5, t6, t7, c, regs);
     return {t4, t5, t6, t7};
 }
 
-/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod p for x < p as mul_sos(x, x), with the
-/// squaring product. The result is less than p.
+/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod p as mul_sos(x, x), with the squaring product.
 [[gnu::always_inline]] inline intx::uint256 sqr_sos(const intx::uint256& x) noexcept
 {
     Regs regs{x};
@@ -694,7 +683,7 @@ inline constexpr uint64_t C3 = 0x00000000fffffffe;
     reduce_sos(t0, t1, t2, t3, e0, regs);
     uint64_t c = 0;
     adx::add(t4, t5, t6, t7, c, e0, t0, t1, t2);
-    sub_p_by_add(t4, t5, t6, t7, c, regs);
+    sub_p_if_carry(t4, t5, t6, t7, c, regs);
     return {t4, t5, t6, t7};
 }
 }  // namespace p256_blocks

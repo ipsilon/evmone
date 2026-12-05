@@ -86,11 +86,20 @@ public:
     }
 
 
-    constexpr explicit operator bool() const noexcept { return static_cast<bool>(value_); }
+    constexpr explicit operator bool() const noexcept
+    {
+        return static_cast<bool>(Fp.reduce(value_));
+    }
 
-    friend constexpr bool operator==(const FieldElement&, const FieldElement&) = default;
+    friend constexpr bool operator==(const FieldElement& a, const FieldElement& b) noexcept
+    {
+        return Fp.reduce(a.value_) == Fp.reduce(b.value_);
+    }
 
-    friend constexpr bool operator==(const FieldElement& a, zero_t) noexcept { return !a.value_; }
+    friend constexpr bool operator==(const FieldElement& a, zero_t) noexcept
+    {
+        return !Fp.reduce(a.value_);
+    }
 
     friend constexpr auto operator*(const FieldElement& a, const FieldElement& b) noexcept
     {
