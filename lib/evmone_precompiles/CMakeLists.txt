@@ -68,4 +68,13 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX
     target_compile_options(
         evmone_precompiles PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fomit-frame-pointer>
     )
+    if(COVERAGE)
+        # Clang's coverage instrumentation makes the scheduler hold the result pointer of the P-256
+        # kernel in its argument register, which leaves the asm of the kernel one register short.
+        set(no_coverage -fno-profile-instr-generate -fno-coverage-mapping -fno-coverage-mcdc)
+        set_source_files_properties(
+            mul_mont.cpp
+            PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,AppleClang>:${no_coverage}>"
+        )
+    endif()
 endif()
