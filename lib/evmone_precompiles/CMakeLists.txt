@@ -69,3 +69,7 @@ if(EXP_P256_ASM)
     target_sources(evmone_precompiles PRIVATE ${EXP_P256_ASM})
     target_compile_definitions(evmone_precompiles PRIVATE EXP_P256_ASM)
 endif()
+# Experiment: the asm building blocks (EXP_P256_ABS=<n>, see mul_mont_p256.cpp).
+if(EXP_P256_ABS)
+    target_compile_definitions(evmone_precompiles PRIVATE EXP_P256_ABS=${EXP_P256_ABS})
+endif()
