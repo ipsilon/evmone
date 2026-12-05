@@ -25,6 +25,9 @@ intx::uint256 mul_mont_256_generic(
 }
 
 #ifdef EXP_P256_ASM
+#ifdef __clang__
+#pragma clang diagnostic ignored "-Wreturn-type-c-linkage"
+#endif
 extern "C" intx::uint256 p256_mul_mont(const intx::uint256& x, const intx::uint256& y,
     const intx::uint256& m, uint64_t m_inv) noexcept;
 #endif
