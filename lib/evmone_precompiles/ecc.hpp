@@ -26,12 +26,13 @@ using one_t = Constant<1>;
 template <typename T>
 concept FieldSpec = requires { T::ORDER; };
 
-/// A representation of an element in a prime field.
-template <FieldSpec Spec>
+/// A representation of an element in a prime field, with the modular arithmetic of Arith: ModArith
+/// or a class derived from it.
+template <FieldSpec Spec, typename Arith = ModArith<std::remove_const_t<decltype(Spec::ORDER)>>>
 class FieldElement
 {
     using uint_type = std::remove_const_t<decltype(Spec::ORDER)>;
-    static constexpr ModArith<uint_type> Fp{Spec::ORDER};
+    static constexpr Arith Fp{Spec::ORDER};
 
     /// The one in the internal form.
     static constexpr uint_type ONE_INTERNAL = Fp.to_internal(1);

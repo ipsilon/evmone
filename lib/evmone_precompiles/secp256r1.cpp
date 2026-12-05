@@ -2,6 +2,7 @@
 // Copyright 2025 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 #include "secp256r1.hpp"
+#include "mul_mont_adx.hpp"
 
 namespace evmone::crypto::secp256r1
 {
@@ -139,15 +140,30 @@ constexpr std::array<AffinePoint, 64> G_MULTIPLES{{
         0xfad669c89a2a54e44154357f992ccec8eef093e0f23a631d17fdf664419e500c_u256},
 }};
 
-bool is_on_curve(const AffinePoint& p) noexcept
+#ifdef EVMONE_INLINE_P256_KERNELS
+/// The curve with the field multiplication kernels inlined. Requires the BMI2 and ADX instructions.
+struct CurveAdx : Curve
 {
-    static constexpr AffinePoint::FE A{Curve::A};
-    static constexpr AffinePoint::FE B{Curve::B};
+    using Fp = ecc::FieldElement<FpSpec, ModArithP256Adx>;
+};
+
+/// The G_MULTIPLES of CurveAdx.
+constexpr auto G_MULTIPLES_ADX =
+    std::bit_cast<std::array<ecc::AffinePoint<CurveAdx>, G_MULTIPLES.size()>>(G_MULTIPLES);
+#endif
+
+template <typename C>
+bool is_on_curve(const ecc::AffinePoint<C>& p) noexcept
+{
+    static constexpr typename C::Fp A{C::A};
+    static constexpr typename C::Fp B{C::B};
     return sqr(p.y) == sqr(p.x) * p.x + A * p.x + B;
 }
-}  // namespace
 
-bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const uint256& qx,
+/// Verifies the signature on the curve C, given the odd multiples of G on C.
+template <typename C>
+bool verify(const std::array<ecc::AffinePoint<C>, G_MULTIPLES.size()>& g_multiples,
+    const ethash::hash256& h, const uint256& r, const uint256& s, const uint256& qx,
     const uint256& qy) noexcept
 {
     // The implementation follows "Elliptic Curve Digital Signature Algorithm"
@@ -158,13 +174,13 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
     // 1. Validate r and s are within [1, n-1].
     // TODO: The r == 0 and s == 0 checks are redundant in practice: s = 0 gives s⁻¹ = 0 and R at
     //       infinity, and r = 0 is accepted only if x(u₁×G) = 0, which takes a discrete logarithm.
-    if (r == 0 || r >= Curve::ORDER || s == 0 || s >= Curve::ORDER)
+    if (r == 0 || r >= C::ORDER || s == 0 || s >= C::ORDER)
         return false;
 
     // Check that Q is not equal to the identity element O, and its coordinates are otherwise valid.
-    if (qx >= Curve::FIELD_PRIME || qy >= Curve::FIELD_PRIME)
+    if (qx >= C::FIELD_PRIME || qy >= C::FIELD_PRIME)
         return false;
-    const AffinePoint Q{AffinePoint::FE{qx}, AffinePoint::FE{qy}};
+    const ecc::AffinePoint<C> Q{typename C::Fp{qx}, typename C::Fp{qy}};
     if (Q == 0)  // TODO: Redundant, (0, 0) fails is_on_curve() because b ≠ 0.
         return false;
 
@@ -172,10 +188,10 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
     if (!is_on_curve(Q))
         return false;
 
-    static constexpr ModArith n{Curve::ORDER};
+    static constexpr ModArith n{C::ORDER};
 
     // 3. Let z be the Lₙ leftmost bits of e = HASH(m).
-    static_assert(Curve::ORDER > 1_u256 << 255);
+    static_assert(C::ORDER > 1_u256 << 255);
     const auto z = intx::be::load<uint256>(h.bytes);
 
     // 4. Calculate u₁ = zs⁻¹ mod n and u₂ = rs⁻¹ mod n.
@@ -184,7 +200,7 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
     const auto u2 = n.from_internal(n.mul(n.to_internal(r), s_inv));
 
     // 5. Calculate the curve point R = (x₁, y₁) = u₁×G + u₂×Q.
-    const auto R = msm(u1, G_MULTIPLES, u2, Q);
+    const auto R = msm(u1, g_multiples, u2, Q);
 
     //    If R is at infinity, the signature is invalid.
     if (R == 0)
@@ -192,12 +208,22 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
 
     // 6. The signature is valid if r ≡ x₁ (mod n), i.e. x₁ = r or x₁ = r + n because x₁ < p < 2n.
     //    R is Jacobian with X = x₁⋅Z², so compare X with r⋅Z² instead of inverting Z.
-    static constexpr auto P_MINUS_N = Curve::FIELD_PRIME - Curve::ORDER;
-    static_assert(
-        Curve::ORDER < Curve::FIELD_PRIME && P_MINUS_N < Curve::ORDER, "requires n < p < 2n");
+    static constexpr auto P_MINUS_N = C::FIELD_PRIME - C::ORDER;
+    static_assert(C::ORDER < C::FIELD_PRIME && P_MINUS_N < C::ORDER, "requires n < p < 2n");
     const auto zz = sqr(R.z);
-    if (R.x == Curve::Fp{r} * zz) [[likely]]  // x₁ = r
+    if (R.x == typename C::Fp{r} * zz) [[likely]]  // x₁ = r
         return true;
-    return r < P_MINUS_N && R.x == Curve::Fp{r + Curve::ORDER} * zz;  // x₁ = r + n if r + n < p
+    return r < P_MINUS_N && R.x == typename C::Fp{r + C::ORDER} * zz;  // x₁ = r + n if r + n < p
+}
+}  // namespace
+
+bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const uint256& qx,
+    const uint256& qy) noexcept
+{
+#ifdef EVMONE_INLINE_P256_KERNELS
+    if (cpu_has_adx)
+        return verify(G_MULTIPLES_ADX, h, r, s, qx, qy);
+#endif
+    return verify(G_MULTIPLES, h, r, s, qx, qy);
 }
 }  // namespace evmone::crypto::secp256r1

@@ -51,7 +51,8 @@ struct Regs
 {
     // y0 is loaded after the xor. As an input in rdx it is loaded before the xor, which adds 2.5
     // to 5 cycles to the latency of dependent SOS multiplications on Zen 3.
-    asm("xorl %k[z], %k[z]\n\t"
+    asm inline(
+        "xorl %k[z], %k[z]\n\t"
         "movq %[y0], %%rdx\n\t"
         "mulxq %[x0], %[a0], %[a1]\n\t"
         "mulxq %[x1], %[lo], %[a2]\n\t"
@@ -74,14 +75,14 @@ struct Regs
     // The row uses 13 registers. With the spare register and the pointer to y, which stays
     // live, they are 15, all there are, so the compilers spill the result pointer instead of
     // keeping it in a register.
-    asm("xorl %k[a5], %k[a5]\n\t"        //
-        MULX_ADCX_ADOX(x0, a0, a1)       //
-        MULX_ADCX_ADOX(x1, a1, a2)       //
-        MULX_ADCX_ADOX(x2, a2, a3)       //
-        "mulxq %[x3], %[lo], %[hi]\n\t"  //
-        "adcxq %[lo], %[a3]\n\t"         //
-        "adcxq %[a5], %[hi]\n\t"         //
-        "adoxq %[hi], %[a4]\n\t"         //
+    asm inline("xorl %k[a5], %k[a5]\n\t"  //
+        MULX_ADCX_ADOX(x0, a0, a1)        //
+        MULX_ADCX_ADOX(x1, a1, a2)        //
+        MULX_ADCX_ADOX(x2, a2, a3)        //
+        "mulxq %[x3], %[lo], %[hi]\n\t"   //
+        "adcxq %[lo], %[a3]\n\t"          //
+        "adcxq %[a5], %[hi]\n\t"          //
+        "adoxq %[hi], %[a4]\n\t"          //
         "adoxq %[a5], %[a5]"
         : [a0] "+&r"(a0), [a1] "+&r"(a1), [a2] "+&r"(a2), [a3] "+&r"(a3), [a4] "+r"(a4),
         [a5] "=&r"(a5), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi), "+r"(regs.spare)
@@ -113,21 +114,24 @@ struct Regs
     // in-out operands, they cost GCC 16 two more instructions.
     uint64_t z = 0;
     mul_row(t0, t1, t2, t3, t4, z, regs, y[0]);
-    asm("xorl %k[t5], %k[t5]\n\t"
+    asm inline(
+        "xorl %k[t5], %k[t5]\n\t"
         "movq %[y1], %%rdx\n\t"  //
         MUL_ADD_ROW_TOP(t1, t2, t3, t4, t5)
         : [t1] "+&r"(t1), [t2] "+&r"(t2), [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "=&r"(t5),
         [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), [y1] "m"(y[1])
         : "cc", "rdx");
-    asm("xorl %k[t6], %k[t6]\n\t"
+    asm inline(
+        "xorl %k[t6], %k[t6]\n\t"
         "movq %[y2], %%rdx\n\t"  //
         MUL_ADD_ROW_TOP(t2, t3, t4, t5, t6)
         : [t2] "+&r"(t2), [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "+&r"(t5), [t6] "=&r"(t6),
         [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi), "+r"(t0), "+r"(t1)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), [y2] "m"(y[2])
         : "cc", "rdx");
-    asm("movq 24(%[t7]), %%rdx\n\t"
+    asm inline(
+        "movq 24(%[t7]), %%rdx\n\t"
         "xorl %k[t7], %k[t7]\n\t"  //
         MUL_ADD_ROW_TOP(t3, t4, t5, t6, t7)
         : [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "+&r"(t5), [t6] "+&r"(t6), [t7] "=&r"(t7),
@@ -152,7 +156,8 @@ struct Regs
     // chains end with CF = OF = 0 because the partial sums fit). Then the ADCX chain doubles
     // t1..t6 into t1..t7 while the ADOX chain adds the squares xi⋅xi: 10 MULX instead of 16.
     // Two ADC chains, one after the other, would be 42 bytes shorter but a cycle slower.
-    asm("xorl %k[t7], %k[t7]\n\t"
+    asm inline(
+        "xorl %k[t7], %k[t7]\n\t"
         "movq (%[t6]), %[x0]\n\t"
         "movq 8(%[t6]), %[x1]\n\t"
         "movq 16(%[t6]), %[x2]\n\t"
@@ -210,7 +215,8 @@ struct Regs
 [[gnu::always_inline]] inline void add(uint64_t& a0, uint64_t& a1, uint64_t& a2, uint64_t& a3,
     uint64_t& c, uint64_t b0, uint64_t b1, uint64_t b2, uint64_t b3) noexcept
 {
-    asm("addq %[b0], %[a0]\n\t"
+    asm inline(
+        "addq %[b0], %[a0]\n\t"
         "adcq %[b1], %[a1]\n\t"
         "adcq %[b2], %[a2]\n\t"
         "adcq %[b3], %[a3]\n\t"
@@ -242,7 +248,8 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
     uint64_t& a3, uint64_t& a4, uint64_t& a5, Regs& regs) noexcept
 {
     const uint64_t q = a0;
-    asm("xorl %k[a0], %k[a0]\n\t"
+    asm inline(
+        "xorl %k[a0], %k[a0]\n\t"
         "mulxq %[k1], %[lo], %[hi]\n\t"
         "adcxq %[lo], %[a1]\n\t"
         "adcxq %[hi], %[a2]\n\t"
@@ -260,7 +267,8 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 [[gnu::always_inline]] inline void reduce_add(uint64_t q, uint64_t& a1, uint64_t& a2, uint64_t& a3,
     uint64_t& a4, uint64_t& a5, Regs& regs) noexcept
 {
-    asm("mulxq %[k1], %[lo], %[hi]\n\t"
+    asm inline(
+        "mulxq %[k1], %[lo], %[hi]\n\t"
         "addq %[lo], %[a1]\n\t"
         "adcq %[hi], %[a2]\n\t"
         "mulxq %[p3], %[lo], %[hi]\n\t"
@@ -280,7 +288,8 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 {
     uint64_t d2 = 0;
     uint64_t d3 = 0;
-    asm("movq %[r0], %[d0]\n\t"
+    asm inline(
+        "movq %[r0], %[d0]\n\t"
         "subq $-1, %[d0]\n\t"
         "movq %[r1], %[d1]\n\t"
         "sbbq %[p1], %[d1]\n\t"
@@ -313,7 +322,8 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
     uint64_t cnt = 0;
     uint64_t z = 0;
     uint64_t p3 = 0;
-    asm("movl $32, %k[cnt]\n\t"
+    asm inline(
+        "movl $32, %k[cnt]\n\t"
         "movq %[p3m], %[p3]\n\t"
         "xorl %k[z], %k[z]\n\t"
         "shlxq %[cnt], %[t0], %[s0]\n\t"
@@ -355,7 +365,8 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
     uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, uint64_t c, Regs& regs) noexcept
 {
     // p⋅c for the mask c: the words c, c mod 2³², 0 and −(c mod 2³²).
-    asm("movl %k[c], %k[t]\n\t"
+    asm inline(
+        "movl %k[c], %k[t]\n\t"
         "movq %[t], %[t3]\n\t"
         "negq %[t3]\n\t"
         "subq %[c], %[r0]\n\t"
@@ -448,5 +459,48 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 /// Whether the P-256 kernel is built from the SOS blocks, else from the CIOS blocks.
 // SOS takes 20 MULX instead of 24, but in p256verify the two are within 3%.
 inline constexpr bool P256_SOS = true;
+
+// Clang's instrumentation for ASan, for the stack depth in the sanitizer coverage and for the
+// source-based coverage takes a register: the kernels inlined into functions with local variables
+// are then one register short. The build defines EVMONE_COVERAGE for the source-based coverage.
+#ifndef __clang__
+#define EVMONE_INLINE_P256_KERNELS
+#else
+#if !__has_feature(address_sanitizer) && !__has_feature(coverage_sanitizer) && \
+    !defined(EVMONE_COVERAGE)
+#define EVMONE_INLINE_P256_KERNELS
+#endif
+#endif
+
+/// The arithmetic modulo P256_FIELD_PRIME with the multiplication kernels inlined. Requires the
+/// BMI2 and ADX instructions, except in the constant evaluation.
+class ModArithP256Adx : public ModArith<intx::uint256>
+{
+public:
+    constexpr explicit ModArithP256Adx(const intx::uint256& mod) noexcept : ModArith{mod}
+    {
+        assert(mod == P256_FIELD_PRIME);
+    }
+
+    /// Performs a modular multiplication of values in the internal form.
+    [[gnu::always_inline]] constexpr intx::uint256 mul(
+        const intx::uint256& x, const intx::uint256& y) const noexcept
+    {
+        if (std::is_constant_evaluated())
+            return ModArith::mul(x, y);
+        if constexpr (P256_SOS)
+            return p256_blocks::mul_sos(x, y);
+        else
+            return p256_blocks::mul_cios(x, y);
+    }
+
+    /// Performs a modular squaring of a value in the internal form.
+    [[gnu::always_inline]] constexpr intx::uint256 sqr(const intx::uint256& x) const noexcept
+    {
+        if (std::is_constant_evaluated())
+            return ModArith::sqr(x);
+        return p256_blocks::sqr_sos(x);
+    }
+};
 }  // namespace evmone::crypto
 #endif

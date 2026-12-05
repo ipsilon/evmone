@@ -71,11 +71,13 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX
     if(COVERAGE)
         # Clang's coverage instrumentation makes the scheduler hold the result pointer of the P-256
         # kernel in its argument register, which leaves the asm of the kernel one register short.
+        # EVMONE_COVERAGE keeps the kernels from being inlined into other code.
         set(no_coverage -fno-profile-instr-generate -fno-coverage-mapping -fno-coverage-mcdc)
         set_source_files_properties(
             mul_mont.cpp
             PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,AppleClang>:${no_coverage}>"
         )
+        target_compile_definitions(evmone_precompiles PRIVATE EVMONE_COVERAGE)
     endif()
 endif()
 
