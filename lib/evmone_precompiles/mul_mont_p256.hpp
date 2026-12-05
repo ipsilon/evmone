@@ -222,19 +222,21 @@ namespace adx
 {
 // NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
 
-/// The registers shared by all blocks: the multiplicand x and the scratch words.
+/// The registers shared by all blocks: the multiplicand x, the scratch words and a spare
+/// register that holds no value.
 // The scratch words are in-out operands of every block, so GCC 16 keeps the accumulator in
 // place between the blocks. With block-local scratch words it adds 8 moves.
 struct Regs
 {
     uint64_t x0, x1, x2, x3;
     uint64_t lo, hi;
+    uint64_t spare;
 
-    /// Loads x; the scratch words start without code.
+    /// Loads x; the scratch words and the spare register start without code.
     [[gnu::always_inline]] explicit Regs(const intx::uint256& x) noexcept
-      : x0{x[0]}, x1{x[1]}, x2{x[2]}, x3{x[3]}, lo{0}, hi{0}
+      : x0{x[0]}, x1{x[1]}, x2{x[2]}, x3{x[3]}, lo{0}, hi{0}, spare{0}
     {
-        asm("" : "=r"(lo), "=r"(hi));
+        asm("" : "=r"(lo), "=r"(hi), "=r"(spare));
     }
 };
 
@@ -272,6 +274,9 @@ struct Regs
 [[gnu::always_inline]] inline void mul_add_row(uint64_t& a0, uint64_t& a1, uint64_t& a2,
     uint64_t& a3, uint64_t& a4, uint64_t& a5, Regs& regs, uint64_t yi) noexcept
 {
+    // The row uses 13 registers. With the spare register and the pointer to y, which stays
+    // live, they are 15, all there are, so the compilers spill the result pointer, as
+    // C-gx-RRRr-m does, instead of keeping it in a register.
     asm("xorl %k[a5], %k[a5]\n\t"        //
         MULX_ADCX_ADOX(x0, a0, a1)       //
         MULX_ADCX_ADOX(x1, a1, a2)       //
@@ -282,7 +287,7 @@ struct Regs
         "adoxq %[hi], %[a4]\n\t"         //
         "adoxq %[a5], %[a5]"
         : [a0] "+&r"(a0), [a1] "+&r"(a1), [a2] "+&r"(a2), [a3] "+&r"(a3), [a4] "+r"(a4),
-        [a5] "=&r"(a5), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
+        [a5] "=&r"(a5), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi), "+r"(regs.spare)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), "d"(yi)
         : "cc");
 }
