@@ -343,11 +343,15 @@ TEST(modarith, p256_almost_reduced)
     const auto reduce = [](const uint256& x) { return x >= SECP256R1_MOD ? x - SECP256R1_MOD : x; };
     const uint256 values[]{0, 1, 2, SECP256R1_MOD - 1, SECP256R1_MOD, SECP256R1_MOD + 1,
         SECP256R1_MOD + ((M256 - SECP256R1_MOD) >> 1), M256 - 1, M256};
+    const auto m_inv = compute_mont_mod_inv(SECP256R1_MOD);
     for (const auto& x : values)
     {
         EXPECT_EQ(m.reduce(x), reduce(x));
         EXPECT_EQ(m.from_internal(x), m.from_internal(reduce(x)));
         EXPECT_EQ(m.inv(x), m.inv(reduce(x)));
+        // The kernels of the CPUs without BMI2 and ADX.
+        EXPECT_EQ(m.reduce(sqr_mont_256_generic(x, SECP256R1_MOD, m_inv)),
+            m.reduce(m.mul(reduce(x), reduce(x))));
         for (const auto& y : values)
         {
             // M256 + M256 and 0 - M256 need a second correction.
@@ -356,6 +360,8 @@ TEST(modarith, p256_almost_reduced)
             EXPECT_EQ(m.reduce(m.add(x, y)), udivrem(uint320{xr} + yr, SECP256R1_MOD).rem);
             EXPECT_EQ(m.reduce(m.sub(x, y)), xr >= yr ? xr - yr : xr + SECP256R1_MOD - yr);
             EXPECT_EQ(m.reduce(m.mul(x, y)), m.reduce(m.mul(xr, yr)));
+            EXPECT_EQ(m.reduce(mul_mont_256_generic(x, y, SECP256R1_MOD, m_inv)),
+                m.reduce(m.mul(xr, yr)));
         }
     }
 }
