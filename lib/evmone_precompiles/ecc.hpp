@@ -557,21 +557,23 @@ constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
 {
     static_assert(W >= 2 && W <= 8);
     std::array<int8_t, UIntT::num_bits + 1> digits{};
-    for (size_t i = 0; k != 0; ++i)
+    for (size_t i = 0; k != 0; i += W, k >>= W)
     {
-        if (k[0] % 2 != 0)
-        {
-            // The digit is k mods 2ᵂ: the residue of k modulo 2ᵂ in [−2ᵂ⁻¹, 2ᵂ⁻¹).
-            auto d = static_cast<int>(k[0] % (uint64_t{1} << W));
-            if (d >= 1 << (W - 1))
-                d -= 1 << W;
-            digits[i] = static_cast<int8_t>(d);
-            if (d < 0)
-                k += static_cast<uint64_t>(-d);
-            else
-                k -= static_cast<uint64_t>(d);
-        }
-        k >>= 1;
+        // Skip the zero digits of even k.
+        const auto zeros = intx::ctz(k);
+        i += zeros;
+        k >>= zeros;
+
+        // The digit is k mods 2ᵂ: the residue of k modulo 2ᵂ in [−2ᵂ⁻¹, 2ᵂ⁻¹).
+        auto d = static_cast<int>(k[0] % (uint64_t{1} << W));
+        if (d >= 1 << (W - 1))
+            d -= 1 << W;
+        digits[i] = static_cast<int8_t>(d);
+        if (d < 0)
+            k += static_cast<uint64_t>(-d);
+        else
+            k -= static_cast<uint64_t>(d);
+        // Now k is divisible by 2ᵂ, so the next W − 1 digits are 0.
     }
     return digits;
 }
