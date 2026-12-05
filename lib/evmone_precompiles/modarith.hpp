@@ -157,9 +157,18 @@ constexpr UintT modadd(const UintT& x, const UintT& y, const UintT& mod) noexcep
 {
     assert(x < mod);
     assert(y < mod);
-    const auto s = addc(x, y);  // TODO: cannot overflow if modulus is sparse (e.g. 255 bits).
-    const auto d = subc(s.value, mod);
-    return (!s.carry && d.carry) ? s.value : d.value;
+    // The words are separate variables, not loops over arrays, so that GCC keeps them in
+    // registers instead of copying the values through memory.
+    return [&]<size_t... I>(std::index_sequence<I...>) {
+        uint64_t s[sizeof...(I)];
+        uint64_t d[sizeof...(I)];
+        bool carry = false;  // TODO: cannot overflow if modulus is sparse (e.g. 255 bits).
+        bool borrow = false;
+        ((std::tie(s[I], carry) = intx::addc(x[I], y[I], carry)), ...);
+        ((std::tie(d[I], borrow) = intx::subc(s[I], mod[I], borrow)), ...);
+        const bool use_s = !carry && borrow;
+        return UintT{(use_s ? s[I] : d[I])...};
+    }(std::make_index_sequence<UintT::num_words>{});
 }
 
 /// Performs a modular subtraction. Requires x < mod and y < mod.
@@ -168,9 +177,16 @@ constexpr UintT modsub(const UintT& x, const UintT& y, const UintT& mod) noexcep
 {
     assert(x < mod);
     assert(y < mod);
-    const auto d = subc(x, y);
-    const auto s = d.value + mod;
-    return d.carry ? s : d.value;
+    // Written word by word for GCC, as modadd().
+    return [&]<size_t... I>(std::index_sequence<I...>) {
+        uint64_t d[sizeof...(I)];
+        bool borrow = false;
+        ((std::tie(d[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
+        const auto mask = uint64_t{0} - borrow;
+        bool carry = false;
+        ((std::tie(d[I], carry) = intx::addc(d[I], mod[I] & mask, carry)), ...);
+        return UintT{d[I]...};
+    }(std::make_index_sequence<UintT::num_words>{});
 }
 
 // The safegcd values are signed integers, shifted and masked in two's complement (C++20).
