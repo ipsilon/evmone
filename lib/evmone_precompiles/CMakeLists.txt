@@ -61,3 +61,11 @@ set_source_files_properties(
     pairing/bn254/pairing.cpp PROPERTIES
     COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU>:-fno-ipa-cp-clone>
 )
+
+# Build without the frame pointer on x86-64, so that asm can take rbp as the 15th general-purpose
+# register. Profiling with -pg needs the frame pointer.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX_FLAGS} " MATCHES " -pg ")
+    target_compile_options(
+        evmone_precompiles PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fomit-frame-pointer>
+    )
+endif()
