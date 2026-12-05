@@ -23,5 +23,11 @@ using VMContextPtr = std::unique_ptr<VMContext, VMContextDeleter>;
 ///
 /// Any evmone VM can execute with the context. Executions with different contexts may run at
 /// the same time if at most one of them has tracing enabled. A context should be reused.
+///
+/// The context allocates memory for the EVM stacks and memories of its executions: 16 MiB when
+/// created and more when they don't fit. The memory it holds only grows until it is destroyed.
+/// An execution whose EVM memory exceeds 64 MiB aborts the process. The memory expansion to it
+/// costs over 8e9 gas, more than a transaction can have since Osaka (EIP-7825). For other
+/// executions, such as transactions before Osaka, the host must keep the gas below 8e9.
 EVMC_EXPORT VMContextPtr create_vm_context() noexcept;
 }  // namespace evmone
