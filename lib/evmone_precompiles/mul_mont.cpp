@@ -379,6 +379,76 @@ struct Regs
         : "cc", "rdx", "memory");
 }
 
+/// Sets t0..t7 to the square x⋅x.
+[[gnu::always_inline]] inline void usqr(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
+    uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, Regs& regs,
+    const intx::uint256& x) noexcept
+{
+    // The block loads x through the pointer in the register of t6, after the zero idiom: with x as
+    // register inputs, Clang 23 copies the words through the stack first, and the loads before the
+    // xor add 1.5 cycles on Zen 3.
+    uint64_t x0 = 0;
+    uint64_t x1 = 0;
+    uint64_t x2 = 0;
+    uint64_t x3 = 0;
+    // The cross products xi⋅xj, i < j, are summed in t1..t6 in three rows (t7 stays 0, the carry
+    // chains end with CF = OF = 0 because the partial sums fit). Then the ADCX chain doubles
+    // t1..t6 into t1..t7 while the ADOX chain adds the squares xi⋅xi: 10 MULX instead of 16.
+    // Two ADC chains, one after the other, would be 42 bytes shorter but a cycle slower.
+    asm("xorl %k[t7], %k[t7]\n\t"
+        "movq (%[t6]), %[x0]\n\t"
+        "movq 8(%[t6]), %[x1]\n\t"
+        "movq 16(%[t6]), %[x2]\n\t"
+        "movq 24(%[t6]), %[x3]\n\t"
+        "movq %[x0], %%rdx\n\t"
+        "mulxq %[x1], %[t1], %[t2]\n\t"
+        "mulxq %[x2], %[lo], %[t3]\n\t"
+        "adcxq %[lo], %[t2]\n\t"
+        "mulxq %[x3], %[lo], %[t4]\n\t"
+        "adcxq %[lo], %[t3]\n\t"
+        "adcxq %[t7], %[t4]\n\t"
+        "movq %[x1], %%rdx\n\t"
+        "xorl %k[t5], %k[t5]\n\t"
+        "mulxq %[x2], %[lo], %[hi]\n\t"
+        "adcxq %[lo], %[t3]\n\t"
+        "adoxq %[hi], %[t4]\n\t"
+        "mulxq %[x3], %[lo], %[hi]\n\t"
+        "adcxq %[lo], %[t4]\n\t"
+        "adoxq %[hi], %[t5]\n\t"
+        "adcxq %[t7], %[t5]\n\t"
+        "movq %[x2], %%rdx\n\t"
+        "mulxq %[x3], %[lo], %[t6]\n\t"
+        "adcxq %[lo], %[t5]\n\t"
+        "adcxq %[t7], %[t6]\n\t"
+        "movq %[x0], %%rdx\n\t"
+        "mulxq %%rdx, %[t0], %[hi]\n\t"
+        "adcxq %[t1], %[t1]\n\t"
+        "adoxq %[hi], %[t1]\n\t"
+        "movq %[x1], %%rdx\n\t"
+        "mulxq %%rdx, %[lo], %[hi]\n\t"
+        "adcxq %[t2], %[t2]\n\t"
+        "adoxq %[lo], %[t2]\n\t"
+        "adcxq %[t3], %[t3]\n\t"
+        "adoxq %[hi], %[t3]\n\t"
+        "movq %[x2], %%rdx\n\t"
+        "mulxq %%rdx, %[lo], %[hi]\n\t"
+        "adcxq %[t4], %[t4]\n\t"
+        "adoxq %[lo], %[t4]\n\t"
+        "adcxq %[t5], %[t5]\n\t"
+        "adoxq %[hi], %[t5]\n\t"
+        "movq %[x3], %%rdx\n\t"
+        "mulxq %%rdx, %[lo], %[hi]\n\t"
+        "adcxq %[t6], %[t6]\n\t"
+        "adoxq %[lo], %[t6]\n\t"
+        "adcxq %[t7], %[t7]\n\t"
+        "adoxq %[hi], %[t7]"
+        : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3), [t4] "=&r"(t4),
+        [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi),
+        [x0] "=&r"(x0), [x1] "=&r"(x1), [x2] "=&r"(x2), [x3] "=&r"(x3)
+        : "[t6]"(&x[0])
+        : "cc", "rdx", "memory");
+}
+
 /// Adds b0..b3 to a0..a3, the carry goes to c.
 [[gnu::always_inline]] inline void add(uint64_t& a0, uint64_t& a1, uint64_t& a2, uint64_t& a3,
     uint64_t& c, uint64_t b0, uint64_t b1, uint64_t b2, uint64_t b3) noexcept
@@ -606,6 +676,28 @@ inline constexpr uint64_t C3 = 0x00000000fffffffe;
     sub_p_by_add(t4, t5, t6, t7, c, regs);
     return {t4, t5, t6, t7};
 }
+
+/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod p for x < p as mul_sos(x, x), with the
+/// squaring product. The result is less than p.
+[[gnu::always_inline]] inline intx::uint256 sqr_sos(const intx::uint256& x) noexcept
+{
+    Regs regs{x};
+    uint64_t t0 = 0;
+    uint64_t t1 = 0;
+    uint64_t t2 = 0;
+    uint64_t t3 = 0;
+    uint64_t t4 = 0;
+    uint64_t t5 = 0;
+    uint64_t t6 = 0;
+    uint64_t t7 = 0;
+    adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    uint64_t e0 = 0;
+    reduce_sos(t0, t1, t2, t3, e0, regs);
+    uint64_t c = 0;
+    adx::add(t4, t5, t6, t7, c, e0, t0, t1, t2);
+    sub_p_by_add(t4, t5, t6, t7, c, regs);
+    return {t4, t5, t6, t7};
+}
 }  // namespace p256_blocks
 
 /// Whether the P-256 kernel is built from the SOS blocks, else from the CIOS blocks.
@@ -656,6 +748,17 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_p256_adx(
         return p256_blocks::mul_sos(x, y);
     else
         return p256_blocks::mul_cios(x, y);
+}
+
+[[clang::no_sanitize("coverage")]]
+EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_p256_adx(
+    const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept
+{
+    assert(m == P256_FIELD_PRIME);
+    assert(m_inv == 1);
+    (void)m;
+    (void)m_inv;
+    return p256_blocks::sqr_sos(x);
 }
 
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_sparse_adx(
@@ -1648,11 +1751,18 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(
     return mul_mont_generic(x, y, m, m_inv);
 }
 
+EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
+    const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept
+{
+    return mul_mont_generic(x, x, m, m_inv);
+}
+
 #if defined(__BMI2__) && defined(__ADX__)
 constinit decltype(&mul_mont_256_generic) mul_mont_256 = mul_mont_256_adx;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_sparse_adx;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_pm = mul_mont_256_pm_adx;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_p256 = mul_mont_256_p256_adx;
+constinit decltype(&sqr_mont_256_generic) sqr_mont_256_p256 = sqr_mont_256_p256_adx;
 #else
 extern const bool cpu_has_adx = []() noexcept {
     // TODO(clang-19): __builtin_cpu_supports("adx") is available since Clang 19.
@@ -1668,6 +1778,7 @@ constinit decltype(&mul_mont_256_generic) mul_mont_256 = mul_mont_256_generic;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_generic;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_pm = mul_mont_256_generic;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_p256 = mul_mont_256_generic;
+constinit decltype(&sqr_mont_256_generic) sqr_mont_256_p256 = sqr_mont_256_generic;
 
 namespace
 {
@@ -1679,6 +1790,7 @@ namespace
     mul_mont_256_sparse = mul_mont_256_sparse_adx;
     mul_mont_256_pm = mul_mont_256_pm_adx;
     mul_mont_256_p256 = mul_mont_256_p256_adx;
+    sqr_mont_256_p256 = sqr_mont_256_p256_adx;
     return true;
 }();
 }  // namespace

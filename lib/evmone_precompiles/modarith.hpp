@@ -109,6 +109,14 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
 
 /// The Montgomery multiplication kernel for m = P256_FIELD_PRIME.
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_p256;
+
+/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ % m with portable code.
+/// Requires odd m, x < m and m⋅m_inv ≡ -1 (mod 2⁶⁴). The result is less than m.
+EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
+    const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept;
+
+/// The Montgomery squaring kernel for m = P256_FIELD_PRIME.
+[[gnu::visibility("hidden")]] extern decltype(&sqr_mont_256_generic) sqr_mont_256_p256;
 #endif
 
 /// Computes the Montgomery product x⋅y⋅R⁻¹ % mod for R = 2^(64⋅N) of N-word UintT, portably.
@@ -561,6 +569,22 @@ public:
 #endif
 
         return mul_mont_generic(x, y, mod_, mod_inv_);
+    }
+
+    /// Performs a modular squaring of a value in the internal form.
+#ifdef __x86_64__
+    [[gnu::always_inline]]
+#endif
+    constexpr UintT sqr(const UintT& x) const noexcept
+    {
+#ifdef __x86_64__
+        if constexpr (std::is_same_v<UintT, intx::uint256>)
+        {
+            if (!std::is_constant_evaluated() && mod_ == P256_FIELD_PRIME)
+                return sqr_mont_256_p256(x, mod_, mod_inv_);
+        }
+#endif
+        return mul(x, x);
     }
 
     /// Performs a modular addition.

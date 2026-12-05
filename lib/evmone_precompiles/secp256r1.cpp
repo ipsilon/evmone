@@ -216,7 +216,7 @@ bool is_on_curve(const AffinePoint& p) noexcept
 {
     static constexpr AffinePoint::FE A{Curve::A};
     static constexpr AffinePoint::FE B{Curve::B};
-    return p.y * p.y == p.x * p.x * p.x + A * p.x + B;
+    return sqr(p.y) == sqr(p.x) * p.x + A * p.x + B;
 }
 }  // namespace
 
@@ -268,7 +268,7 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
     static constexpr auto P_MINUS_N = Curve::FIELD_PRIME - Curve::ORDER;
     static_assert(
         Curve::ORDER < Curve::FIELD_PRIME && P_MINUS_N < Curve::ORDER, "requires n < p < 2n");
-    const auto zz = R.z * R.z;
+    const auto zz = sqr(R.z);
     if (R.x == Curve::Fp{r} * zz) [[likely]]  // x₁ = r
         return true;
     return r < P_MINUS_N && R.x == Curve::Fp{r + Curve::ORDER} * zz;  // x₁ = r + n if r + n < p

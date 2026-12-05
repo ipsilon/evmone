@@ -221,6 +221,26 @@ TYPED_TEST(modarith_test, mul_random)
     }
 }
 
+TYPED_TEST(modarith_test, sqr_random)
+{
+    using Uint = TypeParam::uint;
+    const TypeParam m;
+    std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
+    std::vector<Uint> xs{0, 1, 2, m.mod() - 1, m.mod() - 2, m.mod() / 2, m.mod() / 2 + 1};
+    for (size_t i = 0; i < 2000; ++i)
+        xs.push_back(random_value(m, rng, i));
+    for (const auto& x : xs)
+    {
+        const auto xi = m.to_internal(x);
+        const auto sq = m.sqr(xi);
+        EXPECT_LT(sq, m.mod());
+        EXPECT_EQ(sq, m.mul(xi, xi)) << hex(x);
+        // The internal forms of x < mod cover [0, mod) too: square them directly.
+        const auto sx = m.sqr(x);
+        EXPECT_EQ(sx, mul_mont_generic(x, x, m.mod(), compute_mont_mod_inv(m.mod()))) << hex(x);
+    }
+}
+
 TYPED_TEST(modarith_test, inv_random)
 {
     using Uint = TypeParam::uint;

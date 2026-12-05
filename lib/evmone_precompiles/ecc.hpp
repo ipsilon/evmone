@@ -96,6 +96,11 @@ public:
         return FieldElement{std::in_place, [&] { return Fp.mul(a.value_, b.value_); }};
     }
 
+    friend constexpr auto sqr(const FieldElement& a) noexcept
+    {
+        return FieldElement{std::in_place, [&] { return Fp.sqr(a.value_); }};
+    }
+
     friend constexpr auto operator+(const FieldElement& a, const FieldElement& b) noexcept
     {
         return wrap(Fp.add(a.value_, b.value_));
@@ -205,9 +210,9 @@ struct JacobianPoint
     {
         const auto& [x1, y1, z1] = p;
         const auto& [x2, y2, z2] = q;
-        const auto z1z1 = z1 * z1;
+        const auto z1z1 = sqr(z1);
         const auto z1z1z1 = z1z1 * z1;
-        const auto z2z2 = z2 * z2;
+        const auto z2z2 = sqr(z2);
         const auto z2z2z2 = z2z2 * z2;
         return x1 * z2z2 == x2 * z1z1 && y1 * z2z2z2 == y2 * z1z1z1;
     }
@@ -224,7 +229,7 @@ AffinePoint<Curve> to_affine(const JacobianPoint<Curve>& p) noexcept
 {
     // This works correctly for the point at infinity (z == 0) because then z_inv == 0.
     const auto z_inv = 1 / p.z;
-    const auto zz_inv = z_inv * z_inv;
+    const auto zz_inv = sqr(z_inv);
     const auto zzz_inv = zz_inv * z_inv;
     return {p.x * zz_inv, p.y * zzz_inv};
 }
@@ -257,7 +262,7 @@ AffinePoint<Curve> add_affine(const AffinePoint<Curve>& p, const AffinePoint<Cur
             return {};  // return the point at infinity.
 
         // For coincident points find the slope of the tangent line.
-        const auto xx = x1 * x1;
+        const auto xx = sqr(x1);
         dy = xx + xx + xx;
         if constexpr (Curve::A != 0)
             dy += typename Curve::Fp{Curve::A};
@@ -266,7 +271,7 @@ AffinePoint<Curve> add_affine(const AffinePoint<Curve>& p, const AffinePoint<Cur
     }
     const auto slope = dy / dx;
 
-    const auto xr = slope * slope - x1 - x2;
+    const auto xr = sqr(slope) - x1 - x2;
     const auto yr = slope * (x1 - xr) - y1;
     return {xr, yr};
 }
@@ -289,14 +294,14 @@ constexpr JacobianPoint<Curve> add(
     // The cost is 12M + 4S + 6add + 1*2.
     // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian.html#addition-add-1998-cmo-2
     // TODO: The newer formula "add-2007-bl" trades one multiplication for one squaring and
-    //   additional additions. We don't have dedicated squaring operation yet, so it's not clear
+    //   additional additions. Only the P-256 field has a dedicated squaring, so it's not clear
     //   if it would be faster.
 
     const auto& [x1, y1, z1] = p;
     const auto& [x2, y2, z2] = q;
 
-    const auto z1z1 = z1 * z1;
-    const auto z2z2 = z2 * z2;
+    const auto z1z1 = sqr(z1);
+    const auto z2z2 = sqr(z2);
     const auto u1 = x1 * z2z2;
     const auto u2 = x2 * z1z1;
     const auto z1z1z1 = z1 * z1z1;
@@ -313,10 +318,10 @@ constexpr JacobianPoint<Curve> add(
     if (h == 0 && r == 0) [[unlikely]]
         return dbl(p);
 
-    const auto hh = h * h;
+    const auto hh = sqr(h);
     const auto hhh = h * hh;
     const auto v = u1 * hh;
-    const auto t2 = r * r;
+    const auto t2 = sqr(r);
     const auto t3 = v + v;
     const auto t4 = t2 - hhh;
     const auto x3 = t4 - t3;
@@ -350,13 +355,13 @@ constexpr JacobianPoint<Curve> add(
     const auto& [x1, y1, z1] = p;
     const auto& [x2, y2] = q;
 
-    const auto z1z1 = z1 * z1;
+    const auto z1z1 = sqr(z1);
     const auto u2 = x2 * z1z1;
     const auto z1z1z1 = z1 * z1z1;
     const auto s2 = y2 * z1z1z1;
     const auto h = u2 - x1;
     const auto t1 = h + h;
-    const auto i = t1 * t1;
+    const auto i = sqr(t1);
     const auto j = h * i;
     const auto t2 = s2 - y1;
 
@@ -367,7 +372,7 @@ constexpr JacobianPoint<Curve> add(
 
     const auto r = t2 + t2;
     const auto v = x1 * i;
-    const auto t3 = r * r;
+    const auto t3 = sqr(r);
     const auto t4 = v + v;
     const auto t5 = t3 - j;
     const auto x3 = t5 - t4;
@@ -392,16 +397,16 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         // Use the "dbl-2009-l" formula for a=0 curve in Jacobian coordinates.
         // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-0.html#doubling-dbl-2009-l
 
-        const auto xx = x1 * x1;
-        const auto yy = y1 * y1;
-        const auto yyyy = yy * yy;
+        const auto xx = sqr(x1);
+        const auto yy = sqr(y1);
+        const auto yyyy = sqr(yy);
         const auto t0 = x1 + yy;
-        const auto t1 = t0 * t0;
+        const auto t1 = sqr(t0);
         const auto t2 = t1 - xx;
         const auto t3 = t2 - yyyy;
         const auto d = t3 + t3;
         const auto e = xx + xx + xx;
-        const auto f = e * e;
+        const auto f = sqr(e);
         const auto t4 = d + d;
         const auto x3 = f - t4;
         const auto t6 = d - x3;
@@ -416,18 +421,18 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
     }
     else if constexpr (Curve::A == Curve::FIELD_PRIME - 3)
     {
-        // Use the "dbl-2001-b" doubling formula, with fewer additions for the same number of
-        // multiplications: Z3 = 2⋅Y1⋅Z1 instead of (Y1+Z1)² − YY − ZZ, 4⋅X1⋅YY as X1⋅(4⋅YY) and
-        // 8⋅YY² as 2⋅(2⋅YY)².
+        // Use the "dbl-2001-b" doubling formula with fewer additions: Z3 = 2⋅Y1⋅Z1 instead of
+        // (Y1+Z1)² − YY − ZZ (a multiplication instead of a squaring and two subtractions),
+        // 4⋅X1⋅YY as X1⋅(4⋅YY) and 8⋅YY² as 2⋅(2⋅YY)².
         // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-3.html#doubling-dbl-2001-b
 
-        const auto zz = z1 * z1;
-        const auto yy = y1 * y1;
+        const auto zz = sqr(z1);
+        const auto yy = sqr(y1);
         const auto t0 = x1 - zz;
         const auto t1 = x1 + zz;
         const auto t2 = t0 * t1;
         const auto alpha = t2 + t2 + t2;
-        const auto t3 = alpha * alpha;
+        const auto t3 = sqr(alpha);
         const auto yy2 = yy + yy;
         const auto yy4 = yy2 + yy2;
         const auto xyy4 = x1 * yy4;
@@ -436,7 +441,7 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         const auto t5 = y1 * z1;
         const auto z3 = t5 + t5;
         const auto t9 = xyy4 - x3;
-        const auto yyyy4 = yy2 * yy2;
+        const auto yyyy4 = sqr(yy2);
         const auto yyyy8 = yyyy4 + yyyy4;
         const auto t12 = alpha * t9;
         const auto y3 = t12 - yyyy8;
@@ -540,7 +545,7 @@ constexpr std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curv
     {
         const auto z_inv = zs_inv * zs[i - 1];
         zs_inv = zs_inv * m[i].z;
-        const auto zz_inv = z_inv * z_inv;
+        const auto zz_inv = sqr(z_inv);
         r[i] = {m[i].x * zz_inv, m[i].y * (zz_inv * z_inv)};
     }
     return r;
