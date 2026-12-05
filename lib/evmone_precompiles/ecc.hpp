@@ -279,13 +279,14 @@ AffinePoint<Curve> add_affine(const AffinePoint<Curve>& p, const AffinePoint<Cur
     return {xr, yr};
 }
 
-/// Elliptic curve point addition in Jacobian coordinates.
+/// Elliptic curve point addition in Jacobian coordinates, given Z2² and Z2³ of Q.
 ///
-/// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve.
+/// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve, where Q comes
+/// with its precomputed z2z2 = Z2² and z2z2z2 = Z2³ (the Chudnovsky coordinates).
 /// This procedure handles all inputs (e.g. doubling or points at infinity).
 template <typename Curve>
-constexpr JacobianPoint<Curve> add(
-    const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
+constexpr JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q,
+    const typename Curve::Fp& z2z2, const typename Curve::Fp& z2z2z2) noexcept
 {
     if (p == 0)
         return q;
@@ -304,11 +305,9 @@ constexpr JacobianPoint<Curve> add(
     const auto& [x2, y2, z2] = q;
 
     const auto z1z1 = sqr(z1);
-    const auto z2z2 = sqr(z2);
     const auto u1 = x1 * z2z2;
     const auto u2 = x2 * z1z1;
     const auto z1z1z1 = z1 * z1z1;
-    const auto z2z2z2 = z2 * z2z2;
     const auto s1 = y1 * z2z2z2;
     const auto s2 = y2 * z1z1z1;
     const auto h = u2 - u1;
@@ -340,6 +339,18 @@ constexpr JacobianPoint<Curve> add(
     res.z = z3;
     res.y = t7 - t6;
     return res;
+}
+
+/// Elliptic curve point addition in Jacobian coordinates.
+///
+/// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve.
+/// This procedure handles all inputs (e.g. doubling or points at infinity).
+template <typename Curve>
+constexpr JacobianPoint<Curve> add(
+    const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
+{
+    const auto z2z2 = sqr(q.z);
+    return add(p, q, z2z2, q.z * z2z2);
 }
 
 /// Mixed addition of elliptic curve points.
@@ -622,12 +633,27 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     static_assert(N == size_t{1} << (WP - 2));
     static constexpr int WQ = 5;
 
+    // The odd multiples of Q in the Chudnovsky coordinates: Jacobian with Z² and Z³.
+    using FE = Curve::Fp;
+    struct ChudnovskyPoint
+    {
+        JacobianPoint<Curve> p;
+        FE zz;
+        FE zzz;
+    };
     assert(q != 0);
-    std::array<JacobianPoint<Curve>, size_t{1} << (WQ - 2)> q_multiples;
-    q_multiples[0] = JacobianPoint<Curve>{q};
-    const auto q2 = dbl(q_multiples[0]);
+    std::array<ChudnovskyPoint, size_t{1} << (WQ - 2)> q_multiples;
+    q_multiples[0] = {JacobianPoint<Curve>{q}, FE::one(), FE::one()};
+    const auto q2 = dbl(q_multiples[0].p);
+    const auto q2_zz = sqr(q2.z);
+    const auto q2_zzz = q2_zz * q2.z;
     for (size_t i = 1; i < q_multiples.size(); ++i)
-        q_multiples[i] = add(q_multiples[i - 1], q2);
+    {
+        auto& m = q_multiples[i];
+        m.p = add(q_multiples[i - 1].p, q2, q2_zz, q2_zzz);
+        m.zz = sqr(m.p.z);
+        m.zzz = m.zz * m.p.z;
+    }
 
     const auto u_naf = wnaf<WP>(u);
     const auto v_naf = wnaf<WQ>(v);
@@ -651,10 +677,15 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
         update([](const auto& p) { return dbl(p); });
 
         if (const auto d = v_naf[i - 1]; d > 0)
-            update([&](const auto& p) { return add(p, q_multiples[static_cast<size_t>(d / 2)]); });
+        {
+            const auto& m = q_multiples[static_cast<size_t>(d / 2)];
+            update([&](const auto& p) { return add(p, m.p, m.zz, m.zzz); });
+        }
         else if (d < 0)
-            update(
-                [&](const auto& p) { return add(p, -q_multiples[static_cast<size_t>(-d / 2)]); });
+        {
+            const auto& m = q_multiples[static_cast<size_t>(-d / 2)];
+            update([&](const auto& p) { return add(p, -m.p, m.zz, m.zzz); });
+        }
 
         if (const auto d = u_naf[i - 1]; d > 0)
             update([&](const auto& p) { return add(p, p_multiples[static_cast<size_t>(d / 2)]); });
