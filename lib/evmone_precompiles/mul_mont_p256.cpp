@@ -34,13 +34,16 @@ extern "C" intx::uint256 p256_mul_mont(const intx::uint256& x, const intx::uint2
 
 namespace
 {
-// EXP_P256_ABS: 0 = the committed row helpers, 1 = the building blocks of C-gx-RRRr-m.
+// EXP_P256_ABS: 0 = the committed row helpers, 1 and 2 = the building blocks of C-gx-RRRr-m
+// and S-xe-aa.
 // Aligned as the reference kernels.
 [[maybe_unused, gnu::noinline, gnu::aligned(32)]] intx::uint256 mul_mont_256_p256_adx(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256&, uint64_t) noexcept
 {
 #if EXP_P256_ABS == 1
     return p256_blocks::mul_cios(x, y);
+#elif EXP_P256_ABS == 2
+    return p256_blocks::mul_sos(x, y);
 #else
     return p256_adx::mul(x, y);
 #endif
