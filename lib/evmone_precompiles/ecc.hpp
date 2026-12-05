@@ -33,6 +33,9 @@ class FieldElement
     using uint_type = std::remove_const_t<decltype(Spec::ORDER)>;
     static constexpr ModArith<uint_type> Fp{Spec::ORDER};
 
+    /// The one in the internal form.
+    static constexpr uint_type ONE_INTERNAL = Fp.to_internal(1);
+
     uint_type value_;
 
     /// Initializes the value directly with the result of op() in the internal ModArith form.
@@ -139,7 +142,7 @@ public:
     constexpr auto inv() const noexcept { return wrap(Fp.inv(value_)); }
 
     /// Named one element. Needed in the pairing templates.
-    static constexpr auto one() noexcept { return FieldElement{1}; }
+    static constexpr auto one() noexcept { return wrap(ONE_INTERNAL); }
 };
 
 /// The affine (two coordinates) point on an Elliptic Curve over a prime field.
