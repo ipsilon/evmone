@@ -617,22 +617,33 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     while (i != 0 && u_naf[i - 1] == 0 && v_naf[i - 1] == 0)
         --i;
 
-    JacobianPoint<Curve> r;
+    // Every point operation constructs its result in the other of two buffers. Assigning the result
+    // to the input would copy the point with 16-byte loads which miss the store forwarding.
+    JacobianPoint<Curve> buffers[2];
+    auto* r = &buffers[0];
+    auto* next = &buffers[1];
+    const auto update = [&](const auto& op) {
+        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
+        std::swap(r, next);
+    };
+
     for (; i != 0; --i)
     {
-        r = dbl(r);
+        update([](const auto& p) { return dbl(p); });
 
         if (const auto d = v_naf[i - 1]; d > 0)
-            r = add(r, q_multiples[static_cast<size_t>(d / 2)]);
+            update([&](const auto& p) { return add(p, q_multiples[static_cast<size_t>(d / 2)]); });
         else if (d < 0)
-            r = add(r, -q_multiples[static_cast<size_t>(-d / 2)]);
+            update(
+                [&](const auto& p) { return add(p, -q_multiples[static_cast<size_t>(-d / 2)]); });
 
         if (const auto d = u_naf[i - 1]; d > 0)
-            r = add(r, p_multiples[static_cast<size_t>(d / 2)]);
+            update([&](const auto& p) { return add(p, p_multiples[static_cast<size_t>(d / 2)]); });
         else if (d < 0)
-            r = add(r, -p_multiples[static_cast<size_t>(-d / 2)]);
+            update(
+                [&](const auto& p) { return add(p, -p_multiples[static_cast<size_t>(-d / 2)]); });
     }
-    return r;
+    return *r;
 }
 
 template <typename UIntT>
