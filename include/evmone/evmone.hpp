@@ -29,5 +29,8 @@ using VMContextPtr = std::unique_ptr<VMContext, VMContextDeleter>;
 /// An execution whose EVM memory exceeds 64 MiB aborts the process. The memory expansion to it
 /// costs over 8e9 gas, more than a transaction can have since Osaka (EIP-7825). For other
 /// executions, such as transactions before Osaka, the host must keep the gas below 8e9.
+///
+/// If a call returns more gas than it was given, which the API forbids, the process can abort
+/// when the EVM memory of the caller grows.
 EVMC_EXPORT VMContextPtr create_vm_context() noexcept;
 }  // namespace evmone

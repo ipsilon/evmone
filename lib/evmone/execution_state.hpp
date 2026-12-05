@@ -136,9 +136,9 @@ public:
     [[nodiscard]] uint8_t* end() noexcept { return &m_data[m_size]; }
 
     /// Grows the memory to the given size. The extent is filled with zeros.
+    /// Aborts the process if the size exceeds MAX_MEMORY_SIZE or the capacity.
     ///
-    /// @param new_size  New memory size. Must be larger than the current size, a multiple of 32
-    ///                  and, up to MAX_MEMORY_SIZE, at most the capacity.
+    /// @param new_size  New memory size. Must be larger than the current size and a multiple of 32.
     void grow(size_t new_size) noexcept
     {
         // Restriction for future changes. EVM always has memory size as multiple of 32 bytes.
@@ -147,8 +147,8 @@ public:
         // Allow only growing memory. Include hint for optimizing compiler.
         INTX_REQUIRE(new_size > m_size);
 
-        abort_unless(new_size <= MAX_MEMORY_SIZE, "EVM memory above 64 MiB");
-        assert(new_size <= m_capacity);
+        abort_unless(new_size <= MAX_MEMORY_SIZE && new_size <= m_capacity,
+            "EVM memory above 64 MiB or its reservation");
 
         asan_unpoison(&m_data[m_size], new_size - m_size);
         std::memset(aligned_at(m_size), 0, new_size - m_size);
@@ -229,12 +229,15 @@ public:
 };
 
 /// Builds the execution result for a finished frame from its final @p state and @p gas_left.
+/// Requires @p gas_left + state.state_gas.spilled ≤ state.msg->gas.
 ///
 /// Applies the frame-exit rules shared by the baseline and advanced interpreters: an exceptional
 /// halt consumes all gas (only a success or revert keeps it), the gas refund counts only on
 /// success, and the output is the memory range recorded in the state.
 inline evmc_result make_execution_result(ExecutionState& state, int64_t gas_left) noexcept
 {
+    assert(gas_left + state.state_gas.spilled <= state.msg->gas);
+
     if (state.rev >= EVMC_AMSTERDAM && state.status != EVMC_SUCCESS)
     {
         // Unsuccessful frame doesn't commit any state changes, roll-back all state-gas costs.
