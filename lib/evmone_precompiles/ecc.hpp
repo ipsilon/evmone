@@ -416,7 +416,8 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
     }
     else if constexpr (Curve::A == Curve::FIELD_PRIME - 3)
     {
-        // Use the "dbl-2001-b" doubling formula.
+        // Use the "dbl-2001-b" doubling formula, but with Z3 = 2⋅Y1⋅Z1 instead of
+        // (Y1+Z1)² − YY − ZZ: a multiplication in place of a squaring and two fewer subtractions.
         // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-3.html#doubling-dbl-2001-b
 
         const auto zz = z1 * z1;
@@ -431,10 +432,8 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         const auto xyy4 = xyy2 + xyy2;
         const auto xyy8 = xyy4 + xyy4;
         const auto x3 = t3 - xyy8;
-        const auto t5 = y1 + z1;
-        const auto t6 = t5 * t5;
-        const auto t7 = t6 - yy;
-        const auto z3 = t7 - zz;
+        const auto t5 = y1 * z1;
+        const auto z3 = t5 + t5;
         const auto t9 = xyy4 - x3;
         const auto yyyy = yy * yy;
         const auto yyyy2 = yyyy + yyyy;
