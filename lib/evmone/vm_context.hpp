@@ -13,6 +13,9 @@ class VMContext
 {
     std::vector<ExecutionState> m_execution_states;
 
+    /// Creates the missing execution states up to the call depth.
+    void create_execution_states(size_t depth) noexcept;
+
 public:
     VMContext()
     {
@@ -25,6 +28,16 @@ public:
 
     /// Returns the execution state of the call depth, creating it if needed.
     /// Requires depth ≤ MAX_CALL_DEPTH.
-    [[nodiscard]] ExecutionState& get_execution_state(size_t depth) noexcept;
+    [[nodiscard]] ExecutionState& get_execution_state(size_t depth) noexcept
+    {
+        abort_unless(depth <= MAX_CALL_DEPTH, "call depth above 1024");
+        // Capacity is sufficient for all possible depths, so no reallocation happens.
+        assert(m_execution_states.capacity() >= MAX_CALL_DEPTH + 1);
+        auto* const state = m_execution_states.data() + depth;
+        // Optimization: check with pointers.
+        if (state >= std::to_address(m_execution_states.end()))
+            create_execution_states(depth);
+        return *state;
+    }
 };
 }  // namespace evmone
