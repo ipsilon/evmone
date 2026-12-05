@@ -329,13 +329,17 @@ constexpr JacobianPoint<Curve> add(
     const auto t4 = t2 - hhh;
     const auto x3 = t4 - t3;
     const auto t5 = v - x3;
-    const auto t6 = s1 * hhh;
-    const auto t7 = r * t5;
-    const auto y3 = t7 - t6;
     const auto t8 = z2 * h;
     const auto z3 = z1 * t8;
+    const auto t6 = s1 * hhh;
+    const auto t7 = r * t5;
 
-    return {x3, y3, z3};
+    // Construct the result in place, as in dbl().
+    JacobianPoint<Curve> res;
+    res.x = x3;
+    res.z = z3;
+    res.y = t7 - t6;
+    return res;
 }
 
 /// Mixed addition of elliptic curve points.
@@ -382,12 +386,16 @@ constexpr JacobianPoint<Curve> add(
     const auto t6 = v - x3;
     const auto t7 = y1 * j;
     const auto t8 = t7 + t7;
-    const auto t9 = r * t6;
-    const auto y3 = t9 - t8;
     const auto t10 = z1 * h;
     const auto z3 = t10 + t10;
+    const auto t9 = r * t6;
 
-    return {x3, y3, z3};
+    // Construct the result in place, as in dbl().
+    JacobianPoint<Curve> res;
+    res.x = x3;
+    res.z = z3;
+    res.y = t9 - t8;
+    return res;
 }
 
 template <typename Curve>
@@ -416,11 +424,17 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         const auto yyyy2 = yyyy + yyyy;
         const auto yyyy4 = yyyy2 + yyyy2;
         const auto yyyy8 = yyyy4 + yyyy4;
-        const auto t9 = e * t6;
-        const auto y3 = t9 - yyyy8;
         const auto t10 = y1 * z1;
         const auto z3 = t10 + t10;
-        return {x3, y3, z3};
+        const auto t9 = e * t6;
+
+        // Construct the result in place, with Y3 computed last directly into it. GCC otherwise
+        // copies the coordinates with 16-byte loads which miss the store forwarding.
+        JacobianPoint<Curve> r;
+        r.x = x3;
+        r.z = z3;
+        r.y = t9 - yyyy8;
+        return r;
     }
     else if constexpr (Curve::A == Curve::FIELD_PRIME - 3)
     {
@@ -447,8 +461,13 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         const auto yyyy4 = sqr(yy2);
         const auto yyyy8 = yyyy4 + yyyy4;
         const auto t12 = alpha * t9;
-        const auto y3 = t12 - yyyy8;
-        return {x3, y3, z3};
+
+        // Construct the result in place, as above.
+        JacobianPoint<Curve> r;
+        r.x = x3;
+        r.z = z3;
+        r.y = t12 - yyyy8;
+        return r;
     }
     else
     {
