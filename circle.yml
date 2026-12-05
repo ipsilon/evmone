@@ -12,7 +12,7 @@ jobs:
     steps:
       - checkout
       - run: git submodule update --init --recursive
-      - run: ci-p256-bench/e2e_build.sh << parameters.cc >> $(cat ci-p256-bench/e2e_kernels.txt)
+      - run: ci-p256-bench/e2e_build.sh << parameters.cc >> $(grep -v "^#" ci-p256-bench/e2e_kernels.txt)
       - persist_to_workspace:
           root: .
           paths: [<< parameters.cc >>/pv_*, << parameters.cc >>/cpu]

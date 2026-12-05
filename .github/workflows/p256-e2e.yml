@@ -23,7 +23,7 @@ jobs:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
-      - run: ci-p256-bench/e2e_build.sh ${{ matrix.cc }} $(cat ci-p256-bench/e2e_kernels.txt)
+      - run: ci-p256-bench/e2e_build.sh ${{ matrix.cc }} $(grep -v "^#" ci-p256-bench/e2e_kernels.txt)
       - uses: actions/upload-artifact@v5
         with:
           name: ${{ matrix.cc }}

@@ -8,7 +8,7 @@ shift
 cmake -S "$d/.." -B "$o/build" -DCMAKE_BUILD_TYPE=Release -DEVMONE_TESTING=ON \
     -DBUILD_SHARED_LIBS=OFF -DCMAKE_EXE_LINKER_FLAGS=-static > /dev/null
 for k in "$@"; do
-    if [ "$k" = v2 ]; then a=; else a="$d/k/$k.S"; fi
+    if [ "$k" = v2 ]; then a=; else a="$d/e2e_k/$k.S"; fi
     cmake -S "$d/.." -B "$o/build" -DEXP_P256_ASM="$a" > /dev/null
     cmake --build "$o/build" --target evmone-precompiles-bench -j"$(nproc)" > /dev/null
     cp "$o/build/bin/evmone-precompiles-bench" "$o/pv_$k"
