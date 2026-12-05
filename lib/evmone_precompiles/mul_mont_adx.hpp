@@ -764,22 +764,25 @@ inline constexpr bool P256_SOS = true;
 // source-based coverage takes a register: the kernels inlined into functions with local variables
 // are then one register short. The build defines EVMONE_COVERAGE for the source-based coverage.
 #ifndef __clang__
-#define EVMONE_INLINE_P256_KERNELS
+#define EVMONE_INLINE_ADX_KERNELS
 #else
 #if !__has_feature(address_sanitizer) && !__has_feature(coverage_sanitizer) && \
     !defined(EVMONE_COVERAGE)
-#define EVMONE_INLINE_P256_KERNELS
+#define EVMONE_INLINE_ADX_KERNELS
 #endif
 #endif
 
-/// The arithmetic modulo P256_FIELD_PRIME with the multiplication kernels inlined. Requires the
-/// BMI2 and ADX instructions, except in the constant evaluation.
-class ModArithP256Adx : public ModArith<intx::uint256>
+/// The ModArith for the modulus M with the multiplication kernels inlined. Requires the BMI2 and
+/// ADX instructions, except in the constant evaluation.
+template <const intx::uint256& M>
+class ModArithAdx : public ModArith<intx::uint256>
 {
+    static constexpr auto M_INV = compute_mont_mod_inv(M);
+
 public:
-    constexpr explicit ModArithP256Adx(const intx::uint256& mod) noexcept : ModArith{mod}
+    constexpr explicit ModArithAdx(const intx::uint256& mod) noexcept : ModArith{mod}
     {
-        assert(mod == P256_FIELD_PRIME);
+        assert(mod == M);
     }
 
     /// Performs a modular multiplication of values in the internal form.
@@ -788,18 +791,33 @@ public:
     {
         if (std::is_constant_evaluated())
             return ModArith::mul(x, y);
-        if constexpr (P256_SOS)
-            return p256_blocks::mul_sos(x, y);
+
+        // The kernels as selected in ModArith::mul(), at compile time: GCC sizes up the code for
+        // inlining before it folds a selection on the modulus value.
+        if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
+            return adx_rows::mul_pm(x, y, M, M_INV);
+        else if constexpr (M == P256_FIELD_PRIME)
+        {
+            if constexpr (P256_SOS)
+                return p256_blocks::mul_sos(x, y);
+            else
+                return p256_blocks::mul_cios(x, y);
+        }
+        else if constexpr (M[3] < (uint64_t{1} << 63))
+            return adx_rows::mul_sparse(x, y, M, M_INV);
         else
-            return p256_blocks::mul_cios(x, y);
+            return adx_rows::mul(x, y, M, M_INV);
     }
 
     /// Performs a modular squaring of a value in the internal form.
     [[gnu::always_inline]] constexpr intx::uint256 sqr(const intx::uint256& x) const noexcept
     {
-        if (std::is_constant_evaluated())
-            return ModArith::sqr(x);
-        return p256_blocks::sqr_sos(x);
+        if constexpr (M == P256_FIELD_PRIME)
+        {
+            if (!std::is_constant_evaluated())
+                return p256_blocks::sqr_sos(x);
+        }
+        return mul(x, x);
     }
 };
 }  // namespace evmone::crypto

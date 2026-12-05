@@ -140,11 +140,11 @@ constexpr std::array<AffinePoint, 64> G_MULTIPLES{{
         0xfad669c89a2a54e44154357f992ccec8eef093e0f23a631d17fdf664419e500c_u256},
 }};
 
-#ifdef EVMONE_INLINE_P256_KERNELS
+#ifdef EVMONE_INLINE_ADX_KERNELS
 /// The curve with the field multiplication kernels inlined. Requires the BMI2 and ADX instructions.
 struct CurveAdx : Curve
 {
-    using Fp = ecc::FieldElement<FpSpec, ModArithP256Adx>;
+    using Fp = ecc::FieldElement<FpSpec, ModArithAdx<FpSpec::ORDER>>;
 };
 
 /// The G_MULTIPLES of CurveAdx.
@@ -220,7 +220,7 @@ bool verify(const std::array<ecc::AffinePoint<C>, G_MULTIPLES.size()>& g_multipl
 bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const uint256& qx,
     const uint256& qy) noexcept
 {
-#ifdef EVMONE_INLINE_P256_KERNELS
+#ifdef EVMONE_INLINE_ADX_KERNELS
     if (cpu_has_adx)
         return verify(G_MULTIPLES_ADX, h, r, s, qx, qy);
 #endif
