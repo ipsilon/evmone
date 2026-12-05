@@ -78,3 +78,8 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX
         )
     endif()
 endif()
+
+# EXPERIMENT: the literal table of the odd multiples of G exceeds Clang's default constexpr steps.
+set_source_files_properties(
+    secp256r1.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,AppleClang>:-fconstexpr-steps=67108864>"
+)

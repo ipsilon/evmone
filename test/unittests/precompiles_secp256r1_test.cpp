@@ -209,3 +209,44 @@ TEST(secp256r1, invalid)
         EXPECT_FALSE(result) << i;
     }
 }
+
+TEST(secp256r1, msm_wnaf)
+{
+    // Compares the interleaved width-w NAF multiplication with the binary Straus-Shamir one,
+    // including points Q = ±kG equal to the multiples in the tables and scalars that cancel.
+    namespace ecc = evmone::crypto::ecc;
+    using ecc::JacobianPoint;
+    static constexpr auto N = Curve::ORDER;
+    const auto g_multiples = ecc::odd_multiples<Curve, 32>(G);
+
+    const auto to_affine = [](const JacobianPoint<Curve>& p) { return ecc::to_affine(p); };
+    for (uint64_t k = 1; k <= 70; ++k)
+    {
+        for (const bool neg : {false, true})
+        {
+            const auto Q = to_affine(ecc::mul(G, neg ? N - k : uint256{k}));
+            const uint256 scalars[][2]{
+                {0, 1},
+                {1, 0},
+                {0, 0},
+                {1, 1},
+                {k, 1},
+                {N - k, 1},  // u + v⋅(±k) ≡ 0 for one sign: R at infinity.
+                {1, N - 1},
+                {N - 1, N - 1},
+                {N - 2 * k, 2},
+                {uint256{1} << 255, (uint256{1} << 255) - k},
+                {N - 1 - k, k},
+                {0x5555555555555555555555555555555555555555555555555555555555555555_u256,
+                    0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_u256 % N},
+            };
+            for (const auto& [u, v] : scalars)
+            {
+                const auto expected = to_affine(ecc::msm(u, G, v, Q));
+                const auto actual = to_affine(ecc::msm(u, g_multiples, v, Q));
+                EXPECT_EQ(actual, expected)
+                    << k << (neg ? "-" : "+") << " " << hex(u) << " " << hex(v);
+            }
+        }
+    }
+}

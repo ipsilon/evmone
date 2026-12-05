@@ -514,6 +514,119 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const AffinePoint<C
     return r;
 }
 
+/// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates.
+///
+/// Requires the order of P to be greater than 2N−1. The multiples are computed in Jacobian
+/// coordinates and converted to affine coordinates with a single inversion by Montgomery's
+/// simultaneous inversion trick: P. L. Montgomery, "Speeding the Pollard and elliptic curve methods
+/// of factorization", Mathematics of Computation 48 (1987), §10.3.1.
+template <typename Curve, size_t N>
+constexpr std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curve>& p) noexcept
+{
+    std::array<JacobianPoint<Curve>, N> m;
+    m[0] = JacobianPoint<Curve>{p};
+    const auto p2 = dbl(m[0]);
+    for (size_t i = 1; i < N; ++i)
+        m[i] = add(m[i - 1], p2);
+
+    // The products z₀⋅z₁⋅…⋅zᵢ.
+    std::array<typename Curve::Fp, N> zs;
+    zs[0] = m[0].z;
+    for (size_t i = 1; i < N; ++i)
+        zs[i] = zs[i - 1] * m[i].z;
+
+    std::array<AffinePoint<Curve>, N> r;
+    r[0] = p;
+    auto zs_inv = 1 / zs[N - 1];
+    for (size_t i = N - 1; i != 0; --i)
+    {
+        const auto z_inv = zs_inv * zs[i - 1];
+        zs_inv = zs_inv * m[i].z;
+        const auto zz_inv = z_inv * z_inv;
+        r[i] = {m[i].x * zz_inv, m[i].y * (zz_inv * z_inv)};
+    }
+    return r;
+}
+
+/// Computes the width-W NAF of k: the digits dᵢ, least significant first, such that k = Σdᵢ⋅2ⁱ,
+/// every non-zero digit is odd with |dᵢ| < 2ᵂ⁻¹, and of any W consecutive digits at most one is
+/// non-zero. Requires k < 2ᴺ − 2ᵂ⁻¹ for the N-bit UIntT.
+///
+/// Algorithm 3.35 from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve
+/// Cryptography", Springer 2004.
+template <int W, typename UIntT>
+constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
+{
+    static_assert(W >= 2 && W <= 8);
+    std::array<int8_t, UIntT::num_bits + 1> digits{};
+    for (size_t i = 0; k != 0; ++i)
+    {
+        if (k[0] % 2 != 0)
+        {
+            // The digit is k mods 2ᵂ: the residue of k modulo 2ᵂ in [−2ᵂ⁻¹, 2ᵂ⁻¹).
+            auto d = static_cast<int>(k[0] % (uint64_t{1} << W));
+            if (d >= 1 << (W - 1))
+                d -= 1 << W;
+            digits[i] = static_cast<int8_t>(d);
+            if (d < 0)
+                k += static_cast<uint64_t>(-d);
+            else
+                k -= static_cast<uint64_t>(d);
+        }
+        k >>= 1;
+    }
+    return digits;
+}
+
+/// Computes multi-scalar multiplication of u×P ⊕ v×Q, given the odd multiples P, 3P, …, (2N−1)P
+/// (see odd_multiples()). Requires Q not to be the point at infinity.
+///
+/// Not constant-time. See mul() for details.
+/// The implementation is the interleaving method with the width-w NAFs of u and v: Algorithm 3.51
+/// from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography",
+/// Springer 2004. The width for u follows from N; the width for v is 5, with the odd multiples of Q
+/// computed here in Jacobian coordinates.
+template <typename Curve, size_t N>
+JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
+    const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
+    const AffinePoint<Curve>& q) noexcept
+{
+    static constexpr int WP = std::bit_width(N) + 1;
+    static_assert(N == size_t{1} << (WP - 2));
+    static constexpr int WQ = 5;
+
+    assert(q != 0);
+    std::array<JacobianPoint<Curve>, size_t{1} << (WQ - 2)> q_multiples;
+    q_multiples[0] = JacobianPoint<Curve>{q};
+    const auto q2 = dbl(q_multiples[0]);
+    for (size_t i = 1; i < q_multiples.size(); ++i)
+        q_multiples[i] = add(q_multiples[i - 1], q2);
+
+    const auto u_naf = wnaf<WP>(u);
+    const auto v_naf = wnaf<WQ>(v);
+
+    auto i = u_naf.size();
+    while (i != 0 && u_naf[i - 1] == 0 && v_naf[i - 1] == 0)
+        --i;
+
+    JacobianPoint<Curve> r;
+    for (; i != 0; --i)
+    {
+        r = dbl(r);
+
+        if (const auto d = v_naf[i - 1]; d > 0)
+            r = add(r, q_multiples[static_cast<size_t>(d / 2)]);
+        else if (d < 0)
+            r = add(r, -q_multiples[static_cast<size_t>(-d / 2)]);
+
+        if (const auto d = u_naf[i - 1]; d > 0)
+            r = add(r, p_multiples[static_cast<size_t>(d / 2)]);
+        else if (d < 0)
+            r = add(r, -p_multiples[static_cast<size_t>(-d / 2)]);
+    }
+    return r;
+}
+
 template <typename UIntT>
 struct SignedScalar
 {
