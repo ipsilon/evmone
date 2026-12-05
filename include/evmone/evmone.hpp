@@ -31,6 +31,7 @@ using VMContextPtr = std::unique_ptr<VMContext, VMContextDeleter>;
 /// executions, such as transactions before Osaka, the host must keep the gas below 8e9.
 ///
 /// If a call returns more gas than it was given, which the API forbids, the process can abort
-/// when the EVM memory of the caller grows.
+/// when the EVM memory of the caller grows. An execution nested in another at the same or a lower
+/// depth, also forbidden, aborts the process when it starts.
 EVMC_EXPORT VMContextPtr create_vm_context() noexcept;
 }  // namespace evmone

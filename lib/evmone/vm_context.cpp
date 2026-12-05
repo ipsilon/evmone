@@ -9,17 +9,20 @@ namespace evmone
 {
 VMContext::VMContext() noexcept
 {
-    // The capacity for all possible depths.
-    m_call_frames.reserve(MAX_CALL_DEPTH + 1);
+    // The capacity for the root call frame and all possible depths.
+    m_call_frames.reserve(MAX_CALL_DEPTH + 2);
+    auto& root = m_call_frames.emplace_back();
     m_segments.emplace_back(SEGMENT_SIZE);
-    m_root.state.memory = Memory{m_segments[0].data(), SEGMENT_SIZE};
+    root.state.memory = Memory{m_segments[0].data(), SEGMENT_SIZE};
+    m_top = &root;
+    m_depth_0_call_frame = &root + 1;
 }
 
 void VMContext::create_call_frames(size_t depth) noexcept
 {
     // Out of line: GCC inlines the resize into execute(), which slows down the lookup.
     // TODO: Create one call frame at a time once the API forbids arbitrary depths (used in tests).
-    m_call_frames.resize(depth + 1);
+    m_call_frames.resize(depth + 2);
 }
 
 std::pair<uint8_t*, size_t> VMContext::use_next_segment(int64_t gas) noexcept
