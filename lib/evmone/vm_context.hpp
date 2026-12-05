@@ -88,15 +88,17 @@ private:
         CallFrame* caller = nullptr;
     };
 
+    /// The root call frame, of no execution, whose empty memory reserves the first segment, and
+    /// then the call frames of the call depths.
     std::vector<CallFrame> m_call_frames;
+
+    /// The call frame of the call depth 0, after the root call frame.
+    CallFrame* m_depth_0_call_frame = nullptr;
 
     std::vector<Segment> m_segments;
 
-    /// The root call frame, of no execution: its empty memory reserves the first segment.
-    CallFrame m_root;
-
     /// The call frame of the innermost execution, or the root call frame.
-    CallFrame* m_top = &m_root;
+    CallFrame* m_top = nullptr;
 
     /// Creates the missing call frames up to the call depth.
     EVMC_EXPORT void create_call_frames(size_t depth) noexcept;
@@ -113,18 +115,20 @@ public:
     VMContext& operator=(const VMContext&) = delete;
 
     /// Acquires the execution state of the message depth, creating it if needed, with the stack
-    /// space and memory in a new call frame. Requires msg.depth ≤ MAX_CALL_DEPTH.
+    /// space and memory in a new call frame. Requires msg.depth ≤ MAX_CALL_DEPTH and, for
+    /// an execution nested in another, greater than the depth of the innermost execution.
     [[nodiscard, gnu::always_inline]] ExecutionState& acquire_execution_state(
         const evmc_message& msg) noexcept
     {
         const auto depth = static_cast<size_t>(msg.depth);
         abort_unless(depth <= MAX_CALL_DEPTH, "call depth above 1024");
         // Capacity is sufficient for all possible depths, so no reallocation happens.
-        assert(m_call_frames.capacity() >= MAX_CALL_DEPTH + 1);
-        auto* const call_frame = m_call_frames.data() + depth;
+        assert(m_call_frames.capacity() >= MAX_CALL_DEPTH + 2);
+        auto* const call_frame = m_depth_0_call_frame + depth;
         // Optimization: check with pointers.
         if (call_frame >= std::to_address(m_call_frames.end()))
             create_call_frames(depth);
+        abort_unless(call_frame > m_top, "nested execution at the same or lower depth");
 
         auto& caller_memory = m_top->state.memory;
         auto* begin = caller_memory.end();

@@ -960,3 +960,34 @@ TEST_P(evm, vm_context_call_returns_excess_gas)
         },
         "evmone: EVM memory above 64 MiB or its reservation");
 }
+
+TEST_P(evm, vm_context_nested_call_at_same_depth)
+{
+    // While the execution waits for its CALL, the host executes the same VM in the same VM context
+    // at the depth of the execution, not at a greater one.
+    struct ReentrantHost : evmc::MockedHost
+    {
+        evmc::VM* vm = nullptr;
+        evmone::VMContext* vm_ctx = nullptr;
+
+        evmc::Result call(const evmc_message& call_msg) noexcept override
+        {
+            return vm->execute(*vm_ctx, *this, EVMC_BYZANTIUM,
+                {.depth = call_msg.depth - 1, .gas = 100'000}, nullptr, 0);
+        }
+    };
+
+    ReentrantHost reentrant_host;
+    reentrant_host.vm = &vm;
+    reentrant_host.vm_ctx = vm_ctx.get();
+
+    const bytecode code = call(0);
+    msg.gas = 100'000;
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+        },
+        "evmone: nested execution at the same or lower depth");
+}
