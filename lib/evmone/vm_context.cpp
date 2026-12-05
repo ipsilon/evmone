@@ -7,11 +7,43 @@
 
 namespace evmone
 {
-void VMContext::create_execution_states(size_t depth) noexcept
+VMContext::VMContext() noexcept
+{
+    // The capacity for all possible depths.
+    m_call_frames.reserve(MAX_CALL_DEPTH + 1);
+    m_segments.emplace_back(SEGMENT_SIZE);
+    m_root.state.memory = Memory{m_segments[0].data(), SEGMENT_SIZE};
+}
+
+void VMContext::create_call_frames(size_t depth) noexcept
 {
     // Out of line: GCC inlines the resize into execute(), which slows down the lookup.
-    // TODO: Create one state at a time once the API forbids arbitrary depths (used in tests).
-    m_execution_states.resize(depth + 1);
+    // TODO: Create one call frame at a time once the API forbids arbitrary depths (used in tests).
+    m_call_frames.resize(depth + 1);
+}
+
+std::pair<uint8_t*, size_t> VMContext::use_next_segment(int64_t gas) noexcept
+{
+    // The caller's segment, where its memory reservation ends: every reservation ends at the end
+    // of its segment.
+    auto& caller_memory = m_top->state.memory;
+    const auto* const reservation_end =
+        caller_memory.end() + (caller_memory.capacity() - caller_memory.size());
+    size_t segment = 0;
+    while (m_segments[segment].data() + m_segments[segment].size() != reservation_end)
+    {
+        ++segment;
+        assert(segment < m_segments.size());
+    }
+
+    // The segments after the caller's are free: use the next one if it is large enough.
+    ++segment;
+    const auto size = call_frame_fits(SEGMENT_SIZE, gas) ? SEGMENT_SIZE : LARGE_SEGMENT_SIZE;
+    if (segment == m_segments.size())
+        m_segments.emplace_back(size);
+    else if (m_segments[segment].size() < size)
+        m_segments[segment] = Segment{size};
+    return {m_segments[segment].data(), m_segments[segment].size()};
 }
 
 VMContextPtr create_vm_context() noexcept

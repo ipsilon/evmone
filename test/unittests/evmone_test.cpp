@@ -7,6 +7,7 @@
 #include <evmone/evmone.hpp>
 #include <evmone/vm.hpp>
 #include <gtest/gtest.h>
+#include <test/utils/bytecode.hpp>
 #include <csignal>
 
 TEST(evmone, info)
@@ -97,4 +98,50 @@ TEST(evmone, execute_depth_above_1024)
             vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, nullptr, 0);
         },
         "evmone: call depth above 1024");
+}
+
+using evmone::test::mstore;
+
+TEST(evmone, execute_memory_64_mib)
+{
+    auto vm = evmc::VM{evmc_create_evmone()};
+    const evmc_host_interface host{};
+    const evmc_message msg{.gas = std::numeric_limits<int64_t>::max()};
+    const auto vm_ctx = evmone::create_vm_context();
+    const auto code = mstore((64 << 20) - 32, 0);
+    const auto result =
+        vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, code.data(), code.size());
+    EXPECT_EQ(result.status_code, EVMC_SUCCESS);
+}
+
+TEST(evmone, execute_memory_above_64_mib)
+{
+    auto vm = evmc::VM{evmc_create_evmone()};
+    const evmc_host_interface host{};
+    const evmc_message msg{.gas = std::numeric_limits<int64_t>::max()};
+    const auto vm_ctx = evmone::create_vm_context();
+    const auto code = mstore(64 << 20, 0);
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, code.data(), code.size());
+        },
+        "evmone: EVM memory above 64 MiB");
+}
+
+TEST(evmone, execute_memory_above_64_mib_by_one_word)
+{
+    auto vm = evmc::VM{evmc_create_evmone()};
+    const evmc_host_interface host{};
+    const evmc_message msg{.gas = std::numeric_limits<int64_t>::max()};
+    const auto vm_ctx = evmone::create_vm_context();
+    const auto code = mstore((64 << 20) - 32, 0) + mstore(64 << 20, 0);
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, code.data(), code.size());
+        },
+        "evmone: EVM memory above 64 MiB");
 }

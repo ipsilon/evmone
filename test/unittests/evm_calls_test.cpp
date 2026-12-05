@@ -6,6 +6,7 @@
 
 #include "evm_fixture.hpp"
 #include <evmone/create_address.hpp>
+#include <evmone/execution_state.hpp>
 
 using namespace evmc::literals;
 using namespace evmone::test;
@@ -905,5 +906,41 @@ TEST_P(evm, vm_context_nested_call)
     result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
+    EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
+}
+
+TEST_P(evm, vm_context_nested_call_memory_reuse)
+{
+    // The execution nested in the CALL places its stack and memory where the memory of the first
+    // execution ends. After the CALL, the memory of the first execution grows over them and must
+    // read zeros.
+    struct ReentrantHost : evmc::MockedHost
+    {
+        evmc::VM* vm = nullptr;
+        evmone::VMContext* vm_ctx = nullptr;
+        // Writes 0xfe to the bottom of the stack and to the first memory word.
+        const bytecode code = push(0xfe) + mstore(0, 0xfe);
+        evmc::Result result;
+
+        evmc::Result call(const evmc_message& call_msg) noexcept override
+        {
+            result = vm->execute(*vm_ctx, *this, EVMC_BYZANTIUM,
+                {.depth = call_msg.depth, .gas = 100'000}, code.data(), code.size());
+            return MockedHost::call(call_msg);
+        }
+    };
+
+    ReentrantHost reentrant_host;
+    reentrant_host.vm = &vm;
+    reentrant_host.vm_ctx = vm_ctx.get();
+
+    // With one word of memory over the CALL, reads the words where the stack and the memory of the
+    // nested execution start.
+    const auto code = mstore(0, 1) + call(0) + OP_POP + mload(32) +
+                      mload(32 + evmone::StackSpace::SIZE) + OP_OR + ret_top();
+    msg.gas = 100'000;
+    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(0);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
 }

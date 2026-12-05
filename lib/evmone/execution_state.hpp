@@ -13,6 +13,18 @@
 #include <string>
 #include <vector>
 
+#ifdef __SANITIZE_ADDRESS__
+#define EVMONE_ASAN 1
+#elifdef __has_feature
+#if __has_feature(address_sanitizer)
+#define EVMONE_ASAN 1
+#endif
+#endif
+
+#ifdef EVMONE_ASAN
+#include <sanitizer/asan_interface.h>
+#endif
+
 namespace evmone
 {
 using evmc::bytes;
@@ -20,62 +32,63 @@ using evmc::bytes_view;
 using intx::uint256;
 
 
-/// Provides memory for EVM stack.
+/// Marks the memory region as not addressable for AddressSanitizer.
+inline void asan_poison([[maybe_unused]] const void* addr, [[maybe_unused]] size_t size) noexcept
+{
+#ifdef EVMONE_ASAN
+    __asan_poison_memory_region(addr, size);
+#endif
+}
+
+/// Marks the memory region as addressable for AddressSanitizer.
+inline void asan_unpoison([[maybe_unused]] const void* addr, [[maybe_unused]] size_t size) noexcept
+{
+#ifdef EVMONE_ASAN
+    __asan_unpoison_memory_region(addr, size);
+#endif
+}
+
+
+/// The space of the EVM stack, a view of the space the VM context reserves for it.
 class StackSpace
 {
-    struct Storage
-    {
-        /// The maximum number of EVM stack items.
-        static constexpr auto limit = 1024;
-
-        /// Stack space items are aligned to 256 bits for better packing in cache lines.
-        static constexpr auto alignment = sizeof(uint256);
-
-        alignas(alignment) uint256 items[limit];
-    };
-
-    /// The storage allocated for maximum possible number of items.
-    std::unique_ptr<Storage> m_stack_space = std::make_unique<Storage>();
+    uint256* m_bottom = nullptr;
 
 public:
-    static constexpr auto limit = Storage::limit;
+    /// The maximum number of EVM stack items.
+    static constexpr auto limit = 1024;
+
+    /// The size of the stack space in bytes.
+    static constexpr auto SIZE = limit * sizeof(uint256);
+
+    StackSpace() noexcept = default;
+
+    /// Creates the view of the stack space at @p bottom, of SIZE bytes, aligned to 32 bytes.
+    explicit StackSpace(uint256* bottom) noexcept : m_bottom{bottom} {}
 
     /// Returns the pointer to the first slot of the stack space, the end of the empty stack.
-    [[nodiscard]] uint256* bottom() noexcept { return &m_stack_space->items[0]; }
+    [[nodiscard]] uint256* bottom() noexcept { return m_bottom; }
 };
 
 
-/// The EVM memory.
+/// The largest EVM memory of an execution: 64 MiB. The memory expansion to it costs over 8e9 gas.
+constexpr size_t MAX_MEMORY_SIZE = size_t{64} << 20;
+
+/// The EVM memory, a view of the memory the VM context reserves for it.
 ///
-/// The implementations uses initial allocation of 4k and then grows capacity with 2x factor.
-/// Some benchmarks have been done to confirm 4k is ok-ish value.
+/// The reservation holds the largest memory the execution can pay for, up to MAX_MEMORY_SIZE,
+/// so the memory never moves.
 class Memory
 {
-    /// The size of allocation "page".
-    static constexpr size_t page_size = 4 * 1024;
-
-    struct FreeDeleter
-    {
-        void operator()(uint8_t* p) const noexcept { std::free(p); }
-    };
-
-    /// Owned pointer to allocated memory.
+    /// The memory data, aligned to 32 bytes.
     // TODO: Use a dedicated byte type for the data, e.g. enum class Byte : uint8_t. Stores through
     // uint8_t or std::byte may alias any object, the memory size included; such stores cannot.
-    std::unique_ptr<uint8_t[], FreeDeleter> m_data;
+    uint8_t* m_data = nullptr;
 
-    /// The "virtual" size of the memory.
     size_t m_size = 0;
 
-    /// The size of allocated memory. The initialization value is the initial capacity.
-    size_t m_capacity = page_size;
-
-    // TODO: Allocate the data aligned to 32 bytes, with allocate_at_least(), instead of realloc().
-    void allocate_capacity() noexcept
-    {
-        m_data.reset(static_cast<uint8_t*>(std::realloc(m_data.release(), m_capacity)));
-        abort_unless(m_data != nullptr, "out of memory");
-    }
+    /// The size of the reservation.
+    size_t m_capacity = 0;
 
     /// Returns the pointer to the data at the offset, a multiple of 32, so aligned as the data.
     [[nodiscard, gnu::returns_nonnull]] uint8_t* aligned_at(size_t offset) noexcept
@@ -85,43 +98,37 @@ class Memory
         return std::assume_aligned<alignof(std::max_align_t)>(&m_data[offset]);
     }
 
-    /// grow() within the capacity.
-    void grow_within_capacity(size_t new_size) noexcept
-    {
-        std::memset(aligned_at(m_size), 0, new_size - m_size);
-        m_size = new_size;
-    }
-
-    /// grow() past the capacity. Out of line, so that the growths within the capacity pay nothing
-    /// for the realloc() call.
-    [[gnu::noinline]] void grow_capacity(size_t new_size) noexcept
-    {
-        m_capacity *= 2;  // Double the capacity.
-
-        if (m_capacity < new_size)  // If not enough.
-        {
-            // Set capacity to required size rounded to multiple of page_size.
-            m_capacity = ((new_size + (page_size - 1)) / page_size) * page_size;
-        }
-
-        allocate_capacity();
-        grow_within_capacity(new_size);
-    }
-
 public:
-    /// Creates Memory object with initial capacity allocation.
-    Memory() noexcept { allocate_capacity(); }
+    Memory() noexcept = default;
+    Memory(const Memory&) = delete;
+    Memory(Memory&&) noexcept = default;
+    Memory& operator=(const Memory&) = delete;
+    Memory& operator=(Memory&&) noexcept = default;
+
+    /// Creates the empty memory in the reservation at @p data of @p capacity bytes.
+    ///
+    /// @param data      The reservation, aligned to 32 bytes.
+    /// @param capacity  The size of the reservation, a multiple of 32.
+    Memory(uint8_t* data, size_t capacity) noexcept : m_data{data}, m_capacity{capacity}
+    {
+        assert(reinterpret_cast<uintptr_t>(data) % 32 == 0);
+        assert(capacity % 32 == 0);
+    }
 
     uint8_t& operator[](size_t index) noexcept { return m_data[index]; }
 
     [[nodiscard]] size_t size() const noexcept { return m_size; }
 
-    /// Returns the size of the allocated memory.
+    /// Returns the size of the reservation.
     [[nodiscard]] size_t capacity() const noexcept { return m_capacity; }
+
+    /// Returns the pointer to the end of the memory.
+    [[nodiscard]] uint8_t* end() noexcept { return &m_data[m_size]; }
 
     /// Grows the memory to the given size. The extent is filled with zeros.
     ///
-    /// @param new_size  New memory size. Must be larger than the current size and multiple of 32.
+    /// @param new_size  New memory size. Must be larger than the current size, a multiple of 32
+    ///                  and, up to MAX_MEMORY_SIZE, at most the capacity.
     void grow(size_t new_size) noexcept
     {
         // Restriction for future changes. EVM always has memory size as multiple of 32 bytes.
@@ -130,14 +137,13 @@ public:
         // Allow only growing memory. Include hint for optimizing compiler.
         INTX_REQUIRE(new_size > m_size);
 
-        if (new_size > m_capacity) [[unlikely]]
-            grow_capacity(new_size);
-        else
-            grow_within_capacity(new_size);
-    }
+        abort_unless(new_size <= MAX_MEMORY_SIZE, "EVM memory above 64 MiB");
+        assert(new_size <= m_capacity);
 
-    /// Virtually clears the memory by setting its size to 0. The capacity stays unchanged.
-    void clear() noexcept { m_size = 0; }
+        asan_unpoison(&m_data[m_size], new_size - m_size);
+        std::memset(aligned_at(m_size), 0, new_size - m_size);
+        m_size = new_size;
+    }
 };
 
 /// Generic execution state for generic instructions implementations.
@@ -168,9 +174,6 @@ public:
     /// The frame's state-gas counters (EIP-8037).
     StateGas state_gas;
 
-    /// Stack space allocation.
-    ///
-    /// This is the last field to make other fields' offsets of reasonable values.
     StackSpace stack_space;
 
     ExecutionState() noexcept = default;
@@ -185,14 +188,14 @@ public:
         state_gas{{.left = message.state_gas}}
     {}
 
-    /// Resets the contents of the ExecutionState so that it could be reused.
+    /// Resets the state for a new execution, except the stack space and the memory:
+    /// VMContext::acquire_execution_state() sets them.
     void reset(const evmc_message& message, evmc_revision revision,
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
         bytes_view _code) noexcept
     {
         gas_refund = 0;
         state_gas = {{.left = message.state_gas}};
-        memory.clear();
         msg = &message;
         host = {host_interface, host_ctx};
         rev = revision;
