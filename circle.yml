@@ -43,7 +43,7 @@ executors:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
   linux-gcc-min:
     docker:
-      - image: chfast/cpp-build-env:25-gcc-12
+      - image: chfast/cpp-build-env:26-gcc-13
     resource_class: small
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 2

@@ -43,7 +43,7 @@ struct HexOrFileValidator : CLI::Validator
 {
     HexOrFileValidator() : Validator{"HEX|@FILE"}
     {
-        func_ = [](const std::string& str) -> std::string {
+        func_ = [](const std::string& str) static -> std::string {
             if (str.starts_with('@'))
                 return CLI::ExistingFile(str.substr(1));
             if (!evmc::validate_hex(str))
@@ -122,7 +122,7 @@ int exec_t8n_cmd(evmc::VM& vm, evmone::VMContext& vm_ctx, const T8nOptions& opts
     std::ofstream out_body;
     std::ofstream trace_file;
 
-    const auto bind_stream = [](auto& s, const fs::path& p) -> decltype(&s) {
+    const auto bind_stream = [](auto& s, const fs::path& p) static -> decltype(&s) {
         if (p.empty())
             return nullptr;
         s.open(p);

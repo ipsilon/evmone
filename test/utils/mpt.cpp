@@ -161,7 +161,7 @@ bytes MPTNode::encode() const  // NOLINT(misc-no-recursion)
 {
     static constexpr uint8_t EMPTY = 0x80;  // encoded empty child
 
-    static constexpr auto shorten = [](bytes&& b) {
+    static constexpr auto shorten = [](bytes&& b) static {
         return (b.size() < 32) ? std::move(b) : rlp::encode(keccak256(b));
     };
 

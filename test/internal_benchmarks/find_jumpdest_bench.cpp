@@ -32,8 +32,8 @@ template <typename T>
 inline T lower_bound(const std::pair<T, T>* begin, size_t size, T offset) noexcept
 {
     const auto end = begin + size;
-    const auto it = std::lower_bound(
-        begin, end, offset, [](std::pair<int, int> p, int v) noexcept { return p.first < v; });
+    const auto it = std::lower_bound(begin, end, offset,
+        [](std::pair<int, int> p, int v) static noexcept { return p.first < v; });
     return (it != end && it->first == offset) ? it->second : T(-1);
 }
 
@@ -85,7 +85,7 @@ struct map_builder
 };
 
 template <typename T>
-const std::array<std::pair<T, T>, jumpdest_map_size> map_builder<T>::map = [] noexcept {
+const std::array<std::pair<T, T>, jumpdest_map_size> map_builder<T>::map = [] static noexcept {
     auto m = std::array<std::pair<T, T>, jumpdest_map_size>{};
     for (size_t i = 0; i < m.size(); ++i)
         m[i] = {static_cast<T>(2 * i + 1), static_cast<T>(2 * i + 2)};
@@ -193,7 +193,7 @@ struct split_map_builder
 };
 
 template <typename T>
-const split_map<T> split_map_builder<T>::map = [] noexcept {
+const split_map<T> split_map_builder<T>::map = [] static noexcept {
     auto m = split_map<T>{};
     for (size_t i = 0; i < m.key.size(); ++i)
     {

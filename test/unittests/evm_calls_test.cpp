@@ -291,7 +291,7 @@ TEST_P(evm, call_output)
     host.accounts[{}].set_balance(1);
     host.call_result.output_data = call_output;
     host.call_result.output_size = sizeof(call_output);
-    host.call_result.release = [](const evmc_result* r) {
+    host.call_result.release = [](const evmc_result* r) static {
         result_is_correct = r->output_size == sizeof(call_output) && r->output_data == call_output;
     };
 
