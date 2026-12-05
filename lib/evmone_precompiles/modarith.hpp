@@ -117,6 +117,83 @@ EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
 
 /// The Montgomery squaring kernel for m = P256_FIELD_PRIME.
 [[gnu::visibility("hidden")]] extern decltype(&sqr_mont_256_generic) sqr_mont_256_p256;
+
+// NOLINTBEGIN(hicpp-no-assembler)
+
+/// Computes x + y mod P256_FIELD_PRIME. Requires x, y < P256_FIELD_PRIME.
+[[gnu::always_inline]] inline intx::uint256 modadd_p256(
+    const intx::uint256& x, const intx::uint256& y) noexcept
+{
+    // The difference d = s − p for the sum s, and c = −carry of s minus the borrow of d, which
+    // borrows only if s < p: then s is the result, otherwise d.
+    static constexpr uint64_t P1 = P256_FIELD_PRIME[1];
+    static constexpr uint64_t P3 = P256_FIELD_PRIME[3];
+    uint64_t s0 = x[0];
+    uint64_t s1 = x[1];
+    uint64_t s2 = x[2];
+    uint64_t s3 = x[3];
+    uint64_t c = 0;
+    uint64_t d0 = 0;
+    uint64_t d1 = 0;
+    uint64_t d2 = 0;
+    uint64_t d3 = 0;
+    asm("addq %[y0], %[s0]\n\t"
+        "adcq %[y1], %[s1]\n\t"
+        "adcq %[y2], %[s2]\n\t"
+        "adcq %[y3], %[s3]\n\t"
+        "sbbq %[c], %[c]\n\t"
+        "movq %[s0], %[d0]\n\t"
+        "subq $-1, %[d0]\n\t"
+        "movq %[s1], %[d1]\n\t"
+        "sbbq %[p1], %[d1]\n\t"
+        "movq %[s2], %[d2]\n\t"
+        "sbbq $0, %[d2]\n\t"
+        "movq %[s3], %[d3]\n\t"
+        "sbbq %[p3], %[d3]\n\t"
+        "sbbq $0, %[c]\n\t"
+        "cmovncq %[d0], %[s0]\n\t"
+        "cmovncq %[d1], %[s1]\n\t"
+        "cmovncq %[d2], %[s2]\n\t"
+        "cmovncq %[d3], %[s3]"
+        : [s0] "+&r"(s0), [s1] "+&r"(s1), [s2] "+&r"(s2), [s3] "+&r"(s3), [c] "=&r"(c),
+        [d0] "=&r"(d0), [d1] "=&r"(d1), [d2] "=&r"(d2), [d3] "=&r"(d3)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]), [p1] "m"(P1), [p3] "m"(P3)
+        : "cc");
+    return {s0, s1, s2, s3};
+}
+
+/// Computes x − y mod P256_FIELD_PRIME. Requires x, y < P256_FIELD_PRIME.
+[[gnu::always_inline]] inline intx::uint256 modsub_p256(
+    const intx::uint256& x, const intx::uint256& y) noexcept
+{
+    // Adds p⋅m for the borrow mask m: the words of p⋅m are m, m mod 2³², 0 and −(m mod 2³²).
+    uint64_t d0 = x[0];
+    uint64_t d1 = x[1];
+    uint64_t d2 = x[2];
+    uint64_t d3 = x[3];
+    uint64_t m = 0;
+    uint64_t t = 0;
+    uint64_t t3 = 0;
+    asm("subq %[y0], %[d0]\n\t"
+        "sbbq %[y1], %[d1]\n\t"
+        "sbbq %[y2], %[d2]\n\t"
+        "sbbq %[y3], %[d3]\n\t"
+        "sbbq %[m], %[m]\n\t"
+        "movl %k[m], %k[t]\n\t"
+        "movq %[t], %[t3]\n\t"
+        "negq %[t3]\n\t"
+        "addq %[m], %[d0]\n\t"
+        "adcq %[t], %[d1]\n\t"
+        "adcq $0, %[d2]\n\t"
+        "adcq %[t3], %[d3]"
+        : [d0] "+&r"(d0), [d1] "+&r"(d1), [d2] "+&r"(d2), [d3] "+&r"(d3), [m] "=&r"(m),
+        [t] "=&r"(t), [t3] "=&r"(t3)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3])
+        : "cc");
+    return {d0, d1, d2, d3};
+}
+
+// NOLINTEND(hicpp-no-assembler)
 #endif
 
 /// Computes the Montgomery product x⋅y⋅R⁻¹ % mod for R = 2^(64⋅N) of N-word UintT, portably.
@@ -589,15 +666,35 @@ public:
     }
 
     /// Performs a modular addition.
+#ifdef __x86_64__
+    [[gnu::always_inline]]
+#endif
     constexpr UintT add(const UintT& x, const UintT& y) const noexcept
     {
+#ifdef __x86_64__
+        if constexpr (std::is_same_v<UintT, intx::uint256>)
+        {
+            if (!std::is_constant_evaluated() && mod_ == P256_FIELD_PRIME)
+                return modadd_p256(x, y);
+        }
+#endif
         // Using generic procedure is fine for Montgomery forms.
         return modadd(x, y, mod_);
     }
 
     /// Performs a modular subtraction.
+#ifdef __x86_64__
+    [[gnu::always_inline]]
+#endif
     constexpr UintT sub(const UintT& x, const UintT& y) const noexcept
     {
+#ifdef __x86_64__
+        if constexpr (std::is_same_v<UintT, intx::uint256>)
+        {
+            if (!std::is_constant_evaluated() && mod_ == P256_FIELD_PRIME)
+                return modsub_p256(x, y);
+        }
+#endif
         // Using generic procedure is fine for Montgomery forms.
         return modsub(x, y, mod_);
     }
