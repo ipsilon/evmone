@@ -17,9 +17,10 @@
 .LC_C3: .quad 0x00000000fffffffe
 
     .text
+    .p2align 6
+.Lplace_start:
     .globl p256_mul_mont
     .type p256_mul_mont, @function
-    .p2align 5
 p256_mul_mont:
     // T: t0=r8 t1=r9 t2=r10 t3=r11 t4=rbx t5=rbp t6=rsi t7=rcx; x = r12-r15; tmp = rax, rdi.
     // Each row's new top word is zeroed first and doubles as the zero operand.
@@ -168,4 +169,5 @@ p256_mul_mont:
     pop rbx
     ret
     .size p256_mul_mont, .-p256_mul_mont
+    .skip 1024 - (. - .Lplace_start), 0xcc
     .section .note.GNU-stack,"",@progbits

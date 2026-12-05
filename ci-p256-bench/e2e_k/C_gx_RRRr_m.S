@@ -11,9 +11,10 @@
 .LC_M1: .quad -1
 
     .text
+    .p2align 6
+.Lplace_start:
     .globl p256_mul_mont
     .type p256_mul_mont, @function
-    .p2align 5
 p256_mul_mont:
     push rbx
     push rbp
@@ -151,4 +152,5 @@ p256_mul_mont:
     pop rbx
     ret
     .size p256_mul_mont, .-p256_mul_mont
+    .skip 1024 - (. - .Lplace_start), 0xcc
     .section .note.GNU-stack,"",@progbits

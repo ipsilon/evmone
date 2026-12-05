@@ -36,8 +36,11 @@ namespace
 {
 // EXP_P256_ABS: 0 = the committed row helpers, 1 and 2 = the building blocks of C-gx-RRRr-m
 // and S-xe-aa.
-// Aligned as the reference kernels.
-EVMONE_NOCF_CHECK [[maybe_unused, gnu::noinline, gnu::aligned(32)]] intx::uint256
+// Aligned as the reference kernels, or to EXP_P256_ALIGN bytes.
+#ifndef EXP_P256_ALIGN
+#define EXP_P256_ALIGN 32
+#endif
+EVMONE_NOCF_CHECK [[maybe_unused, gnu::noinline, gnu::aligned(EXP_P256_ALIGN)]] intx::uint256
 mul_mont_256_p256_adx(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256&, uint64_t) noexcept
 {

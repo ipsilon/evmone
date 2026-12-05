@@ -63,13 +63,19 @@ set_source_files_properties(
     COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU>:-fno-ipa-cp-clone>
 )
 
-# Experiment: an external P-256 asm kernel (EXP_P256_ASM=<path to .S>).
+# Experiment: an external P-256 asm kernel (EXP_P256_ASM=<path to .S>), the asm building blocks
+# (EXP_P256_ABS=<n>, see mul_mont_p256.cpp) and the alignment of the kernel (EXP_P256_ALIGN).
+# Defined for mul_mont_p256.cpp only, so that a variant rebuilds one file.
+set(exp_p256_defs "")
 if(EXP_P256_ASM)
     enable_language(ASM)
     target_sources(evmone_precompiles PRIVATE ${EXP_P256_ASM})
-    target_compile_definitions(evmone_precompiles PRIVATE EXP_P256_ASM)
+    list(APPEND exp_p256_defs EXP_P256_ASM)
 endif()
-# Experiment: the asm building blocks (EXP_P256_ABS=<n>, see mul_mont_p256.cpp).
 if(EXP_P256_ABS)
-    target_compile_definitions(evmone_precompiles PRIVATE EXP_P256_ABS=${EXP_P256_ABS})
+    list(APPEND exp_p256_defs EXP_P256_ABS=${EXP_P256_ABS})
 endif()
+if(EXP_P256_ALIGN)
+    list(APPEND exp_p256_defs EXP_P256_ALIGN=${EXP_P256_ALIGN})
+endif()
+set_source_files_properties(mul_mont_p256.cpp PROPERTIES COMPILE_DEFINITIONS "${exp_p256_defs}")
