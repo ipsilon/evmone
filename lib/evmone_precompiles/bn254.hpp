@@ -93,6 +93,12 @@ using ExtPoint = ecc::AffinePoint<E2>;
 /// Returns true if y² == x³ + 3.
 bool validate(const AffinePoint& pt) noexcept;
 
+/// Computes P + Q for the points P and Q given in `in` by the big-endian 32-byte x and y
+/// coordinates of each, with (0, 0) for the point at infinity (EIP-196). Writes the sum to `out` in
+/// the same encoding. Returns false, writing nothing, if a coordinate is not below the field prime
+/// or a point is not on the curve.
+bool add(std::span<uint8_t, 64> out, std::span<const uint8_t, 128> in) noexcept;
+
 /// Scalar multiplication in bn254 curve group.
 ///
 /// Computes [c]P for a point in affine coordinate on the bn254 curve,

@@ -64,6 +64,69 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
 }
 }  // namespace
 
+bool add(std::span<uint8_t, 64> out, std::span<const uint8_t, 128> in) noexcept
+{
+    // The arithmetic is on the plain values: for plain a and b the Montgomery multiplication gives
+    // a⋅b⋅R⁻¹, which the formulas below make up for.
+    static constexpr ModArith<uint256> ARITH{Curve::FIELD_PRIME};
+    static constexpr auto& P = Curve::FIELD_PRIME;
+
+    const auto x1 = be::unsafe::load<uint256>(&in[0]);
+    const auto y1 = be::unsafe::load<uint256>(&in[32]);
+    const auto x2 = be::unsafe::load<uint256>(&in[64]);
+    const auto y2 = be::unsafe::load<uint256>(&in[96]);
+    if (x1 >= P || y1 >= P || x2 >= P || y2 >= P) [[unlikely]]
+        return false;
+
+    // y² = x³ + 3 multiplied by R⁻²: (y²⋅R⁻¹)⋅R⁻¹ = (x²⋅R⁻¹)⋅x⋅R⁻¹ + 3⋅R⁻².
+    static constexpr auto B_R2 = ARITH.from_internal(ARITH.from_internal(3));
+    const auto is_valid = [](const uint256& x, const uint256& y) noexcept {
+        return ARITH.from_internal(ARITH.mul(y, y)) ==
+                   ARITH.add(ARITH.mul(ARITH.mul(x, x), x), B_R2) ||
+               (x == 0 && y == 0);
+    };
+    if (!is_valid(x1, y1) || !is_valid(x2, y2)) [[unlikely]]
+        return false;
+
+    if (x1 == 0 && y1 == 0)
+    {
+        std::ranges::copy(in.subspan<64, 64>(), out.begin());
+        return true;
+    }
+    if (x2 == 0 && y2 == 0)
+    {
+        std::ranges::copy(in.subspan<0, 64>(), out.begin());
+        return true;
+    }
+
+    auto dx = ARITH.sub(x2, x1);
+    auto dy = ARITH.sub(y2, y1);
+    if (dx == 0)
+    {
+        if (dy != 0)  // For opposite points return the point at infinity.
+        {
+            std::ranges::fill(out, uint8_t{0});
+            return true;
+        }
+
+        // For coincident points the slope of the tangent line: 3x²/(2y), with x² = x⋅(x⋅R)⋅R⁻¹.
+        const auto xx = ARITH.mul(x1, ARITH.to_internal(x1));
+        dy = ARITH.add(ARITH.add(xx, xx), xx);
+        dx = ARITH.add(y1, y1);
+        assert(dx != 0);  // 2-torsion (y=0): unreachable for prime-order curves.
+    }
+
+    // The slope dy/dx is the inverse of dx scaled by dy. The Montgomery multiplication by
+    // slope⋅R is the plain multiplication by the slope.
+    const auto slope = modinv_scaled(dx, dy, P);
+    const auto slope_r = ARITH.to_internal(slope);
+    const auto xr = ARITH.sub(ARITH.sub(ARITH.mul(slope_r, slope), x1), x2);
+    const auto yr = ARITH.sub(ARITH.mul(slope_r, ARITH.sub(x1, xr)), y1);
+    be::unsafe::store(&out[0], xr);
+    be::unsafe::store(&out[32], yr);
+    return true;
+}
+
 AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
 {
 #ifdef __x86_64__

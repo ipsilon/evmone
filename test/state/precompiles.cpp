@@ -494,20 +494,9 @@ ExecutionResult ecadd_execute(const uint8_t* input, size_t input_size, uint8_t* 
     if (input_size != 0)
         std::memcpy(input_buffer, input, std::min(input_size, std::size(input_buffer)));
 
-    const auto input_span = std::span{input_buffer};
-
-    using namespace crypto::bn254;
-
-    const auto p = AffinePoint::from_bytes(input_span.subspan<0, 64>());
-    const auto q = AffinePoint::from_bytes(input_span.subspan<64, 64>());
-    if (!p.has_value() || !q.has_value()) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-    if (!validate(*p) || !validate(*q)) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    const auto res = crypto::ecc::add_affine(*p, *q);
     const std::span<uint8_t, 64> output_span{output, 64};
-    res.to_bytes(output_span);
+    if (!crypto::bn254::add(output_span, input_buffer)) [[unlikely]]
+        return {EVMC_PRECOMPILE_FAILURE, 0};
     return {EVMC_SUCCESS, output_span.size()};
 }
 
