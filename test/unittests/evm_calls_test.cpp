@@ -6,6 +6,8 @@
 
 #include "evm_fixture.hpp"
 #include <evmone/create_address.hpp>
+#include <evmone/execution_state.hpp>
+#include <csignal>
 
 using namespace evmc::literals;
 using namespace evmone::test;
@@ -906,4 +908,86 @@ TEST_P(evm, vm_context_nested_call)
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
+}
+
+TEST_P(evm, vm_context_nested_call_memory_reuse)
+{
+    // The execution nested in the CALL places its stack and memory where the memory of the first
+    // execution ends. After the CALL, the memory of the first execution grows over them and must
+    // read zeros.
+    struct ReentrantHost : evmc::MockedHost
+    {
+        evmc::VM* vm = nullptr;
+        evmone::VMContext* vm_ctx = nullptr;
+        // Writes 0xfe to the bottom of the stack and to the first memory word.
+        const bytecode code = push(0xfe) + mstore(0, 0xfe);
+        evmc::Result result;
+
+        evmc::Result call(const evmc_message& call_msg) noexcept override
+        {
+            result = vm->execute(*vm_ctx, *this, EVMC_BYZANTIUM,
+                {.depth = call_msg.depth, .gas = 100'000}, code.data(), code.size());
+            return MockedHost::call(call_msg);
+        }
+    };
+
+    ReentrantHost reentrant_host;
+    reentrant_host.vm = &vm;
+    reentrant_host.vm_ctx = vm_ctx.get();
+
+    // With one word of memory over the CALL, reads the words where the stack and the memory of the
+    // nested execution start.
+    const auto code = mstore(0, 1) + call(0) + OP_POP + mload(32) +
+                      mload(32 + evmone::StackSpace::SIZE) + OP_OR + ret_top();
+    msg.gas = 100'000;
+    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(0);
+    EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
+}
+
+TEST_P(evm, vm_context_call_returns_excess_gas)
+{
+    // The host returns more gas than the CALL gives. The memory the gas pays for then exceeds
+    // the reservation, which the gas of the execution bounds.
+    host.call_result.gas_left = int64_t{1} << 40;
+    const auto code = call(0) + OP_POP + mstore(16 << 20, 0);
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            execute(1'000'000, code);
+        },
+        "evmone: EVM memory above 64 MiB or its reservation");
+}
+
+TEST_P(evm, vm_context_nested_call_at_same_depth)
+{
+    // While the execution waits for its CALL, the host executes the same VM in the same VM context
+    // at the depth of the execution, not at a greater one.
+    struct ReentrantHost : evmc::MockedHost
+    {
+        evmc::VM* vm = nullptr;
+        evmone::VMContext* vm_ctx = nullptr;
+
+        evmc::Result call(const evmc_message& call_msg) noexcept override
+        {
+            return vm->execute(*vm_ctx, *this, EVMC_BYZANTIUM,
+                {.depth = call_msg.depth - 1, .gas = 100'000}, nullptr, 0);
+        }
+    };
+
+    ReentrantHost reentrant_host;
+    reentrant_host.vm = &vm;
+    reentrant_host.vm_ctx = vm_ctx.get();
+
+    const bytecode code = call(0);
+    msg.gas = 100'000;
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+        },
+        "evmone: nested execution at the same or lower depth");
 }
