@@ -10,22 +10,31 @@ namespace evmone::crypto::bn254
 {
 namespace
 {
-/// Multiplies `fr` by the value of the line at the point (x, y), see Line.
-constexpr void mul_by_line(Fq12& fr, const Line& line, const Fq& x, const Fq& y) noexcept
+/// Multiplies the Fq^6 element a by b0 + b1·v (Beuchat et al., ePrint 2010/354, Algorithm 15).
+constexpr Fq6 mul_by_01(const Fq6& a, const Fq2& b0, const Fq2& b1) noexcept
 {
-    const Fq12 f = fr;
+    const auto& [a0, a1, a2] = a;
+    const auto t0 = a0 * b0;
+    const auto t1 = a1 * b1;
+    // The paper computes a2·b1 as (a1 + a2)·b1 − t1.
+    return {a2 * b1 * ksi + t0, (a0 + a1) * (b0 + b1) - t0 - t1, a2 * b0 + t1};
+}
 
-    const auto& [t0, t1, t2] = line;
-    const auto t0y = t0 * y;
-    const auto t1x = t1 * x;
-    const auto t2ksi = t2 * ksi;
+/// Multiplies `f` by the value of the line at the point (x, y), see Line
+/// (Beuchat et al., ePrint 2010/354, Algorithm 21).
+constexpr void mul_by_line(Fq12& f, const Line& line, const Fq& x, const Fq& y) noexcept
+{
+    // The line value is b0 + b1·w with b0 = line.t0·y and b1 = line.t1·x + line.t2·v.
+    const auto b0 = line.t0 * y;
+    const auto b10 = line.t1 * x;
+    const auto& b11 = line.t2;
 
-    fr[0][0] = f[0][0] * t0y + f[1][2] * t1x * ksi + f[1][1] * t2ksi;
-    fr[0][1] = f[0][1] * t0y + f[1][0] * t1x + f[1][2] * t2ksi;
-    fr[0][2] = f[0][2] * t0y + f[1][1] * t1x + f[1][0] * t2;
-    fr[1][0] = f[1][0] * t0y + f[0][0] * t1x + f[0][2] * t2ksi;
-    fr[1][1] = f[1][1] * t0y + f[0][1] * t1x + f[0][0] * t2;
-    fr[1][2] = f[1][2] * t0y + f[0][2] * t1x + f[0][1] * t2;
+    const auto& [a0, a1] = f;
+    const Fq6 t0{a0[0] * b0, a0[1] * b0, a0[2] * b0};  // Algorithm 14
+    const auto t1 = mul_by_01(a1, b10, b11);
+    // The paper's step 4 misprints the sum t2 = b0 + b1 as (b0 + b10)·v + b11·v.
+    const auto c1 = mul_by_01(a0 + a1, b0 + b10, b11) - t0 - t1;
+    f = {t0 + GAMMA * t1, c1};
 }
 
 /// The signed digits of the ate loop count 6x+2 = 29793968203157093288, most significant first,
