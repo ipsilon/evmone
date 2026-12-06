@@ -247,49 +247,65 @@ constexpr UintT mul_mont_generic(
     return static_cast<UintT>(t);
 }
 
+/// Performs a modular addition word by word, I being the word indices.
+/// Requires x < mod and y < mod.
+template <typename UintT, size_t... I>
+[[gnu::always_inline]] constexpr UintT modadd(
+    const UintT& x, const UintT& y, const UintT& mod, std::index_sequence<I...>) noexcept
+{
+    // The words are separate variables, not loops over arrays, so that GCC keeps them in registers
+    // instead of copying the values through memory.
+    uint64_t s[sizeof...(I)];
+    uint64_t d[sizeof...(I)];
+    bool carry = false;  // TODO: cannot overflow if modulus is sparse (e.g. 255 bits).
+    bool borrow = false;
+    ((std::tie(s[I], carry) = intx::addc(x[I], y[I], carry)), ...);
+    ((std::tie(d[I], borrow) = intx::subc(s[I], mod[I], borrow)), ...);
+    // Select with a mask: GCC compiles a conditional select to branches, which mispredict.
+    const auto mask = uint64_t{0} - (!carry && borrow);
+    return UintT{(d[I] ^ ((s[I] ^ d[I]) & mask))...};
+}
+
 /// Performs a modular addition. Requires x < mod and y < mod.
 template <typename UintT>
-constexpr UintT modadd(const UintT& x, const UintT& y, const UintT& mod) noexcept
+[[gnu::always_inline]] constexpr UintT modadd(
+    const UintT& x, const UintT& y, const UintT& mod) noexcept
 {
     assert(x < mod);
     assert(y < mod);
-    // The words are separate variables, not loops over arrays, so that GCC keeps them in
-    // registers instead of copying the values through memory.
-    return [&]<size_t... I>(std::index_sequence<I...>) {
-        uint64_t s[sizeof...(I)];
-        uint64_t d[sizeof...(I)];
-        bool carry = false;  // TODO: cannot overflow if modulus is sparse (e.g. 255 bits).
-        bool borrow = false;
-        ((std::tie(s[I], carry) = intx::addc(x[I], y[I], carry)), ...);
-        ((std::tie(d[I], borrow) = intx::subc(s[I], mod[I], borrow)), ...);
-        // Select with a mask: GCC compiles a conditional select to branches, which mispredict.
-        const auto mask = uint64_t{0} - (!carry && borrow);
-        return UintT{(d[I] ^ ((s[I] ^ d[I]) & mask))...};
-    }(std::make_index_sequence<UintT::num_words>{});
+    return modadd(x, y, mod, std::make_index_sequence<UintT::num_words>{});
+}
+
+/// Performs a modular subtraction word by word, I being the word indices.
+/// Requires x < mod and y < mod.
+template <typename UintT, size_t... I>
+[[gnu::always_inline]] constexpr UintT modsub(
+    const UintT& x, const UintT& y, const UintT& mod, std::index_sequence<I...>) noexcept
+{
+    // Written word by word for GCC, as modadd().
+    uint64_t d[sizeof...(I)];
+    bool borrow = false;
+    ((std::tie(d[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
+    auto mask = uint64_t{0} - borrow;
+#if defined(__clang__)
+    // With a constant modulus, Clang makes the masked words a select, which the x86 backend
+    // turns into a mispredicting branch in loops.
+    if (!std::is_constant_evaluated())
+        asm("" : "+r"(mask));
+#endif
+    bool carry = false;
+    ((std::tie(d[I], carry) = intx::addc(d[I], mod[I] & mask, carry)), ...);
+    return UintT{d[I]...};
 }
 
 /// Performs a modular subtraction. Requires x < mod and y < mod.
 template <typename UintT>
-constexpr UintT modsub(const UintT& x, const UintT& y, const UintT& mod) noexcept
+[[gnu::always_inline]] constexpr UintT modsub(
+    const UintT& x, const UintT& y, const UintT& mod) noexcept
 {
     assert(x < mod);
     assert(y < mod);
-    // Written word by word for GCC, as modadd().
-    return [&]<size_t... I>(std::index_sequence<I...>) {
-        uint64_t d[sizeof...(I)];
-        bool borrow = false;
-        ((std::tie(d[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
-        auto mask = uint64_t{0} - borrow;
-#if defined(__clang__)
-        // With a constant modulus, Clang makes the masked words a select, which the x86 backend
-        // turns into a mispredicting branch in loops.
-        if (!std::is_constant_evaluated())
-            asm("" : "+r"(mask));
-#endif
-        bool carry = false;
-        ((std::tie(d[I], carry) = intx::addc(d[I], mod[I] & mask, carry)), ...);
-        return UintT{d[I]...};
-    }(std::make_index_sequence<UintT::num_words>{});
+    return modsub(x, y, mod, std::make_index_sequence<UintT::num_words>{});
 }
 
 // The safegcd values are signed integers, shifted and masked in two's complement (C++20).
