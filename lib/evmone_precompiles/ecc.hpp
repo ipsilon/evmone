@@ -727,7 +727,7 @@ constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
 /// Not constant-time. See mul() for details.
 /// The implementation is the interleaving method with the width-w NAFs of u and v: Algorithm 3.51
 /// from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography",
-/// Springer 2004. The width for u follows from N; the width for v is 5, with the odd multiples of Q
+/// Springer 2004. The width for u follows from N; the width for v is 6, with the odd multiples of Q
 /// computed here by co-Z additions (see odd_multiples_co_z()).
 template <typename Curve, size_t N>
 JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
@@ -736,7 +736,7 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
 {
     static constexpr int WP = std::bit_width(N) + 1;
     static_assert(N == size_t{1} << (WP - 2));
-    static constexpr int WQ = 5;
+    static constexpr int WQ = 6;
 
     // The odd multiples of Q in the Chudnovsky coordinates: Jacobian with Z² and Z³.
     static constexpr size_t NQ = size_t{1} << (WQ - 2);
