@@ -949,8 +949,8 @@ constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(const SignedScalar<UIntT>
 ///
 /// Not constant-time. See mul() for details.
 /// The scalars are decomposed into k₁ + k₂⋅λ (see decompose()), so that the interleaving method of
-/// the msm() with the odd multiples of Q computed in Jacobian coordinates runs over half of the
-/// bits for P, φ(P), Q and φ(Q).
+/// the msm() runs over half of the bits for P, φ(P), Q and φ(Q). It runs on the curve of the odd
+/// multiples of Q with a common Z (see odd_multiples_common_z()).
 template <typename Curve, size_t N>
 JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     const std::array<AffinePoint<Curve>, N>& p_multiples,
@@ -961,35 +961,18 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     static_assert(N == size_t{1} << (WP - 2));
     static constexpr int WQ = 5;
 
-    // The odd multiples of Q and φ(Q) in the Chudnovsky coordinates: Jacobian with Z² and Z³.
+    // The odd multiples of Q and φ(Q) with the common Z coordinate z. φ commutes with the
+    // isomorphism of odd_multiples_common_z(), which maps the multiples of P to (x⋅z², y⋅z³).
+    static constexpr size_t NQ = size_t{1} << (WQ - 2);
     using FE = Curve::Fp;
-    struct ChudnovskyPoint
-    {
-        JacobianPoint<Curve> p;
-        FE zz;
-        FE zzz;
-    };
     assert(q != 0);
-    std::array<ChudnovskyPoint, size_t{1} << (WQ - 2)> q_multiples;
-    q_multiples[0] = {JacobianPoint<Curve>{q}, FE::one(), FE::one()};
-    const auto q2 = dbl(q_multiples[0].p);
-    const auto q2_zz = sqr(q2.z);
-    const auto q2_zzz = q2_zz * q2.z;
-    for (size_t i = 1; i < q_multiples.size(); ++i)
-    {
-        auto& m = q_multiples[i];
-        m.p = add(q_multiples[i - 1].p, q2, q2_zz, q2_zzz);
-        m.zz = sqr(m.p.z);
-        m.zzz = m.zz * m.p.z;
-    }
-    // φ(X, Y, Z) = (βX, Y, Z).
+    const auto [q_multiples, z] = odd_multiples_common_z<Curve, NQ>(q);
     static constexpr auto BETA = std::bit_cast<FE>(Curve::BETA);
-    std::array<ChudnovskyPoint, q_multiples.size()> q_endo_multiples;
-    for (size_t i = 0; i < q_multiples.size(); ++i)
-    {
-        const auto& m = q_multiples[i];
-        q_endo_multiples[i] = {{BETA * m.p.x, m.p.y, m.p.z}, m.zz, m.zzz};
-    }
+    std::array<AffinePoint<Curve>, NQ> q_endo_multiples;
+    for (size_t i = 0; i < NQ; ++i)
+        q_endo_multiples[i] = {BETA * q_multiples[i].x, q_multiples[i].y};
+    const auto zz = sqr(z);
+    const auto zzz = zz * z;
 
     const auto [u1, u2] = decompose<Curve>(u);
     const auto [v1, v2] = decompose<Curve>(v);
@@ -1012,23 +995,24 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
         ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
         std::swap(r, next);
     };
-    const auto add_q_multiple = [&](const auto& multiples, int d) {
-        if (d > 0)
-        {
-            const auto& m = multiples[static_cast<size_t>(d / 2)];
-            update([&](const auto& a) { return add(a, m.p, m.zz, m.zzz); });
-        }
-        else if (d < 0)
-        {
-            const auto& m = multiples[static_cast<size_t>(-d / 2)];
-            update([&](const auto& a) { return add(a, -m.p, m.zz, m.zzz); });
-        }
-    };
-    const auto add_p_multiple = [&](const std::array<AffinePoint<Curve>, N>& multiples, int d) {
+    const auto add_q_multiple = [&](const std::array<AffinePoint<Curve>, NQ>& multiples, int d) {
         if (d > 0)
             update([&](const auto& a) { return add(a, multiples[static_cast<size_t>(d / 2)]); });
         else if (d < 0)
             update([&](const auto& a) { return add(a, -multiples[static_cast<size_t>(-d / 2)]); });
+    };
+    // The multiples of P mapped to the curve of the multiples of Q.
+    const auto add_p_multiple = [&](const std::array<AffinePoint<Curve>, N>& multiples, int d) {
+        const auto map = [&](const AffinePoint<Curve>& m) {
+            return AffinePoint<Curve>{m.x * zz, m.y * zzz};
+        };
+        if (d > 0)
+            update(
+                [&](const auto& a) { return add(a, map(multiples[static_cast<size_t>(d / 2)])); });
+        else if (d < 0)
+            update([&](const auto& a) {
+                return add(a, map(-multiples[static_cast<size_t>(-d / 2)]));
+            });
     };
 
     for (; i != 0; --i)
@@ -1039,6 +1023,7 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
         add_p_multiple(p_multiples, u1_naf[i - 1]);
         add_p_multiple(p_endo_multiples, u2_naf[i - 1]);
     }
+    r->z = r->z * z;
     return *r;
 }
 
