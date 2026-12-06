@@ -45,6 +45,8 @@ public:
     {
         assert(size % 32 == 0);
         abort_unless(m_data != nullptr, "out of memory");
+        // The executions unpoison their stack spaces and memories while they run.
+        asan_poison(m_data.get(), size);
     }
 
     /// Returns the pointer to the segment's memory, aligned to 32 bytes.

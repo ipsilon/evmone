@@ -80,9 +80,6 @@ constexpr size_t MAX_MEMORY_SIZE = size_t{64} << 20;
 /// so the memory never moves.
 class Memory
 {
-    /// The size of the AddressSanitizer red zone after the end of the memory.
-    static constexpr size_t ASAN_REDZONE_SIZE = 32;
-
     /// The memory data, aligned to 32 bytes.
     // TODO: Use a dedicated byte type for the data, e.g. enum class Byte : uint8_t. Stores through
     // uint8_t or std::byte may alias any object, the memory size included; such stores cannot.
@@ -101,12 +98,6 @@ class Memory
         return std::assume_aligned<alignof(std::max_align_t)>(&m_data[offset]);
     }
 
-    /// Poisons the red zone after the end of the memory, within the reservation.
-    void poison_redzone() noexcept
-    {
-        asan_poison(&m_data[m_size], std::min(ASAN_REDZONE_SIZE, m_capacity - m_size));
-    }
-
 public:
     Memory() noexcept = default;
     Memory(const Memory&) = delete;
@@ -122,7 +113,6 @@ public:
     {
         assert(reinterpret_cast<uintptr_t>(data) % 32 == 0);
         assert(capacity % 32 == 0);
-        poison_redzone();
     }
 
     uint8_t& operator[](size_t index) noexcept { return m_data[index]; }
@@ -153,7 +143,6 @@ public:
         asan_unpoison(&m_data[m_size], new_size - m_size);
         std::memset(aligned_at(m_size), 0, new_size - m_size);
         m_size = new_size;
-        poison_redzone();
     }
 };
 
