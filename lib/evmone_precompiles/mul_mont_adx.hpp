@@ -1044,10 +1044,13 @@ public:
     {
         if constexpr (LAZY)
         {
-            // Select with a mask, as modadd().
-            const auto [d, borrow] = intx::subc(x, M);
-            const auto mask = uint64_t{0} - borrow;
-            return d ^ ((x ^ d) & intx::uint256{mask, mask, mask, mask});
+            // GCC vectorizes the selection in C with 16-byte loads which miss the store forwarding.
+            auto r0 = x[0];
+            auto r1 = x[1];
+            auto r2 = x[2];
+            auto r3 = x[3];
+            adx_rows::final_sub(r0, r1, r2, r3, adx_rows::words(&M[0]));
+            return {r0, r1, r2, r3};
         }
         else
             return ModArith::reduce(x);
