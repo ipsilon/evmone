@@ -528,74 +528,101 @@ struct Regs
         : "cc", "rdx", "memory");
 }
 
-/// Sets t0..t7 to the square x⋅x.
+// clang-format off
+/// The rows of usqr(). Requires x0..x3 in the operands t0, x1, x2, x3, t7 = 0 and CF = OF = 0.
+#define USQR_ROWS                   \
+    "movq %[t0], %%rdx\n\t"         \
+    "mulxq %[x1], %[t1], %[t2]\n\t" \
+    "mulxq %[x2], %[lo], %[t3]\n\t" \
+    "adcxq %[lo], %[t2]\n\t"        \
+    "mulxq %[x3], %[lo], %[t4]\n\t" \
+    "adcxq %[lo], %[t3]\n\t"        \
+    "adcxq %[t7], %[t4]\n\t"        \
+    "movq %[x1], %%rdx\n\t"         \
+    "xorl %k[t5], %k[t5]\n\t"       \
+    "mulxq %[x2], %[lo], %[hi]\n\t" \
+    "adcxq %[lo], %[t3]\n\t"        \
+    "adoxq %[hi], %[t4]\n\t"        \
+    "mulxq %[x3], %[lo], %[hi]\n\t" \
+    "adcxq %[lo], %[t4]\n\t"        \
+    "adoxq %[hi], %[t5]\n\t"        \
+    "adcxq %[t7], %[t5]\n\t"        \
+    "movq %[x2], %%rdx\n\t"         \
+    "mulxq %[x3], %[lo], %[t6]\n\t" \
+    "adcxq %[lo], %[t5]\n\t"        \
+    "adcxq %[t7], %[t6]\n\t"        \
+    "movq %[t0], %%rdx\n\t"         \
+    "mulxq %%rdx, %[t0], %[hi]\n\t" \
+    "adcxq %[t1], %[t1]\n\t"        \
+    "adoxq %[hi], %[t1]\n\t"        \
+    "movq %[x1], %%rdx\n\t"         \
+    "mulxq %%rdx, %[lo], %[hi]\n\t" \
+    "adcxq %[t2], %[t2]\n\t"        \
+    "adoxq %[lo], %[t2]\n\t"        \
+    "adcxq %[t3], %[t3]\n\t"        \
+    "adoxq %[hi], %[t3]\n\t"        \
+    "movq %[x2], %%rdx\n\t"         \
+    "mulxq %%rdx, %[lo], %[hi]\n\t" \
+    "adcxq %[t4], %[t4]\n\t"        \
+    "adoxq %[lo], %[t4]\n\t"        \
+    "adcxq %[t5], %[t5]\n\t"        \
+    "adoxq %[hi], %[t5]\n\t"        \
+    "movq %[x3], %%rdx\n\t"         \
+    "mulxq %%rdx, %[lo], %[hi]\n\t" \
+    "adcxq %[t6], %[t6]\n\t"        \
+    "adoxq %[lo], %[t6]\n\t"        \
+    "adcxq %[t7], %[t7]\n\t"        \
+    "adoxq %[hi], %[t7]"
+// clang-format on
+
+/// Sets t0..t7 to the square x⋅x. With X3_IN_MEMORY, the block reads x[3] from memory at each
+/// use and takes one register less, 13 with RDX.
+template <bool X3_IN_MEMORY = false>
 [[gnu::always_inline]] inline void usqr(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
     uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, Regs& regs,
     const intx::uint256& x) noexcept
 {
-    // The block loads x through the pointer in the register of t6, after the zero idiom: with x as
-    // register inputs, Clang 23 copies the words through the stack first, and the loads before the
-    // xor add 1.5 cycles on Zen 3. x0 is in the register of t0, which only the square x0⋅x0 sets.
-    uint64_t x1 = 0;
-    uint64_t x2 = 0;
-    uint64_t x3 = 0;
+    // The block loads x from memory operands after the zero idiom: with x as register inputs,
+    // Clang 23 copies the words through the stack first, and the loads before the xor add 1.5
+    // cycles on Zen 3. With a pointer to x instead, GCC 15 spills the pointer and reloads it
+    // before the loads of x, a load latency more in a chain of squarings. x0 is in the register
+    // of t0, which only the square x0⋅x0 sets.
     // The cross products xi⋅xj, i < j, are summed in t1..t6 in three rows (t7 stays 0, the carry
     // chains end with CF = OF = 0 because the partial sums fit). Then the ADCX chain doubles
     // t1..t6 into t1..t7 while the ADOX chain adds the squares xi⋅xi: 10 MULX instead of 16.
     // Two ADC chains, one after the other, would be 42 bytes shorter but a cycle slower.
-    asm volatile inline(
-        "xorl %k[t7], %k[t7]\n\t"
-        "movq (%[t6]), %[t0]\n\t"
-        "movq 8(%[t6]), %[x1]\n\t"
-        "movq 16(%[t6]), %[x2]\n\t"
-        "movq 24(%[t6]), %[x3]\n\t"
-        "movq %[t0], %%rdx\n\t"
-        "mulxq %[x1], %[t1], %[t2]\n\t"
-        "mulxq %[x2], %[lo], %[t3]\n\t"
-        "adcxq %[lo], %[t2]\n\t"
-        "mulxq %[x3], %[lo], %[t4]\n\t"
-        "adcxq %[lo], %[t3]\n\t"
-        "adcxq %[t7], %[t4]\n\t"
-        "movq %[x1], %%rdx\n\t"
-        "xorl %k[t5], %k[t5]\n\t"
-        "mulxq %[x2], %[lo], %[hi]\n\t"
-        "adcxq %[lo], %[t3]\n\t"
-        "adoxq %[hi], %[t4]\n\t"
-        "mulxq %[x3], %[lo], %[hi]\n\t"
-        "adcxq %[lo], %[t4]\n\t"
-        "adoxq %[hi], %[t5]\n\t"
-        "adcxq %[t7], %[t5]\n\t"
-        "movq %[x2], %%rdx\n\t"
-        "mulxq %[x3], %[lo], %[t6]\n\t"
-        "adcxq %[lo], %[t5]\n\t"
-        "adcxq %[t7], %[t6]\n\t"
-        "movq %[t0], %%rdx\n\t"
-        "mulxq %%rdx, %[t0], %[hi]\n\t"
-        "adcxq %[t1], %[t1]\n\t"
-        "adoxq %[hi], %[t1]\n\t"
-        "movq %[x1], %%rdx\n\t"
-        "mulxq %%rdx, %[lo], %[hi]\n\t"
-        "adcxq %[t2], %[t2]\n\t"
-        "adoxq %[lo], %[t2]\n\t"
-        "adcxq %[t3], %[t3]\n\t"
-        "adoxq %[hi], %[t3]\n\t"
-        "movq %[x2], %%rdx\n\t"
-        "mulxq %%rdx, %[lo], %[hi]\n\t"
-        "adcxq %[t4], %[t4]\n\t"
-        "adoxq %[lo], %[t4]\n\t"
-        "adcxq %[t5], %[t5]\n\t"
-        "adoxq %[hi], %[t5]\n\t"
-        "movq %[x3], %%rdx\n\t"
-        "mulxq %%rdx, %[lo], %[hi]\n\t"
-        "adcxq %[t6], %[t6]\n\t"
-        "adoxq %[lo], %[t6]\n\t"
-        "adcxq %[t7], %[t7]\n\t"
-        "adoxq %[hi], %[t7]"
-        : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3), [t4] "=&r"(t4),
-        [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi),
-        [x1] "=&r"(x1), [x2] "=&r"(x2), [x3] "=&r"(x3)
-        : "[t6]"(&x[0])
-        : "cc", "rdx", "memory");
+    uint64_t x1 = 0;
+    uint64_t x2 = 0;
+    if constexpr (X3_IN_MEMORY)
+    {
+        asm volatile inline(
+            "xorl %k[t7], %k[t7]\n\t"
+            "movq %[m0], %[t0]\n\t"
+            "movq %[m1], %[x1]\n\t"
+            "movq %[m2], %[x2]\n\t"  //
+            USQR_ROWS
+            : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3), [t4] "=&r"(t4),
+            [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7), [lo] "+&r"(regs.lo),
+            [hi] "+&r"(regs.hi), [x1] "=&r"(x1), [x2] "=&r"(x2)
+            : [m0] "m"(x[0]), [m1] "m"(x[1]), [m2] "m"(x[2]), [x3] "m"(x[3])
+            : "cc", "rdx");
+    }
+    else
+    {
+        uint64_t x3 = 0;
+        asm volatile inline(
+            "xorl %k[t7], %k[t7]\n\t"
+            "movq %[m0], %[t0]\n\t"
+            "movq %[m1], %[x1]\n\t"
+            "movq %[m2], %[x2]\n\t"
+            "movq %[m3], %[x3]\n\t"  //
+            USQR_ROWS
+            : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3), [t4] "=&r"(t4),
+            [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7), [lo] "+&r"(regs.lo),
+            [hi] "+&r"(regs.hi), [x1] "=&r"(x1), [x2] "=&r"(x2), [x3] "=&r"(x3)
+            : [m0] "m"(x[0]), [m1] "m"(x[1]), [m2] "m"(x[2]), [m3] "m"(x[3])
+            : "cc", "rdx");
+    }
 }
 
 /// Adds b0..b3 to a0..a3, the carry goes to c as 0 or 2⁶⁴ − 1.
@@ -613,6 +640,7 @@ struct Regs
         : "cc");
 }
 
+#undef USQR_ROWS
 #undef MUL_ADD_ROW_TOP
 #undef MULX_ADCX_ADOX
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
@@ -778,7 +806,8 @@ namespace sparse_blocks
     uint64_t t5 = 0;
     uint64_t t6 = 0;
     uint64_t t7 = 0;
-    adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    // With the 14-register block, Clang 23 fails to allocate the registers of the doubling.
+    adx::usqr<true>(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
     reduce(t0, t1, t2, t3, t4, t5, t6, t7, adx_rows::words(&m[0]), m_inv);
     return {t4, t5, t6, t7};
 }
