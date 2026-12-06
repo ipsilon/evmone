@@ -760,18 +760,6 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 // SOS takes 20 MULX instead of 24, but in p256verify the two are within 3%.
 inline constexpr bool P256_SOS = true;
 
-// Clang's instrumentation for ASan, for the stack depth in the sanitizer coverage and for the
-// source-based coverage takes a register: the kernels inlined into functions with local variables
-// are then one register short. The build defines EVMONE_COVERAGE for the source-based coverage.
-#ifndef __clang__
-#define EVMONE_INLINE_ADX_KERNELS
-#else
-#if !__has_feature(address_sanitizer) && !__has_feature(coverage_sanitizer) && \
-    !defined(EVMONE_COVERAGE)
-#define EVMONE_INLINE_ADX_KERNELS
-#endif
-#endif
-
 /// The ModArith for the modulus M with the multiplication kernels inlined. Requires the BMI2 and
 /// ADX instructions, except in the constant evaluation.
 template <const intx::uint256& M>

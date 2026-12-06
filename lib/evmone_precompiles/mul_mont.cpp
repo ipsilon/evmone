@@ -32,7 +32,6 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_pm_adx(
     return adx_rows::mul_pm(x, y, m, m_inv);
 }
 
-[[clang::no_sanitize("coverage")]]
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_p256_adx(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {
@@ -46,7 +45,6 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_p256_adx(
         return p256_blocks::mul_cios(x, y);
 }
 
-[[clang::no_sanitize("coverage")]]
 EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_p256_adx(
     const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept
 {
