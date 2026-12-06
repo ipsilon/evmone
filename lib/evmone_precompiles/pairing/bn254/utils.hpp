@@ -247,98 +247,95 @@ struct Line
     Fq2 t2;
 };
 
-/// Doubles the point T on the twisted curve and returns the line tangent to the untwisted T.
-constexpr Line dbl_with_line(ecc::JacobianPoint<E2>& T) noexcept
+/// A point of the twisted curve in homogeneous projective coordinates (x, y, z), representing
+/// the affine point (x/z, y/z).
+struct ProjPoint
+{
+    Fq2 x;
+    Fq2 y;
+    Fq2 z;
+
+    constexpr explicit ProjPoint(const ecc::AffinePoint<E2>& p) noexcept
+      : x{p.x}, y{p.y}, z{Fq2::one()}
+    {}
+    constexpr ProjPoint(const Fq2& x_, const Fq2& y_, const Fq2& z_) noexcept : x{x_}, y{y_}, z{z_}
+    {}
+};
+
+/// Doubles the point T on the twisted curve and returns the line tangent to the untwisted T
+/// (Aranha et al., ePrint 2010/526, formula (2)).
+constexpr Line dbl_with_line(ProjPoint& T) noexcept
 {
     const auto& [x, y, z] = T;
 
-    const auto y_squared = y * y;
-    const auto x_squared = x * x;
-    const auto z_squared = z * z;
-    const auto y_4 = y_squared * y_squared;
-    const auto _4y_4 = y_4 + y_4 + y_4 + y_4;
+    const auto xy = x * y;
+    const auto b = y * y;
+    const auto c = z * z;
+    const auto e = E2::B * (c + c + c);  // 3b'z²
+    const auto f = e + e + e;            // 9b'z²
+    const auto y_plus_z = y + z;
+    const auto h = y_plus_z * y_plus_z - (b + c);  // 2yz
+    const auto j = x * x;
+    const auto g = b + f;
+    const auto ee = e * e;
+    const auto ee2 = ee + ee;
+    const auto ee4 = ee2 + ee2;
+    const auto bh = b * h;
+    const auto bh2 = bh + bh;
 
-    const auto R = y_squared + y_squared;
-    const auto A = (x + R);
-    const auto S = A * A - x_squared - _4y_4;  // 2xR = (x+R)^2 - x^2 - R^2
-    const auto M = x_squared + x_squared + x_squared;
-
-    const auto N = y + z;
-
-    const auto Xp = M * M - (S + S);
-    // Yp and Zp are the negated coordinates of the doubled point, which is the same point in
-    // Jacobian coordinates. This negates t0, so that the Line value at P is the tangent's value.
-    const auto Yp = (_4y_4 + _4y_4) - M * (S - Xp);
-    const auto Zp = y_squared + z_squared - N * N;  // −2yz = y² + z² − (y+z)²
-
-    const Line line{Zp * z_squared, M * z_squared, R - M * x};
-    T = {Xp, Yp, Zp};
+    // The paper's 2T is scaled by 4 to avoid its halvings of x·y and y² + 9b'z².
+    const Line line{-h, j + j + j, e - b};
+    T = {(xy + xy) * (b - f), g * g - (ee4 + ee4 + ee4), bh2 + bh2};
     return line;
 }
 
-/// The line through the untwisted points T and Q, with the terms H and R that the addition
-/// T + Q needs as well.
+/// The line through the untwisted points T and Q, with the terms θ = T.y − Q.y·T.z and
+/// λ = T.x − Q.x·T.z that the addition T + Q needs as well.
 struct AdditionLine
 {
     Line line;
-    Fq2 H;  ///< Q.x·T.z² − T.x
-    Fq2 R;  ///< Q.y·T.z³ − T.y
+    Fq2 theta;
+    Fq2 lambda;
 };
 
-/// Computes the AdditionLine of the points T and Q. Requires T ≠ ±Q.
+/// Computes the AdditionLine of the points T and Q (Aranha et al., ePrint 2010/526,
+/// Algorithm 12). Requires T ≠ ±Q.
 [[gnu::always_inline]] constexpr AdditionLine addition_line(
-    const ecc::JacobianPoint<E2>& T, const ecc::AffinePoint<E2>& Q) noexcept
+    const ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexcept
 {
-    const auto& [x0, y0, z0] = T;
-    const auto& [x1, y1] = Q;
+    const auto& [x1, y1, z1] = T;
+    const auto& [x2, y2] = Q;
 
-    const auto z0_squared = z0 * z0;
-    const auto z0_cubed = z0 * z0_squared;
-
-    const auto U2 = x1 * z0_squared;
-    const auto S2 = y1 * z0_cubed;
-    const auto H = U2 - x0;
-    const auto R = S2 - y0;
+    const auto theta = y1 - y2 * z1;
+    const auto lambda = x1 - x2 * z1;
 
     // T ≠ ±Q is an invariant of the Miller loop: T = [m]Q with 1 < m < r for Q of the prime
-    // order r. Otherwise H = 0 gives the zero line and the pairing check silently fails.
-    assert(H != Fq2{});
+    // order r. Otherwise λ = 0 gives the zero line and the pairing check silently fails.
+    assert(lambda != Fq2{});
 
-    return {
-        {
-            -H * z0_cubed,   // = x0·z0³ − U2·z0³
-            R * z0_squared,  // = S2·z0² − y0·z0²
-            y0 * U2 - x0 * S2,
-        },
-        H,
-        R,
-    };
+    return {{lambda, -theta, theta * x2 - lambda * y2}, theta, lambda};
 }
 
 /// Returns the line through the untwisted points T and Q.
-constexpr Line line_through(const ecc::JacobianPoint<E2>& T, const ecc::AffinePoint<E2>& Q) noexcept
+constexpr Line line_through(const ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexcept
 {
     return addition_line(T, Q).line;
 }
 
 /// Adds the affine point Q to the point T on the twisted curve and returns the line through
-/// the untwisted T and Q.
-constexpr Line add_with_line(ecc::JacobianPoint<E2>& T, const ecc::AffinePoint<E2>& Q) noexcept
+/// the untwisted T and Q (Aranha et al., ePrint 2010/526, Algorithm 12).
+constexpr Line add_with_line(ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexcept
 {
-    const auto& [x0, y0, z0] = T;
-    const auto [line, H, R] = addition_line(T, Q);
+    const auto& [x1, y1, z1] = T;
+    const auto [line, theta, lambda] = addition_line(T, Q);
 
-    const auto H_squared = H * H;
-    const auto H_cubed = H * H_squared;
-    const auto R_squared = R * R;
+    const auto c = theta * theta;
+    const auto d = lambda * lambda;
+    const auto e = lambda * d;  // λ³
+    const auto g = x1 * d;
+    const auto h = e + z1 * c - (g + g);
 
-    const auto V = x0 * H_squared;
-
-    const auto X3 = R_squared - H_cubed - (V + V);
-    const auto Y3 = R * (V - X3) - y0 * H_cubed;
-    const auto Z3 = H * z0;
-
-    T = {X3, Y3, Z3};
+    T = {lambda * h, theta * (g - h) - y1 * e, z1 * e};
     return line;
 }
 

@@ -57,7 +57,7 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
     // The running point of every pair; starting at Q applies the omitted leading digit 1.
     // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
     //   (EIP-7825). Before Osaka, the number of pairs is limited only by the block gas limit.
-    std::vector<ecc::JacobianPoint<E2>> Ts;
+    std::vector<ProjPoint> Ts;
     Ts.reserve(pairs.size());
     for (const auto& [_, Q] : pairs)
         Ts.emplace_back(Q);
