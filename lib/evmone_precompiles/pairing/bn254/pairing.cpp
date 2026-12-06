@@ -105,8 +105,9 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
     return f;
 }
 
-/// Final exponentiation formula.
-/// Based on https://eprint.iacr.org/2010/354.pdf 4.2 Algorithm 31.
+/// Computes f^(s⋅(p¹² − 1)/r) with s = 2x⋅(6x² + 3x + 1). As s is coprime to r, the result is 1
+/// exactly when the final exponentiation f^((p¹² − 1)/r) is 1. The hard part is the method of
+/// Fuentes-Castañeda et al. (SAC 2011) as in Duquesne, Ghammam, ePrint 2015/192, Algorithm 6.
 Fq12 final_exp(const Fq12& v) noexcept
 {
     auto f = v;
@@ -115,31 +116,30 @@ Fq12 final_exp(const Fq12& v) noexcept
     f = f1 * f.inv();            // easy 1
     f = endomorphism<2>(f) * f;  // easy 2
 
-    f1 = f.conjugate();
-
-    const auto ft1 = cyclotomic_pow_to_X(f);
-    const auto ft2 = cyclotomic_pow_to_X(ft1);
-    const auto ft3 = cyclotomic_pow_to_X(ft2);
-    const auto fp1 = endomorphism<1>(f);
-    const auto fp2 = endomorphism<2>(f);
-    const auto fp3 = endomorphism<3>(f);
-    const auto y0 = fp1 * fp2 * fp3;
-    const auto y1 = f1;
-    const auto y2 = endomorphism<2>(ft2);
-    const auto y3 = endomorphism<1>(ft1).conjugate();
-    const auto y4 = (endomorphism<1>(ft2) * ft1).conjugate();
-    const auto y5 = ft2.conjugate();
-    const auto y6 = (endomorphism<1>(ft3) * ft3).conjugate();
-
-    auto t0 = cyclotomic_square(y6) * y4 * y5;
-    auto t1 = y3 * y5 * t0;
-    t0 = t0 * y2;
-    t1 = cyclotomic_square(t1) * t0;
-    t1 = cyclotomic_square(t1);
-    t0 = t1 * y1;
-    t1 = t1 * y0;
+    // In the cyclotomic subgroup, the inverse is the conjugate: the algorithm's powers by −x are
+    // the conjugates of the powers by x, and its t4 = (t3^−x)^−1 is t3^x.
+    auto t0 = cyclotomic_pow_to_X(f).conjugate();
     t0 = cyclotomic_square(t0);
-    return t1 * t0;
+    auto t1 = cyclotomic_square(t0);
+    t1 = t0 * t1;
+    auto t2 = cyclotomic_pow_to_X(t1).conjugate();
+    auto t3 = t1.conjugate();
+    t1 = t2 * t3;
+    t3 = cyclotomic_square(t2);
+    auto t4 = cyclotomic_pow_to_X(t3);
+    t4 = t4 * t1;
+    t3 = t4 * t0;
+    t0 = t2 * t4;
+    t0 = t0 * f;
+    t2 = endomorphism<1>(t3);
+    t0 = t2 * t0;
+    t2 = endomorphism<2>(t4);
+    t0 = t2 * t0;
+    t2 = f.conjugate();
+    t2 = t2 * t3;
+    t2 = endomorphism<3>(t2);
+    t0 = t2 * t0;
+    return t0;
 }
 }  // namespace
 
