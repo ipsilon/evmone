@@ -587,6 +587,81 @@ constexpr std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curv
     return r;
 }
 
+/// The odd multiples P, 3P, 5P, …, (2N−1)P of a point P, computed by odd_multiples_co_z().
+template <typename Curve, size_t N>
+struct CoZOddMultiples
+{
+    /// The X and Y of the multiples mᵢ = (2i+1)P in Jacobian coordinates.
+    std::array<AffinePoint<Curve>, N> xy;
+
+    /// The Z of m₀.
+    Curve::Fp z0;
+
+    /// The ratios zr[i] = Z(mᵢ) / Z(mᵢ₋₁) for i ≥ 1.
+    std::array<typename Curve::Fp, N> zr;
+};
+
+/// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates as points in
+/// Jacobian coordinates, given by their X and Y, the Z of P and the ratios of the Z of consecutive
+/// multiples. Requires the order of P to be greater than 2N−1.
+///
+/// Each multiple is the sum of the previous one and 2P by the co-Z addition of D. Meloni, "New
+/// point addition formulae for ECC applications", WAIFI 2007, which also gives 2P with the Z of the
+/// sum. https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-0.html#addition-zadd-2007-m
+template <typename Curve, size_t N>
+constexpr CoZOddMultiples<Curve, N> odd_multiples_co_z(const AffinePoint<Curve>& p) noexcept
+{
+    static_assert(N >= 2);
+    using FE = Curve::Fp;
+
+    // 2P by the doubling of dbl() with Z1 = 1, so Z3 = 2y. Its 4x⋅y² and 8y⁴ are the X and Y of P
+    // with the same Z.
+    const auto& [x, y] = p;
+    const auto xx = sqr(x);
+    const auto yy = sqr(y);
+    FE alpha;  // 3x² + a
+    if constexpr (Curve::A == 0)
+        alpha = xx + xx + xx;
+    else
+    {
+        static_assert(Curve::A == Curve::FIELD_PRIME - 3);
+        const auto t = xx - FE::one();
+        alpha = t + t + t;
+    }
+    const auto yy2 = yy + yy;
+    const auto yy4 = yy2 + yy2;
+    const auto xyy4 = x * yy4;
+    const auto xyy8 = xyy4 + xyy4;
+    const auto yyyy4 = sqr(yy2);
+    const auto yyyy8 = yyyy4 + yyyy4;
+    CoZOddMultiples<Curve, N> res;
+    auto& m = res.xy;
+    m[0] = {xyy4, yyyy8};
+    res.z0 = y + y;
+    AffinePoint<Curve> p2;
+    p2.x = sqr(alpha) - xyy8;
+    p2.y = alpha * (xyy4 - p2.x) - yyyy8;
+
+    // m[i] = 2P + m[i−1], and 2P updated to Z(m[i]).
+    for (size_t i = 1; i < N; ++i)
+    {
+        const auto& [x1, y1] = p2;
+        const auto& [x2, y2] = m[i - 1];
+        const auto h = x2 - x1;
+        assert(h != 0);
+        const auto a = sqr(h);
+        const auto b = x1 * a;
+        const auto c = x2 * a;
+        const auto r = y2 - y1;
+        const auto x3 = sqr(r) - b - c;
+        const auto y1hhh = y1 * (c - b);
+        m[i] = {x3, r * (b - x3) - y1hhh};
+        p2 = {b, y1hhh};
+        res.zr[i] = h;
+    }
+    return res;
+}
+
 /// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates as points
 /// (Xᵢ, Yᵢ, Z) in Jacobian coordinates with a common Z. Returns the (Xᵢ, Yᵢ) and Z.
 ///
@@ -595,69 +670,23 @@ constexpr std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curv
 /// on b, so a computation with them as affine points gives the point (X, Y, Z′) of that curve,
 /// which is the point (X, Y, Z′⋅Z) of the curve y² = x³ + b. Unlike odd_multiples(), this takes no
 /// inversion. Requires the order of P to be greater than 2N−1.
-///
-/// Each multiple is the sum of the previous one and 2P by the co-Z addition of D. Meloni, "New
-/// point addition formulae for ECC applications", WAIFI 2007, which also gives 2P with the Z of the
-/// sum. https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-0.html#addition-zadd-2007-m
 template <typename Curve, size_t N>
 constexpr std::pair<std::array<AffinePoint<Curve>, N>, typename Curve::Fp> odd_multiples_common_z(
     const AffinePoint<Curve>& p) noexcept
 {
     static_assert(Curve::A == 0);
-    static_assert(N >= 2);
-    using FE = Curve::Fp;
+    auto [m, z0, zr] = odd_multiples_co_z<Curve, N>(p);
 
-    // 2P by the doubling of dbl() with Z1 = 1, so Z3 = 2y. Its D = 4x⋅y² and 8⋅YYYY = 8y⁴ are
-    // the X and Y of P with the same Z.
-    const auto& [x, y] = p;
-    const auto xx = sqr(x);
-    const auto yy = sqr(y);
-    const auto yyyy = sqr(yy);
-    const auto t0 = x + yy;
-    const auto t1 = sqr(t0);
-    const auto t2 = t1 - xx;
-    const auto t3 = t2 - yyyy;
-    const auto d = t3 + t3;
-    const auto e = xx + xx + xx;
-    const auto f = sqr(e);
-    const auto t4 = d + d;
-    const auto yyyy2 = yyyy + yyyy;
-    const auto yyyy4 = yyyy2 + yyyy2;
-    const auto yyyy8 = yyyy4 + yyyy4;
-    std::array<AffinePoint<Curve>, N> m;
-    m[0] = {d, yyyy8};
-    AffinePoint<Curve> p2;
-    p2.x = f - t4;
-    p2.y = e * (d - p2.x) - yyyy8;
-
-    // m[i] = 2P + m[i−1] with Z(m[i]) = Z(m[i−1])⋅h[i], and 2P updated to Z(m[i]).
-    std::array<FE, N> h;
-    for (size_t i = 1; i < N; ++i)
-    {
-        const auto& [x1, y1] = p2;
-        const auto& [x2, y2] = m[i - 1];
-        h[i] = x2 - x1;
-        assert(h[i] != 0);
-        const auto a = sqr(h[i]);
-        const auto b = x1 * a;
-        const auto c = x2 * a;
-        const auto r = y2 - y1;
-        const auto x3 = sqr(r) - b - c;
-        const auto y1hhh = y1 * (c - b);
-        m[i] = {x3, r * (b - x3) - y1hhh};
-        p2 = {b, y1hhh};
-    }
-
-    // Bring each m[i] to Z(m[N−1]) with the ratio s = h[i+1]⋯h[N−1]: (X⋅s², Y⋅s³).
-    auto s = h[N - 1];
+    // Bring each m[i] to Z(m[N−1]) with the ratio s = zr[i+1]⋯zr[N−1]: (X⋅s², Y⋅s³).
+    auto s = zr[N - 1];
     for (size_t i = N - 1; i-- != 0;)
     {
         const auto ss = sqr(s);
         m[i] = {m[i].x * ss, m[i].y * (ss * s)};
         if (i != 0)
-            s = s * h[i];
+            s = s * zr[i];
     }
-    return {m, (y + y) * s};
+    return {m, z0 * s};
 }
 
 /// Computes the width-W NAF of k: the digits dᵢ, least significant first, such that k = Σdᵢ⋅2ⁱ,
