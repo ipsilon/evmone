@@ -24,9 +24,11 @@ struct ExtFieldElem
 
     constexpr ExtFieldElem() noexcept = default;
 
-    /// Create an element from an array of coefficients.
-    /// TODO: This constructor may be optimized to avoid copying the array.
-    explicit constexpr ExtFieldElem(const CoeffArrT& cs) noexcept : coeffs{cs} {}
+    /// Creates the element with the coefficients op(0), op(1), ..., computed in place.
+    template <typename Op>
+    [[gnu::always_inline]] constexpr ExtFieldElem(std::in_place_t, Op op) noexcept
+      : ExtFieldElem{std::in_place, op, std::make_index_sequence<DEGREE>{}}
+    {}
 
     /// Create an element from its coefficients, e.g. Fq2{a0, a1}.
     template <typename... Ts>
@@ -76,26 +78,17 @@ struct ExtFieldElem
 
     friend constexpr ExtFieldElem operator+(const ExtFieldElem& e1, const ExtFieldElem& e2) noexcept
     {
-        auto res = e1.coeffs;
-        for (size_t i = 0; i < DEGREE; ++i)
-            res[i] = res[i] + e2[i];
-        return ExtFieldElem(res);
+        return {std::in_place, [&](size_t i) { return e1[i] + e2[i]; }};
     }
 
     friend constexpr ExtFieldElem operator-(const ExtFieldElem& e1, const ExtFieldElem& e2) noexcept
     {
-        auto res = e1.coeffs;
-        for (size_t i = 0; i < DEGREE; ++i)
-            res[i] = res[i] - e2[i];
-        return ExtFieldElem(res);
+        return {std::in_place, [&](size_t i) { return e1[i] - e2[i]; }};
     }
 
     friend constexpr ExtFieldElem operator-(const ExtFieldElem& e) noexcept
     {
-        CoeffArrT ret;
-        for (size_t i = 0; i < DEGREE; ++i)
-            ret[i] = -e[i];
-        return ExtFieldElem(ret);
+        return {std::in_place, [&](size_t i) { return -e[i]; }};
     }
 
     [[gnu::always_inline]] friend constexpr ExtFieldElem operator*(
@@ -119,10 +112,17 @@ struct ExtFieldElem
 
     friend constexpr ExtFieldElem operator*(const ExtFieldElem& e, const Base& s) noexcept
     {
-        auto res = e;
-        for (auto& c : res.coeffs)
-            c = c * s;
-        return res;
+        return {std::in_place, [&](size_t i) { return e[i] * s; }};
+    }
+
+private:
+    template <typename Op, size_t... I>
+    [[gnu::always_inline]] constexpr ExtFieldElem(
+        std::in_place_t, Op op, std::index_sequence<I...>) noexcept
+      : coeffs{op(I)...}
+    {
+        // Computed in place, the coefficients are not copied: GCC copies them with 16-byte loads,
+        // which miss the store forwarding from the 8-byte stores of their words.
     }
 };
 
