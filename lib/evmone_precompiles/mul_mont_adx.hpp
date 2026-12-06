@@ -1103,7 +1103,9 @@ public:
     /// Reduces a value in the internal form to [0, M).
     [[gnu::always_inline]] constexpr intx::uint256 reduce(const intx::uint256& x) const noexcept
     {
-        if constexpr (LAZY)
+        // The internal values are below 2M for LAZY and for P-256 (as 2²⁵⁶ < 2M), and below M
+        // otherwise.
+        if constexpr (LAZY || M == P256_FIELD_PRIME)
         {
             // GCC vectorizes the selection in C with 16-byte loads which miss the store forwarding.
             auto r0 = x[0];
@@ -1114,7 +1116,7 @@ public:
             return {r0, r1, r2, r3};
         }
         else
-            return ModArith::reduce(x);
+            return x;
     }
 
     /// Computes the modular inverse of a value in the internal form, see ModArith::inv().
