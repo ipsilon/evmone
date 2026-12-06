@@ -526,11 +526,9 @@ template <typename Curve>
 JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const AffinePoint<Curve>& p,
     const typename Curve::uint_type& v, const AffinePoint<Curve>& q)
 {
-    JacobianPoint<Curve> r;
-
     const auto bit_width = intx::bit_width(u | v);
     if (bit_width == 0)
-        return r;
+        return {};
 
     // Precompute affine P + Q. Works correctly if P == Q.
     const auto h = add_affine(p, q);
@@ -539,19 +537,29 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const AffinePoint<C
     // TODO: Put 0 at index 0 and use it in the loop to avoid the branch.
     const AffinePoint<Curve>* const points[]{nullptr, &p, &q, &h};
 
+    // Every point operation constructs its result in the other of two buffers. Assigning the result
+    // to the input would copy the point with 16-byte loads which miss the store forwarding.
+    JacobianPoint<Curve> buffers[2];
+    auto* r = &buffers[0];
+    auto* next = &buffers[1];
+    const auto update = [&](const auto& op) {
+        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
+        std::swap(r, next);
+    };
+
     for (auto i = bit_width; i != 0; --i)
     {
-        r = dbl(r);
+        update([](const auto& a) { return dbl(a); });
 
         const auto u_bit = bit_test(u, i - 1);
         const auto v_bit = bit_test(v, i - 1);
         const auto idx = 2 * size_t{v_bit} + size_t{u_bit};
         if (idx == 0)
             continue;
-        r = add(r, *points[idx]);
+        update([&](const auto& a) { return add(a, *points[idx]); });
     }
 
-    return r;
+    return *r;
 }
 
 /// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates.
