@@ -1187,6 +1187,22 @@ public:
         r1 = {e4, e5, e6, e7};
     }
 
+    /// Computes 9x + y of values in the internal form.
+    [[gnu::always_inline]] static constexpr intx::uint256 mul9_add(
+        const intx::uint256& x, const intx::uint256& y) noexcept
+        requires LAZY
+    {
+        return modmuladd9<true>(x, y, M);
+    }
+
+    /// Computes 9x − y of values in the internal form.
+    [[gnu::always_inline]] static constexpr intx::uint256 mul9_sub(
+        const intx::uint256& x, const intx::uint256& y) noexcept
+        requires LAZY
+    {
+        return modmuladd9<true>(x, M2 - y, M);
+    }
+
     /// Performs a modular addition of values in the internal form.
     [[gnu::always_inline]] constexpr intx::uint256 add(
         const intx::uint256& x, const intx::uint256& y) const noexcept

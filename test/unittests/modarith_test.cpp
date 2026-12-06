@@ -336,6 +336,37 @@ TYPED_TEST(modarith_test, inv)
     }
 }
 
+TEST(modarith, modmuladd9)
+{
+    // The lazy variant takes and gives the values below 2⋅mod. The modulus 2²⁵⁵ - 19 is close to
+    // a power of 2, so 9x + y needs the extra bit of the lazy quotient estimate.
+    std::mt19937_64 rng{7};  // NOLINT(cert-msc51-cpp)
+    for (const auto& mod : {BN254Mod, (1_u256 << 255) - 19})
+    {
+        const auto mod2 = 2 * mod;
+        std::vector<uint256> values{0, 1, mod - 1, mod, mod + 1, mod2 - 2, mod2 - 1};
+        for (size_t i = 0; i < 8; ++i)
+            values.push_back(uint256{rng(), rng(), rng(), rng()} % mod2);
+        auto ys = values;
+        ys.push_back(mod2);
+
+        for (const auto& x : values)
+        {
+            for (const auto& y : ys)
+            {
+                const auto expected = udivrem(uint320{x} * 9 + y, mod).rem;
+                const auto r = modmuladd9<true>(x, y, mod);
+                EXPECT_LT(r, mod2);
+                EXPECT_EQ(r % mod, expected);
+                if (x < mod && y <= mod)
+                {
+                    EXPECT_EQ(modmuladd9(x, y, mod), expected);
+                }
+            }
+        }
+    }
+}
+
 #ifdef __x86_64__
 TEST(modarith, p256_almost_reduced)
 {

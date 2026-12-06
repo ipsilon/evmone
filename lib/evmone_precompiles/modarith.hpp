@@ -248,14 +248,17 @@ constexpr UintT mul_mont_generic(
 }
 
 /// Computes (9x + y) % mod. Requires x < mod, y ≤ mod and mod ≥ 2⁶⁴.
+/// If Lazy, computes a value below 2⋅mod congruent to it, and requires x < 2⋅mod and y ≤ 2⋅mod
+/// instead, with 2⋅mod representable.
 /// The result keeps the form of the arguments: 9⋅aR + bR = (9a + b)R,
 /// so this also works for arguments in Montgomery form.
-template <typename UintT>
+template <bool Lazy = false, typename UintT>
 [[gnu::always_inline]] constexpr UintT modmuladd9(
     const UintT& x, const UintT& y, const UintT& mod) noexcept
 {
-    assert(x < mod);
-    assert(y <= mod);
+    constexpr unsigned K = Lazy ? 2 : 1;
+    assert(x < K * mod);
+    assert(y <= K * mod);
 
     constexpr auto S = UintT::num_words;  // TODO(C++23): Make it static
     using WideT = intx::uint<UintT::num_bits + 64>;
@@ -267,9 +270,9 @@ template <typename UintT>
     t[S] = c;
 
     // Estimate the quotient t / mod from the top bits: the shift s makes t >> s fit in a word
-    // because t < 10⋅mod < 2⁴⋅mod. The estimate is the exact quotient or one less,
-    // so a single conditional subtraction completes the reduction.
-    const auto s = UintT::num_bits - intx::clz(mod) - 64 + 4;
+    // because t < 10K⋅mod < 2^(3+K)⋅mod. The estimate is the exact quotient or one less,
+    // so a single conditional subtraction completes the reduction, which Lazy skips.
+    const auto s = UintT::num_bits - intx::clz(mod) - 64 + 3 + K;
     const auto d = static_cast<uint64_t>(mod >> s) + 1;
     const auto q = static_cast<uint64_t>(t >> s) / d;
 
@@ -280,6 +283,8 @@ template <typename UintT>
     qm[S] = c;
 
     t -= qm;
+    if constexpr (Lazy)
+        return static_cast<UintT>(t);
     const auto [r, borrow] = intx::subc(t, WideT{mod});
     return static_cast<UintT>(borrow ? t : r);
 }
