@@ -160,11 +160,10 @@ bool is_on_curve(const ecc::AffinePoint<C>& p) noexcept
     return sqr(p.y) == sqr(p.x) * p.x + A * p.x + B;
 }
 
-/// Verifies the signature on the curve C, given the odd multiples of G on C.
-template <typename C>
-bool verify(const std::array<ecc::AffinePoint<C>, G_MULTIPLES.size()>& g_multiples,
-    const ethash::hash256& h, const uint256& r, const uint256& s, const uint256& qx,
-    const uint256& qy) noexcept
+/// Verifies the signature on the curve C, given the odd multiples of G (see ecc::as_point()).
+template <typename C, typename T>
+bool verify(const std::array<T, G_MULTIPLES.size()>& g_multiples, const ethash::hash256& h,
+    const uint256& r, const uint256& s, const uint256& qx, const uint256& qy) noexcept
 {
     // The implementation follows "Elliptic Curve Digital Signature Algorithm"
     // https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm#Signature_verification_algorithm
@@ -221,9 +220,13 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
     const uint256& qy) noexcept
 {
 #ifdef __x86_64__
+    // Both curve types read the table of CurveAdx, so that the program has one table: with the
+    // table of Curve, GCC would copy each point converted in the faster code path to the stack.
     if (cpu_has_adx)
-        return verify(G_MULTIPLES_ADX, h, r, s, qx, qy);
+        return verify<CurveAdx>(G_MULTIPLES_ADX, h, r, s, qx, qy);
+    return verify<Curve>(G_MULTIPLES_ADX, h, r, s, qx, qy);
+#else
+    return verify<Curve>(G_MULTIPLES, h, r, s, qx, qy);
 #endif
-    return verify(G_MULTIPLES, h, r, s, qx, qy);
 }
 }  // namespace evmone::crypto::secp256r1

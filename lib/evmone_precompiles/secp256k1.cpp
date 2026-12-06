@@ -175,12 +175,12 @@ std::optional<typename C::Fp> calculate_y(const typename C::Fp& x, bool y_parity
     return (candidate_parity == y_parity) ? y : -y;
 }
 
-/// Recovers the public key on the curve C, given the odd multiples of G on C.
-template <typename C>
+/// Recovers the public key on the curve C, given the odd multiples of G (see ecc::as_point()).
+template <typename C, typename T>
 std::optional<AffinePoint> secp256k1_ecdsa_recover(
-    const std::array<ecc::AffinePoint<C>, G_MULTIPLES.size()>& g_multiples,
-    std::span<const uint8_t, 32> hash, std::span<const uint8_t, 32> r_bytes,
-    std::span<const uint8_t, 32> s_bytes, bool parity, RecoveryMode mode) noexcept
+    const std::array<T, G_MULTIPLES.size()>& g_multiples, std::span<const uint8_t, 32> hash,
+    std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
+    RecoveryMode mode) noexcept
 {
     // Follows "Elliptic Curve Digital Signature Algorithm - Public key recovery"
     // https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm#Public_key_recovery
@@ -255,10 +255,15 @@ std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> 
     RecoveryMode mode) noexcept
 {
 #ifdef __x86_64__
+    // Both curve types read the table of CurveAdx, so that the program has one table: with the
+    // table of Curve, GCC would copy each point converted in the faster code path to the stack.
     if (cpu_has_adx)
-        return secp256k1_ecdsa_recover(G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
+        return secp256k1_ecdsa_recover<CurveAdx>(
+            G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
+    return secp256k1_ecdsa_recover<Curve>(G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
+#else
+    return secp256k1_ecdsa_recover<Curve>(G_MULTIPLES, hash, r_bytes, s_bytes, parity, mode);
 #endif
-    return secp256k1_ecdsa_recover(G_MULTIPLES, hash, r_bytes, s_bytes, parity, mode);
 }
 
 std::optional<evmc::address> ecrecover(std::span<const uint8_t, 32> hash,
