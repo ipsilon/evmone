@@ -53,12 +53,23 @@ constexpr Fq2T<F> multiply(const Fq2T<F>& a, const Fq2T<F>& b) noexcept
     const auto& [a0, a1] = a;
     const auto& [b0, b1] = b;
 
-    // Karatsuba: for u^2 == -1 the product is (t0 - t1) + ((a0+a1)(b0+b1) - t0 - t1)*u,
-    // trading one of the schoolbook's 4 base field multiplications for 3 additions.
-    // TODO: Lazy reduction (https://eprint.iacr.org/2010/526) needs wide mul and redc in ModArith.
-    const auto t0 = a0 * b0;
-    const auto t1 = a1 * b1;
-    return {t0 - t1, (a0 + a1) * (b0 + b1) - t0 - t1};
+    if constexpr (requires(F& c) { mul_complex(c, c, a0, a1, b0, b1); })
+    {
+        // Karatsuba with one reduction per coefficient.
+        F c0;
+        F c1;
+        mul_complex(c0, c1, a0, a1, b0, b1);
+        return {c0, c1};
+    }
+    else
+    {
+        // Karatsuba: for u^2 == -1 the product is (t0 - t1) + ((a0+a1)(b0+b1) - t0 - t1)*u,
+        // trading one of the schoolbook's 4 base field multiplications for 3 additions.
+        // TODO: Lazy reduction as in ModArithAdx needs wide mul and redc in ModArith.
+        const auto t0 = a0 * b0;
+        const auto t1 = a1 * b1;
+        return {t0 - t1, (a0 + a1) * (b0 + b1) - t0 - t1};
+    }
 }
 
 /// Multiplies an Fq^2 field element by ksi.

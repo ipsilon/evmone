@@ -1079,6 +1079,114 @@ public:
             return mul(x, x);
     }
 
+    /// Computes r0 = x0⋅y0 − x1⋅y1 and r1 = x0⋅y1 + x1⋅y0, the coefficients of the product
+    /// (x0 + x1⋅u)⋅(y0 + y1⋅u) for u² = −1, of values in the internal form, with one Montgomery
+    /// reduction per coefficient. The method is Algorithm 2 with Option 2 from D. F. Aranha et al.,
+    /// "Faster Explicit Formulas for Computing Pairings over Ordinary Curves", ePrint 2010/526,
+    /// followed by the reductions. The results may alias the arguments.
+    [[gnu::always_inline]] void mul_complex(intx::uint256& r0, intx::uint256& r1,
+        const intx::uint256& x0, const intx::uint256& x1, const intx::uint256& y0,
+        const intx::uint256& y1) const noexcept
+        requires LAZY
+    {
+        // The 512-bit values are in separate words: GCC copies the intx::uint512 values with
+        // 16-byte loads, which miss the store forwarding from the 8-byte stores of their words.
+        uint64_t a0 = 0;
+        uint64_t a1 = 0;
+        uint64_t a2 = 0;
+        uint64_t a3 = 0;
+        uint64_t a4 = 0;
+        uint64_t a5 = 0;
+        uint64_t a6 = 0;
+        uint64_t a7 = 0;
+        adx::Regs ra{x0};
+        adx::umul(a0, a1, a2, a3, a4, a5, a6, a7, ra, y0);
+        uint64_t b0 = 0;
+        uint64_t b1 = 0;
+        uint64_t b2 = 0;
+        uint64_t b3 = 0;
+        uint64_t b4 = 0;
+        uint64_t b5 = 0;
+        uint64_t b6 = 0;
+        uint64_t b7 = 0;
+        adx::Regs rb{x1};
+        adx::umul(b0, b1, b2, b3, b4, b5, b6, b7, rb, y1);
+
+        // Unlike in the method, the values are below 2M, not M. Still, a − b is in (−4M², 4M²),
+        // and adding M⋅2²⁵⁶ if negative (Option 2) keeps it below M⋅2²⁵⁶, as 4M < 2²⁵⁶.
+        uint64_t d0 = 0;
+        uint64_t d1 = 0;
+        uint64_t d2 = 0;
+        uint64_t d3 = 0;
+        uint64_t d4 = 0;
+        uint64_t d5 = 0;
+        uint64_t d6 = 0;
+        uint64_t d7 = 0;
+        bool borrow = false;
+        std::tie(d0, borrow) = intx::subc(a0, b0, borrow);
+        std::tie(d1, borrow) = intx::subc(a1, b1, borrow);
+        std::tie(d2, borrow) = intx::subc(a2, b2, borrow);
+        std::tie(d3, borrow) = intx::subc(a3, b3, borrow);
+        std::tie(d4, borrow) = intx::subc(a4, b4, borrow);
+        std::tie(d5, borrow) = intx::subc(a5, b5, borrow);
+        std::tie(d6, borrow) = intx::subc(a6, b6, borrow);
+        std::tie(d7, borrow) = intx::subc(a7, b7, borrow);
+        const auto mask = uint64_t{0} - borrow;
+        bool carry = false;
+        std::tie(d4, carry) = intx::addc(d4, M[0] & mask, carry);
+        std::tie(d5, carry) = intx::addc(d5, M[1] & mask, carry);
+        std::tie(d6, carry) = intx::addc(d6, M[2] & mask, carry);
+        std::tie(d7, carry) = intx::addc(d7, M[3] & mask, carry);
+        sparse_blocks::reduce(d0, d1, d2, d3, d4, d5, d6, d7, adx_rows::words(&M[0]), M_INV);
+
+        // The sums below 4M fit without a reduction. Then (x0 + x1)⋅(y0 + y1) − a − b =
+        // x0⋅y1 + x1⋅y0 is below 8M² < 2M⋅2²⁵⁶, so its reduction is below 3M: unlike in the method,
+        // one subtraction of M follows, to bring it below 2M.
+        uint64_t s0 = 0;
+        uint64_t s1 = 0;
+        uint64_t s2 = 0;
+        uint64_t s3 = 0;
+        uint64_t s4 = 0;
+        uint64_t s5 = 0;
+        uint64_t s6 = 0;
+        uint64_t s7 = 0;
+        carry = false;
+        std::tie(s0, carry) = intx::addc(a0, b0, carry);
+        std::tie(s1, carry) = intx::addc(a1, b1, carry);
+        std::tie(s2, carry) = intx::addc(a2, b2, carry);
+        std::tie(s3, carry) = intx::addc(a3, b3, carry);
+        std::tie(s4, carry) = intx::addc(a4, b4, carry);
+        std::tie(s5, carry) = intx::addc(a5, b5, carry);
+        std::tie(s6, carry) = intx::addc(a6, b6, carry);
+        std::tie(s7, carry) = intx::addc(a7, b7, carry);
+        uint64_t e0 = 0;
+        uint64_t e1 = 0;
+        uint64_t e2 = 0;
+        uint64_t e3 = 0;
+        uint64_t e4 = 0;
+        uint64_t e5 = 0;
+        uint64_t e6 = 0;
+        uint64_t e7 = 0;
+        adx::Regs re{x0 + x1};
+        adx::umul(e0, e1, e2, e3, e4, e5, e6, e7, re, y0 + y1);
+        borrow = false;
+        std::tie(e0, borrow) = intx::subc(e0, s0, borrow);
+        std::tie(e1, borrow) = intx::subc(e1, s1, borrow);
+        std::tie(e2, borrow) = intx::subc(e2, s2, borrow);
+        std::tie(e3, borrow) = intx::subc(e3, s3, borrow);
+        std::tie(e4, borrow) = intx::subc(e4, s4, borrow);
+        std::tie(e5, borrow) = intx::subc(e5, s5, borrow);
+        std::tie(e6, borrow) = intx::subc(e6, s6, borrow);
+        std::tie(e7, borrow) = intx::subc(e7, s7, borrow);
+        sparse_blocks::reduce(e0, e1, e2, e3, e4, e5, e6, e7, adx_rows::words(&M[0]), M_INV);
+        adx_rows::final_sub(e4, e5, e6, e7, adx_rows::words(&M[0]));
+
+        // The results are output parameters: GCC 15 copies a returned pair with 16-byte loads,
+        // which miss the store forwarding from the 8-byte stores of its words.
+        r0 = {d4, d5, d6, d7};
+        r1 = {e4, e5, e6, e7};
+    }
+
     /// Performs a modular addition of values in the internal form.
     [[gnu::always_inline]] constexpr intx::uint256 add(
         const intx::uint256& x, const intx::uint256& y) const noexcept

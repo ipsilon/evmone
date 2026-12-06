@@ -114,6 +114,14 @@ gtest_discover_tests(
     ENVIRONMENT LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/unittests-%p.profraw
 )
 
+# The Montgomery kernels need rbp as the 15th general-purpose register, as in evmone_precompiles.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX_FLAGS} " MATCHES " -pg ")
+    set_source_files_properties(
+        modarith_test.cpp PROPERTIES
+        COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fomit-frame-pointer>
+    )
+endif()
+
 # Provide the project version to selected source files.
 set_source_files_properties(
     evmone_test.cpp

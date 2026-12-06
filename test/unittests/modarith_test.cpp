@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <evmone_precompiles/modarith.hpp>
+#include <evmone_precompiles/mul_mont_adx.hpp>
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
@@ -362,6 +363,45 @@ TEST(modarith, p256_almost_reduced)
             EXPECT_EQ(m.reduce(m.mul(x, y)), m.reduce(m.mul(xr, yr)));
             EXPECT_EQ(m.reduce(mul_mont_256_generic(x, y, SECP256R1_MOD, m_inv)),
                 m.reduce(m.mul(xr, yr)));
+        }
+    }
+}
+
+TEST(modarith, bn254_adx_mul_complex)
+{
+    if (!cpu_has_adx)
+        GTEST_SKIP() << "no BMI2 and ADX instructions";
+
+    // The internal values of the BN254 field prime with ModArithAdx are any values below 2M.
+    static constexpr ModArithAdx<BN254Mod> m{BN254Mod};
+    const ModA<uint256, BN254Mod> r;
+    const auto M2 = 2 * BN254Mod;
+    std::vector<uint256> values{0, 1, BN254Mod - 1, BN254Mod, BN254Mod + 1, M2 - 2, M2 - 1};
+    std::mt19937_64 rng{5};  // NOLINT(cert-msc51-cpp)
+    for (size_t i = 0; i < 5; ++i)
+        values.push_back(random_value(r, rng, i) + (i % 2 == 0 ? BN254Mod : 0));
+
+    for (const auto& x0 : values)
+    {
+        for (const auto& x1 : values)
+        {
+            for (const auto& y0 : values)
+            {
+                for (const auto& y1 : values)
+                {
+                    uint256 c0;
+                    uint256 c1;
+                    m.mul_complex(c0, c1, x0, x1, y0, y1);
+                    EXPECT_LT(c0, M2);
+                    EXPECT_LT(c1, M2);
+                    const auto rx0 = x0 % BN254Mod;
+                    const auto rx1 = x1 % BN254Mod;
+                    const auto ry0 = y0 % BN254Mod;
+                    const auto ry1 = y1 % BN254Mod;
+                    EXPECT_EQ(c0 % BN254Mod, r.sub(r.mul(rx0, ry0), r.mul(rx1, ry1)));
+                    EXPECT_EQ(c1 % BN254Mod, r.add(r.mul(rx0, ry1), r.mul(rx1, ry0)));
+                }
+            }
         }
     }
 }

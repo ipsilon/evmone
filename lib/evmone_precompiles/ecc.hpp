@@ -128,6 +128,17 @@ public:
         return wrap(modmuladd9(Fp.reduce(a.value_), ORDER - Fp.reduce(b.value_), ORDER));
     }
 
+    /// Computes c0 = a0⋅b0 − a1⋅b1 and c1 = a0⋅b1 + a1⋅b0, the coefficients of the product
+    /// (a0 + a1⋅u)⋅(b0 + b1⋅u) for u² = −1, if the arithmetic has mul_complex().
+    /// The results may alias the arguments.
+    [[gnu::always_inline]] friend void mul_complex(FieldElement& c0, FieldElement& c1,
+        const FieldElement& a0, const FieldElement& a1, const FieldElement& b0,
+        const FieldElement& b1) noexcept
+        requires requires(uint_type& r, const uint_type& v) { Fp.mul_complex(r, r, v, v, v, v); }
+    {
+        Fp.mul_complex(c0.value_, c1.value_, a0.value_, a1.value_, b0.value_, b1.value_);
+    }
+
     [[gnu::always_inline]] friend constexpr auto operator+(
         const FieldElement& a, const FieldElement& b) noexcept
     {
