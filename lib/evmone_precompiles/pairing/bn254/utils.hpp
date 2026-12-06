@@ -59,35 +59,6 @@ constexpr bool is_on_twisted_curve(const ecc::AffinePoint<E2T<F>>& p) noexcept
 // and
 // https://eprint.iacr.org/2010/354.pdf 3.2 Frobenius Operator
 
-/// Computes Frobenius endomorphism of point `p` in Jacobian coordinates from twisted curve
-/// over Fq2 extended field.
-/// This specialisation computes Frobenius and Frobenius^3
-/// TODO: add reference that it's exactly the same as untwist->frobenius->twist
-template <int P, typename F>
-constexpr ecc::JacobianPoint<E2T<F>> endomorphism(const ecc::JacobianPoint<E2T<F>>& p) noexcept
-    requires(P == 1 || P == 3)
-{
-    return {
-        p.x.conjugate() * FROBENIUS_COEFFS<F>[P - 1][1],
-        p.y.conjugate() * FROBENIUS_COEFFS<F>[P - 1][2],
-        p.z.conjugate(),
-    };
-}
-
-/// Computes Frobenius endomorphism of point `p` in Jacobian coordinates from twisted curve
-/// over Fq^2 extended field.
-/// This specialisation computes Frobenius^2
-template <int P, typename F>
-constexpr ecc::JacobianPoint<E2T<F>> endomorphism(const ecc::JacobianPoint<E2T<F>>& p) noexcept
-    requires(P == 2)
-{
-    return {
-        p.x * FROBENIUS_COEFFS<F>[1][1],
-        p.y * FROBENIUS_COEFFS<F>[1][2],
-        p.z,
-    };
-}
-
 /// Computes Frobenius endomorphism of point `p` in affine coordinates from twisted curve
 /// over Fq^2 extended field.
 /// This specialisation computes Frobenius and Frobenius^3
@@ -166,12 +137,6 @@ constexpr T n_sqr(const T& a, SqrFn sqr) noexcept
     return r;
 }
 
-struct X_t
-{};
-
-/// The curve seed X = 4965661367192848881.
-inline constexpr X_t X;
-
 /// Raises `a` to the power of X, with `sqr` squaring a value, `mul` multiplying two of them and
 /// `inv` inverting one. The method is the window NAF method of the width 4: Algorithm 3.36 from
 /// D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography", Springer 2004.
@@ -199,35 +164,6 @@ constexpr T pow_by_X(const T& a, SqrFn sqr, MulFn mul, InvFn inv) noexcept
     r = mul(n_sqr<7>(r, sqr), a5);
     r = mul(n_sqr<5>(r, sqr), inv(a));
     return mul(n_sqr<4>(r, sqr), a);
-}
-
-/// Multiplies the point `a` by X.
-template <typename F>
-constexpr ecc::JacobianPoint<E2T<F>> operator*(const ecc::JacobianPoint<E2T<F>>& a, X_t) noexcept
-{
-    return pow_by_X(
-        a, [](const auto& p) { return dbl(p); },
-        [](const auto& p, const auto& q) { return add(p, q); }, [](const auto& p) { return -p; });
-}
-
-/// Checks that point `p_aff` is in proper subgroup of points from twisted curve over Fq2 field.
-/// For more details see https://eprint.iacr.org/2022/348.pdf Example 1 from 3.1.2 Examples
-template <typename F>
-constexpr bool g2_subgroup_check(const ecc::AffinePoint<E2T<F>>& p_aff) noexcept
-{
-    const auto p = ecc::JacobianPoint<E2T<F>>{p_aff};
-
-    const auto px = p * X;
-    const auto px1 = add(px, p);
-    const auto _2px = dbl(px);
-
-    const auto e_px = endomorphism<1>(px);
-    const auto ee_px = endomorphism<2>(px);
-    const auto eee_2px = endomorphism<3>(_2px);
-
-    const auto l = add(add(px1, e_px), ee_px);
-
-    return l == eee_2px;
 }
 
 /// The coefficients of a line of the Miller loop. Its value at a point (x, y) of the curve is
