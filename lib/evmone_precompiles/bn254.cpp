@@ -41,11 +41,18 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
     // See ecc::decompose() for more details.
     const auto [k1, k2] = ecc::decompose<Curve>(c);
 
+    // The odd multiples of ±P for k₁ and their images under the endomorphism (x, y) ↦ (βx, y),
+    // negated if the signs differ, for k₂.
     static constexpr auto BETA = std::bit_cast<typename C::Fp>(Curve::BETA);
     const auto [x, y] = std::bit_cast<ecc::AffinePoint<C>>(pt);
-    const auto q = ecc::AffinePoint<C>{BETA * x, k2.sign ? -y : y};
-    const auto p = ecc::AffinePoint<C>{x, k1.sign ? -y : y};
-    const auto pr = msm(k1.value, p, k2.value, q);
+    const auto p_multiples = ecc::odd_multiples<C, 8>({x, k1.sign ? -y : y});
+    std::array<ecc::AffinePoint<C>, p_multiples.size()> q_multiples;
+    for (size_t i = 0; i < q_multiples.size(); ++i)
+    {
+        const auto& m = p_multiples[i];
+        q_multiples[i] = {BETA * m.x, k1.sign != k2.sign ? -m.y : m.y};
+    }
+    const auto pr = msm(k1.value, p_multiples, k2.value, q_multiples);
     return std::bit_cast<AffinePoint>(ecc::to_affine(pr));
 }
 }  // namespace

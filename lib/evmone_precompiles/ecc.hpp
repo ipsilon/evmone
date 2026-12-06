@@ -705,6 +705,52 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     return *r;
 }
 
+/// Computes multi-scalar multiplication of u×P ⊕ v×Q, given the odd multiples P, 3P, …, (2N−1)P
+/// and Q, 3Q, …, (2N−1)Q (see odd_multiples()).
+///
+/// Not constant-time. See mul() for details.
+/// The implementation is the interleaving method of the msm() above, with the widths for u and v
+/// following from N.
+template <typename Curve, size_t N>
+JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
+    const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
+    const std::array<AffinePoint<Curve>, N>& q_multiples) noexcept
+{
+    static constexpr int W = std::bit_width(N) + 1;
+    static_assert(N == size_t{1} << (W - 2));
+
+    const auto u_naf = wnaf<W>(u);
+    const auto v_naf = wnaf<W>(v);
+
+    auto i = u_naf.size();
+    while (i != 0 && u_naf[i - 1] == 0 && v_naf[i - 1] == 0)
+        --i;
+
+    // Every point operation constructs its result in the other of two buffers, as in the msm()
+    // above.
+    JacobianPoint<Curve> buffers[2];
+    auto* r = &buffers[0];
+    auto* next = &buffers[1];
+    const auto update = [&](const auto& op) {
+        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
+        std::swap(r, next);
+    };
+    const auto add_multiple = [&](const std::array<AffinePoint<Curve>, N>& multiples, int d) {
+        if (d > 0)
+            update([&](const auto& a) { return add(a, multiples[static_cast<size_t>(d / 2)]); });
+        else if (d < 0)
+            update([&](const auto& a) { return add(a, -multiples[static_cast<size_t>(-d / 2)]); });
+    };
+
+    for (; i != 0; --i)
+    {
+        update([](const auto& a) { return dbl(a); });
+        add_multiple(q_multiples, v_naf[i - 1]);
+        add_multiple(p_multiples, u_naf[i - 1]);
+    }
+    return *r;
+}
+
 template <typename UIntT>
 struct SignedScalar
 {
