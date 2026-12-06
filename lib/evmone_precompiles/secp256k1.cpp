@@ -141,6 +141,14 @@ constexpr std::array<AffinePoint, 64> G_MULTIPLES{{
         0x073867f59c0659e81904f9a1c7543698e62562d6744c169ce7a36de01a8d6154_u256},
 }};
 
+/// The images (βx, y) of G_MULTIPLES under the endomorphism.
+constexpr auto G_ENDO_MULTIPLES = [] {
+    std::array<AffinePoint, G_MULTIPLES.size()> r;
+    for (size_t i = 0; i < r.size(); ++i)
+        r[i] = {Curve::BETA * G_MULTIPLES[i].x, G_MULTIPLES[i].y};
+    return r;
+}();
+
 #ifdef __x86_64__
 /// The curve with the field multiplication kernel inlined. Requires the BMI2 and ADX instructions.
 struct CurveAdx : Curve
@@ -151,6 +159,10 @@ struct CurveAdx : Curve
 /// The G_MULTIPLES of CurveAdx.
 constexpr auto G_MULTIPLES_ADX =
     std::bit_cast<std::array<ecc::AffinePoint<CurveAdx>, G_MULTIPLES.size()>>(G_MULTIPLES);
+
+/// The G_ENDO_MULTIPLES of CurveAdx.
+constexpr auto G_ENDO_MULTIPLES_ADX =
+    std::bit_cast<std::array<ecc::AffinePoint<CurveAdx>, G_MULTIPLES.size()>>(G_ENDO_MULTIPLES);
 #endif
 
 // The implementations of the public functions for the curve C: Curve or CurveAdx.
@@ -175,10 +187,12 @@ std::optional<typename C::Fp> calculate_y(const typename C::Fp& x, bool y_parity
     return (candidate_parity == y_parity) ? y : -y;
 }
 
-/// Recovers the public key on the curve C, given the odd multiples of G on C.
+/// Recovers the public key on the curve C, given the odd multiples of G and their images under the
+/// endomorphism on C.
 template <typename C>
 std::optional<AffinePoint> secp256k1_ecdsa_recover(
     const std::array<ecc::AffinePoint<C>, G_MULTIPLES.size()>& g_multiples,
+    const std::array<ecc::AffinePoint<C>, G_MULTIPLES.size()>& g_endo_multiples,
     std::span<const uint8_t, 32> hash, std::span<const uint8_t, 32> r_bytes,
     std::span<const uint8_t, 32> s_bytes, bool parity, RecoveryMode mode) noexcept
 {
@@ -219,7 +233,7 @@ std::optional<AffinePoint> secp256k1_ecdsa_recover(
 
     // 6. Calculate public key point Q = u1×G + u2×R.
     const auto R = ecc::AffinePoint<C>{r_mont, *y};
-    const auto Q = msm(u1.value(), g_multiples, u2.value(), R);
+    const auto Q = msm(u1.value(), g_multiples, g_endo_multiples, u2.value(), R);
 
     // The public key mustn't be the point at infinity. This check is cheaper on a non-affine point.
     if (Q == 0) [[unlikely]]
@@ -256,9 +270,11 @@ std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> 
 {
 #ifdef __x86_64__
     if (cpu_has_adx)
-        return secp256k1_ecdsa_recover(G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
+        return secp256k1_ecdsa_recover(
+            G_MULTIPLES_ADX, G_ENDO_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
 #endif
-    return secp256k1_ecdsa_recover(G_MULTIPLES, hash, r_bytes, s_bytes, parity, mode);
+    return secp256k1_ecdsa_recover(
+        G_MULTIPLES, G_ENDO_MULTIPLES, hash, r_bytes, s_bytes, parity, mode);
 }
 
 std::optional<evmc::address> ecrecover(std::span<const uint8_t, 32> hash,

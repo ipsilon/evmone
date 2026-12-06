@@ -36,6 +36,24 @@ struct Curve
     static constexpr auto& ORDER = Fr::ORDER;
 
     static constexpr auto A = 0;
+
+    /// Endomorphism parameters. See ecc::decompose().
+    /// @{
+    /// λ
+    static constexpr auto LAMBDA =
+        0x5363ad4cc05c30e0a5261c028812645a122e22ea20816678df02967c1b23bd72_u256;
+    /// β
+    static constexpr Fp BETA{
+        0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501ee_u256};
+    /// x₁
+    static constexpr auto X1 = 0x3086d221a7d46bcde86c90e49284eb15_u256;
+    /// -y₁
+    static constexpr auto MINUS_Y1 = 0xe4437ed6010e88286f547fa90abfe4c3_u256;
+    /// x₂
+    static constexpr auto X2 = 0x114ca50f7a8e2f3f657c1108d9d44cfd8_u256;
+    /// y₂
+    static constexpr auto Y2 = 0x3086d221a7d46bcde86c90e49284eb15_u256;
+    /// @}
 };
 
 using AffinePoint = ecc::AffinePoint<Curve>;

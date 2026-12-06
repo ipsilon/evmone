@@ -213,6 +213,60 @@ TEST(crypto, secp256k1_pt_add_same_y)
     EXPECT_EQ(ecc::to_affine(ecc::add(ecc::JacobianPoint<Curve>{p}, jq)), e);
 }
 
+TEST(secp256k1, msm_glv)
+{
+    // Compares the multiplication with the GLV decomposition and the interleaved width-w NAFs with
+    // the binary Straus-Shamir one, including points Q = ±kG and Q = ±λkG equal to the multiples
+    // in the tables and scalars that cancel.
+    namespace ecc = evmone::crypto::ecc;
+    using ecc::JacobianPoint;
+    static constexpr auto N = Curve::ORDER;
+    static constexpr AffinePoint G{
+        0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256,
+        0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
+    const auto g_multiples = ecc::odd_multiples<Curve, 64>(G);
+    std::array<AffinePoint, g_multiples.size()> g_endo_multiples;
+    for (size_t i = 0; i < g_multiples.size(); ++i)
+        g_endo_multiples[i] = {Curve::BETA * g_multiples[i].x, g_multiples[i].y};
+
+    const auto to_affine = [](const JacobianPoint<Curve>& p) { return ecc::to_affine(p); };
+    for (uint64_t k = 1; k <= 40; ++k)
+    {
+        for (const bool endo : {false, true})
+        {
+            const auto m = endo ? intx::mulmod(Curve::LAMBDA, uint256{k}, N) : uint256{k};
+            for (const bool neg : {false, true})
+            {
+                const auto Q = to_affine(ecc::mul(G, neg ? N - m : m));
+                const uint256 scalars[][2]{
+                    {0, 1},
+                    {1, 0},
+                    {0, 0},
+                    {1, 1},
+                    {k, 1},
+                    {N - m, 1},  // u + v⋅(±m) ≡ 0 for one sign: R at infinity.
+                    {1, N - 1},
+                    {N - 1, N - 1},
+                    {Curve::LAMBDA, 1},
+                    {N - Curve::LAMBDA, k},
+                    {uint256{1} << 255, (uint256{1} << 255) - k},
+                    {N - 1 - k, k},
+                    {0x5555555555555555555555555555555555555555555555555555555555555555_u256,
+                        0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa_u256 %
+                            N},
+                };
+                for (const auto& [u, v] : scalars)
+                {
+                    const auto expected = to_affine(ecc::msm(u, G, v, Q));
+                    const auto actual = to_affine(ecc::msm(u, g_multiples, g_endo_multiples, v, Q));
+                    EXPECT_EQ(actual, expected) << k << (endo ? "λ" : "") << (neg ? "-" : "+")
+                                                << " " << hex(u) << " " << hex(v);
+                }
+            }
+        }
+    }
+}
+
 TEST(crypto, secp256k1_pt_mul_inf)
 {
     const AffinePoint p1{0x18f4057699e2d9679421de8f4e11d7df9fa4b9e7cb841ea48aed75f1567b9731_u256,

@@ -863,4 +863,116 @@ std::array<SignedScalar<typename Curve::uint_type>, 2> decompose(
     return {k1, k2};
 }
 
+/// Computes the width-W NAF of a signed scalar (see wnaf()).
+template <int W, typename UIntT>
+constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(const SignedScalar<UIntT>& k) noexcept
+{
+    auto digits = wnaf<W>(k.value);
+    if (k.sign)
+    {
+        for (auto& d : digits)
+            d = static_cast<int8_t>(-d);
+    }
+    return digits;
+}
+
+/// Computes multi-scalar multiplication of u×P ⊕ v×Q on a curve with the endomorphism
+/// φ: (x, y) ↦ (βx, y), given the odd multiples P, 3P, …, (2N−1)P and their images under φ.
+/// Requires Q not to be the point at infinity.
+///
+/// Not constant-time. See mul() for details.
+/// The scalars are decomposed into k₁ + k₂⋅λ (see decompose()), so that the interleaving method of
+/// the msm() with the odd multiples of Q computed in Jacobian coordinates runs over half of the
+/// bits for P, φ(P), Q and φ(Q).
+template <typename Curve, size_t N>
+JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
+    const std::array<AffinePoint<Curve>, N>& p_multiples,
+    const std::array<AffinePoint<Curve>, N>& p_endo_multiples, const typename Curve::uint_type& v,
+    const AffinePoint<Curve>& q) noexcept
+{
+    static constexpr int WP = std::bit_width(N) + 1;
+    static_assert(N == size_t{1} << (WP - 2));
+    static constexpr int WQ = 5;
+
+    // The odd multiples of Q and φ(Q) in the Chudnovsky coordinates: Jacobian with Z² and Z³.
+    using FE = Curve::Fp;
+    struct ChudnovskyPoint
+    {
+        JacobianPoint<Curve> p;
+        FE zz;
+        FE zzz;
+    };
+    assert(q != 0);
+    std::array<ChudnovskyPoint, size_t{1} << (WQ - 2)> q_multiples;
+    q_multiples[0] = {JacobianPoint<Curve>{q}, FE::one(), FE::one()};
+    const auto q2 = dbl(q_multiples[0].p);
+    const auto q2_zz = sqr(q2.z);
+    const auto q2_zzz = q2_zz * q2.z;
+    for (size_t i = 1; i < q_multiples.size(); ++i)
+    {
+        auto& m = q_multiples[i];
+        m.p = add(q_multiples[i - 1].p, q2, q2_zz, q2_zzz);
+        m.zz = sqr(m.p.z);
+        m.zzz = m.zz * m.p.z;
+    }
+    // φ(X, Y, Z) = (βX, Y, Z).
+    static constexpr auto BETA = std::bit_cast<FE>(Curve::BETA);
+    std::array<ChudnovskyPoint, q_multiples.size()> q_endo_multiples;
+    for (size_t i = 0; i < q_multiples.size(); ++i)
+    {
+        const auto& m = q_multiples[i];
+        q_endo_multiples[i] = {{BETA * m.p.x, m.p.y, m.p.z}, m.zz, m.zzz};
+    }
+
+    const auto [u1, u2] = decompose<Curve>(u);
+    const auto [v1, v2] = decompose<Curve>(v);
+    const auto u1_naf = wnaf<WP>(u1);
+    const auto u2_naf = wnaf<WP>(u2);
+    const auto v1_naf = wnaf<WQ>(v1);
+    const auto v2_naf = wnaf<WQ>(v2);
+
+    auto i = u1_naf.size();
+    while (i != 0 && u1_naf[i - 1] == 0 && u2_naf[i - 1] == 0 && v1_naf[i - 1] == 0 &&
+           v2_naf[i - 1] == 0)
+        --i;
+
+    // Every point operation constructs its result in the other of two buffers, as in the msm()
+    // above.
+    JacobianPoint<Curve> buffers[2];
+    auto* r = &buffers[0];
+    auto* next = &buffers[1];
+    const auto update = [&](const auto& op) {
+        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
+        std::swap(r, next);
+    };
+    const auto add_q_multiple = [&](const auto& multiples, int d) {
+        if (d > 0)
+        {
+            const auto& m = multiples[static_cast<size_t>(d / 2)];
+            update([&](const auto& a) { return add(a, m.p, m.zz, m.zzz); });
+        }
+        else if (d < 0)
+        {
+            const auto& m = multiples[static_cast<size_t>(-d / 2)];
+            update([&](const auto& a) { return add(a, -m.p, m.zz, m.zzz); });
+        }
+    };
+    const auto add_p_multiple = [&](const std::array<AffinePoint<Curve>, N>& multiples, int d) {
+        if (d > 0)
+            update([&](const auto& a) { return add(a, multiples[static_cast<size_t>(d / 2)]); });
+        else if (d < 0)
+            update([&](const auto& a) { return add(a, -multiples[static_cast<size_t>(-d / 2)]); });
+    };
+
+    for (; i != 0; --i)
+    {
+        update([](const auto& a) { return dbl(a); });
+        add_q_multiple(q_multiples, v1_naf[i - 1]);
+        add_q_multiple(q_endo_multiples, v2_naf[i - 1]);
+        add_p_multiple(p_multiples, u1_naf[i - 1]);
+        add_p_multiple(p_endo_multiples, u2_naf[i - 1]);
+    }
+    return *r;
+}
+
 }  // namespace evmone::crypto::ecc
