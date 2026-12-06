@@ -279,7 +279,13 @@ constexpr UintT modsub(const UintT& x, const UintT& y, const UintT& mod) noexcep
         uint64_t d[sizeof...(I)];
         bool borrow = false;
         ((std::tie(d[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
-        const auto mask = uint64_t{0} - borrow;
+        auto mask = uint64_t{0} - borrow;
+#if defined(__clang__)
+        // With a constant modulus, Clang makes the masked words a select, which the x86 backend
+        // turns into a mispredicting branch in loops.
+        if (!std::is_constant_evaluated())
+            asm("" : "+r"(mask));
+#endif
         bool carry = false;
         ((std::tie(d[I], carry) = intx::addc(d[I], mod[I] & mask, carry)), ...);
         return UintT{d[I]...};

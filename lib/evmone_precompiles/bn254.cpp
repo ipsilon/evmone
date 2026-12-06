@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "bn254.hpp"
+#include "mul_mont_adx.hpp"
 
 namespace evmone::crypto::bn254
 {
@@ -16,6 +17,18 @@ bool validate(const AffinePoint& pt) noexcept
     return on_curve || pt == 0;
 }
 
+namespace
+{
+#ifdef __x86_64__
+/// The curve with the field multiplication kernel inlined. Requires the BMI2 and ADX instructions.
+struct CurveAdx : Curve
+{
+    using Fp = ecc::FieldElement<FpSpec, ModArithAdx<FpSpec::ORDER>>;
+};
+#endif
+
+/// Computes [c]P with the field arithmetic of the curve C: Curve or CurveAdx.
+template <typename C>
 AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
 {
     if (pt == 0)
@@ -28,9 +41,21 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
     // See ecc::decompose() for more details.
     const auto [k1, k2] = ecc::decompose<Curve>(c);
 
-    const auto q = AffinePoint{Curve::BETA * pt.x, k2.sign ? -pt.y : pt.y};
-    const auto p = AffinePoint{pt.x, k1.sign ? -pt.y : pt.y};
+    static constexpr auto BETA = std::bit_cast<typename C::Fp>(Curve::BETA);
+    const auto [x, y] = std::bit_cast<ecc::AffinePoint<C>>(pt);
+    const auto q = ecc::AffinePoint<C>{BETA * x, k2.sign ? -y : y};
+    const auto p = ecc::AffinePoint<C>{x, k1.sign ? -y : y};
     const auto pr = msm(k1.value, p, k2.value, q);
-    return ecc::to_affine(pr);
+    return std::bit_cast<AffinePoint>(ecc::to_affine(pr));
+}
+}  // namespace
+
+AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
+{
+#ifdef __x86_64__
+    if (cpu_has_adx)
+        return mul<CurveAdx>(pt, c);
+#endif
+    return mul<Curve>(pt, c);
 }
 }  // namespace evmone::crypto::bn254
