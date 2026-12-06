@@ -631,6 +631,77 @@ namespace pm_blocks
 }
 }  // namespace pm_blocks
 
+/// The squaring for m < 2²⁵⁴ from the adx blocks and a reduction block.
+namespace sparse_blocks
+{
+// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// clang-format off
+/// Adds q⋅m[] for q = ti⋅m_inv to ti..t4 and the pending carry c to t4, then sets c to the carry
+/// out of t4. The high half of q⋅m[3] is below 2⁶² for m[3] < 2⁶², so it absorbs the CF carry
+/// and c.
+#define SPARSE_REDUCE_ROW(ti, t1, t2, t3, t4)  \
+    "movq %[" #ti "], %%rdx\n\t"              \
+    "imulq %[minv], %%rdx\n\t"                \
+    "xorl %k[lo], %k[lo]\n\t"                 \
+    "mulxq (%[m]), %[lo], %[hi]\n\t"          \
+    "adcxq %[lo], %[" #ti "]\n\t"             \
+    "adoxq %[hi], %[" #t1 "]\n\t"             \
+    "mulxq 8(%[m]), %[lo], %[hi]\n\t"         \
+    "adcxq %[lo], %[" #t1 "]\n\t"             \
+    "adoxq %[hi], %[" #t2 "]\n\t"             \
+    "mulxq 16(%[m]), %[lo], %[hi]\n\t"        \
+    "adcxq %[lo], %[" #t2 "]\n\t"             \
+    "adoxq %[hi], %[" #t3 "]\n\t"             \
+    "mulxq 24(%[m]), %[lo], %[hi]\n\t"        \
+    "adcxq %[lo], %[" #t3 "]\n\t"             \
+    "adcxq %[c], %[hi]\n\t"                   \
+    "movl $0, %k[c]\n\t"                      \
+    "adoxq %[hi], %[" #t4 "]\n\t"             \
+    "adoxq %[c], %[c]\n\t"
+// clang-format on
+
+/// Sets t4..t7 to (T + Q⋅m) / 2²⁵⁶ for the product T = t0..t7 and the Q with T + Q⋅m ≡ 0
+/// mod 2²⁵⁶, by four reduction rows. Requires T < m⋅2²⁵⁶, m < 2²⁵⁴ and m_inv = −m⁻¹ mod 2⁶⁴.
+/// The result is below 2m.
+[[gnu::always_inline]] inline void reduce(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
+    uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, const adx_rows::Words<>& m,
+    const uint64_t& m_inv) noexcept
+{
+    // The carry out of the last row is 0 because the result is below 2²⁵⁶.
+    uint64_t lo = 0;
+    uint64_t hi = 0;
+    uint64_t c = 0;
+    asm inline(SPARSE_REDUCE_ROW(t0, t1, t2, t3, t4) SPARSE_REDUCE_ROW(t1, t2, t3, t4, t5)
+            SPARSE_REDUCE_ROW(t2, t3, t4, t5, t6) SPARSE_REDUCE_ROW(t3, t4, t5, t6, t7)
+        : [t0] "+&r"(t0), [t1] "+&r"(t1), [t2] "+&r"(t2), [t3] "+&r"(t3), [t4] "+&r"(t4),
+        [t5] "+&r"(t5), [t6] "+&r"(t6), [t7] "+&r"(t7), [lo] "=&r"(lo), [hi] "=&r"(hi), [c] "+&r"(c)
+        : [m] "r"(&m), "m"(m), [minv] "m"(m_inv)
+        : "cc", "rdx");
+}
+#undef SPARSE_REDUCE_ROW
+// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+
+/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod m for m < 2²⁵⁴ and x < 2m: SOS (Koç, Acar,
+/// Kaliski, IEEE Micro 1996) with the squaring product. The result is below 2m.
+[[gnu::always_inline]] inline intx::uint256 sqr_sos(
+    const intx::uint256& x, const intx::uint256& m, const uint64_t& m_inv) noexcept
+{
+    assert(m[3] < (uint64_t{1} << 62));
+    adx::Regs regs{x};
+    uint64_t t0 = 0;
+    uint64_t t1 = 0;
+    uint64_t t2 = 0;
+    uint64_t t3 = 0;
+    uint64_t t4 = 0;
+    uint64_t t5 = 0;
+    uint64_t t6 = 0;
+    uint64_t t7 = 0;
+    adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    reduce(t0, t1, t2, t3, t4, t5, t6, t7, adx_rows::words(&m[0]), m_inv);
+    return {t4, t5, t6, t7};
+}
+}  // namespace sparse_blocks
+
 /// The P-256 field multiplication from the adx blocks and P-256 specific blocks.
 namespace p256_blocks
 {
@@ -917,6 +988,8 @@ public:
             return pm_blocks::sqr_sos(x, M, PM_C, M_INV);
         else if constexpr (M == P256_FIELD_PRIME)
             return p256_blocks::sqr_sos(x);
+        else if constexpr (LAZY)
+            return sparse_blocks::sqr_sos(x, M, M_INV);
         else
             return mul(x, x);
     }
