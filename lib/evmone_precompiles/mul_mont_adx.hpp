@@ -533,6 +533,101 @@ struct Regs
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 }  // namespace adx
 
+/// The multiplication for the pseudo-Mersenne m = 2²⁵⁶ - c, c < 2⁶⁴, from the adx blocks and
+/// a pseudo-Mersenne reduction block.
+namespace pm_blocks
+{
+// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+/// Sets t0..t3 to E = (T_lo + Q⋅m) / 2²⁵⁶ ≤ m for the low half T_lo = t0..t3 of a product T and
+/// the quotient Q with T_lo + Q⋅m ≡ 0 mod 2²⁵⁶. Then (T + Q⋅m) / 2²⁵⁶ = T_hi + E.
+/// Requires m_inv = −m⁻¹ mod 2⁶⁴.
+[[gnu::always_inline]] inline void reduce(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
+    const uint64_t& c, const uint64_t& m_inv) noexcept
+{
+    // Q⋅m = Q⋅2²⁵⁶ − Q⋅c and Q⋅c ≡ T_lo mod 2²⁵⁶, so E = Q − K for the top word K of Q⋅c.
+    // With the halves h_i:l_i of q_i⋅c, the word i of Q⋅c is l_i + h_(i−1) + carry and equals t_i,
+    // so l_i = t_i − h_(i−1) − borrow, the borrows are the carries and q_i = l_i⋅m_inv.
+    // K = h_3 + the last borrow. IMUL sets the flags: b keeps the borrow as a mask meanwhile.
+    uint64_t h = 0;
+    uint64_t b = 0;
+    asm inline(
+        "imulq %[minv], %[t0]\n\t"
+        "movq %[t0], %%rdx\n\t"
+        "mulxq %[c], %[h], %[h]\n\t"
+        "subq %[h], %[t1]\n\t"
+        "sbbq %[b], %[b]\n\t"
+        "imulq %[minv], %[t1]\n\t"
+        "movq %[t1], %%rdx\n\t"
+        "mulxq %[c], %[h], %[h]\n\t"
+        "addq %[b], %[b]\n\t"
+        "sbbq %[h], %[t2]\n\t"
+        "sbbq %[b], %[b]\n\t"
+        "imulq %[minv], %[t2]\n\t"
+        "movq %[t2], %%rdx\n\t"
+        "mulxq %[c], %[h], %[h]\n\t"
+        "addq %[b], %[b]\n\t"
+        "sbbq %[h], %[t3]\n\t"
+        "sbbq %[b], %[b]\n\t"
+        "imulq %[minv], %[t3]\n\t"
+        "movq %[t3], %%rdx\n\t"
+        "mulxq %[c], %[h], %[h]\n\t"
+        "subq %[b], %[h]\n\t"
+        "subq %[h], %[t0]\n\t"
+        "sbbq $0, %[t1]\n\t"
+        "sbbq $0, %[t2]\n\t"
+        "sbbq $0, %[t3]"
+        : [t0] "+&r"(t0), [t1] "+&r"(t1), [t2] "+&r"(t2), [t3] "+&r"(t3), [h] "=&r"(h), [b] "=&r"(b)
+        : [c] "m"(c), [minv] "m"(m_inv)
+        : "cc", "rdx");
+}
+// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+
+/// Computes adx_rows::mul_pm(x, y, m, m_inv), given c = −m[0]: SOS with one reduction pass.
+[[gnu::always_inline]] inline intx::uint256 mul_sos(const intx::uint256& x, const intx::uint256& y,
+    const intx::uint256& m, const uint64_t& c, const uint64_t& m_inv) noexcept
+{
+    // SOS (Koç, Acar, Kaliski, IEEE Micro 1996): the full product T = x⋅y first, then the
+    // reduction of its low half. Departs from it in the reduction: the quotient words come from
+    // the high halves of q_i⋅c alone, in one borrow chain, instead of a q⋅m product per word.
+    adx::Regs regs{x};
+    uint64_t t0 = 0;
+    uint64_t t1 = 0;
+    uint64_t t2 = 0;
+    uint64_t t3 = 0;
+    uint64_t t4 = 0;
+    uint64_t t5 = 0;
+    uint64_t t6 = 0;
+    uint64_t t7 = 0;
+    adx::umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, y);
+    reduce(t0, t1, t2, t3, c, m_inv);
+    uint64_t cw = 0;
+    adx::add(t4, t5, t6, t7, cw, t0, t1, t2, t3);
+    adx_rows::final_sub(t4, t5, t6, t7, cw, adx_rows::words(&m[0]));
+    return {t4, t5, t6, t7};
+}
+
+/// Computes mul_sos(x, x) with the squaring product.
+[[gnu::always_inline]] inline intx::uint256 sqr_sos(const intx::uint256& x, const intx::uint256& m,
+    const uint64_t& c, const uint64_t& m_inv) noexcept
+{
+    adx::Regs regs{x};
+    uint64_t t0 = 0;
+    uint64_t t1 = 0;
+    uint64_t t2 = 0;
+    uint64_t t3 = 0;
+    uint64_t t4 = 0;
+    uint64_t t5 = 0;
+    uint64_t t6 = 0;
+    uint64_t t7 = 0;
+    adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    reduce(t0, t1, t2, t3, c, m_inv);
+    uint64_t cw = 0;
+    adx::add(t4, t5, t6, t7, cw, t0, t1, t2, t3);
+    adx_rows::final_sub(t4, t5, t6, t7, cw, adx_rows::words(&m[0]));
+    return {t4, t5, t6, t7};
+}
+}  // namespace pm_blocks
+
 /// The P-256 field multiplication from the adx blocks and P-256 specific blocks.
 namespace p256_blocks
 {
@@ -769,6 +864,9 @@ class ModArithAdx : public ModArith<intx::uint256>
 {
     static constexpr auto M_INV = compute_mont_mod_inv(M);
 
+    /// The c of a pseudo-Mersenne M = 2²⁵⁶ - c, for the kernels that read it from memory.
+    static constexpr auto PM_C = -M[0];
+
 public:
     constexpr explicit ModArithAdx(const intx::uint256& mod) noexcept : ModArith{mod}
     {
@@ -785,7 +883,7 @@ public:
         // The kernels as selected in ModArith::mul(), at compile time: GCC sizes up the code for
         // inlining before it folds a selection on the modulus value.
         if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
-            return adx_rows::mul_pm(x, y, M, M_INV);
+            return pm_blocks::mul_sos(x, y, M, PM_C, M_INV);
         else if constexpr (M == P256_FIELD_PRIME)
         {
             if constexpr (P256_SOS)
@@ -802,12 +900,15 @@ public:
     /// Performs a modular squaring of a value in the internal form.
     [[gnu::always_inline]] constexpr intx::uint256 sqr(const intx::uint256& x) const noexcept
     {
-        if constexpr (M == P256_FIELD_PRIME)
-        {
-            if (!std::is_constant_evaluated())
-                return p256_blocks::sqr_sos(x);
-        }
-        return mul(x, x);
+        if (std::is_constant_evaluated())
+            return ModArith::mul(x, x);
+
+        if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
+            return pm_blocks::sqr_sos(x, M, PM_C, M_INV);
+        else if constexpr (M == P256_FIELD_PRIME)
+            return p256_blocks::sqr_sos(x);
+        else
+            return mul(x, x);
     }
 };
 }  // namespace evmone::crypto
