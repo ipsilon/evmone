@@ -314,6 +314,9 @@ namespace adx
 {
 // NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
 
+// A block takes at most 14 general-purpose registers, RDX included: a function that realigns its
+// stack, as GCC does for the 32-byte locals with AVX, keeps its frame pointer in the 15th.
+
 /// The registers shared by all blocks: the multiplicand x, the scratch words and a spare
 /// register that holds no value.
 // The scratch words are in-out operands of every block, so GCC 16 keeps the accumulator in
@@ -409,9 +412,7 @@ struct Regs
 {
     // The rows load the words of y themselves, so the compilers cannot load them early and hold
     // them in registers. The last row loads y[3] through the pointer to y and reuses its register
-    // for t7. Rows 2 and 3 also take the finished low words, unchanged: all 15 registers are then
-    // taken, so the compilers spill the result pointer, not a low word. As inputs instead of
-    // in-out operands, they cost GCC 16 two more instructions.
+    // for t7.
     uint64_t z = 0;
     mul_row(t0, t1, t2, t3, t4, z, regs, y[0]);
     asm inline(
@@ -427,7 +428,7 @@ struct Regs
         "movq %[y2], %%rdx\n\t"  //
         MUL_ADD_ROW_TOP(t2, t3, t4, t5, t6)
         : [t2] "+&r"(t2), [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "+&r"(t5), [t6] "=&r"(t6),
-        [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi), "+r"(t0), "+r"(t1)
+        [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), [y2] "m"(y[2])
         : "cc", "rdx");
     asm inline(
@@ -435,7 +436,7 @@ struct Regs
         "xorl %k[t7], %k[t7]\n\t"  //
         MUL_ADD_ROW_TOP(t3, t4, t5, t6, t7)
         : [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "+&r"(t5), [t6] "+&r"(t6), [t7] "=&r"(t7),
-        [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi), "+r"(t0), "+r"(t1), "+r"(t2)
+        [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), "[t7]"(&y[0])
         : "cc", "rdx", "memory");
 }
@@ -447,8 +448,7 @@ struct Regs
 {
     // The block loads x through the pointer in the register of t6, after the zero idiom: with x as
     // register inputs, Clang 23 copies the words through the stack first, and the loads before the
-    // xor add 1.5 cycles on Zen 3.
-    uint64_t x0 = 0;
+    // xor add 1.5 cycles on Zen 3. x0 is in the register of t0, which only the square x0⋅x0 sets.
     uint64_t x1 = 0;
     uint64_t x2 = 0;
     uint64_t x3 = 0;
@@ -458,11 +458,11 @@ struct Regs
     // Two ADC chains, one after the other, would be 42 bytes shorter but a cycle slower.
     asm inline(
         "xorl %k[t7], %k[t7]\n\t"
-        "movq (%[t6]), %[x0]\n\t"
+        "movq (%[t6]), %[t0]\n\t"
         "movq 8(%[t6]), %[x1]\n\t"
         "movq 16(%[t6]), %[x2]\n\t"
         "movq 24(%[t6]), %[x3]\n\t"
-        "movq %[x0], %%rdx\n\t"
+        "movq %[t0], %%rdx\n\t"
         "mulxq %[x1], %[t1], %[t2]\n\t"
         "mulxq %[x2], %[lo], %[t3]\n\t"
         "adcxq %[lo], %[t2]\n\t"
@@ -482,7 +482,7 @@ struct Regs
         "mulxq %[x3], %[lo], %[t6]\n\t"
         "adcxq %[lo], %[t5]\n\t"
         "adcxq %[t7], %[t6]\n\t"
-        "movq %[x0], %%rdx\n\t"
+        "movq %[t0], %%rdx\n\t"
         "mulxq %%rdx, %[t0], %[hi]\n\t"
         "adcxq %[t1], %[t1]\n\t"
         "adoxq %[hi], %[t1]\n\t"
@@ -506,7 +506,7 @@ struct Regs
         "adoxq %[hi], %[t7]"
         : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3), [t4] "=&r"(t4),
         [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi),
-        [x0] "=&r"(x0), [x1] "=&r"(x1), [x2] "=&r"(x2), [x3] "=&r"(x3)
+        [x1] "=&r"(x1), [x2] "=&r"(x2), [x3] "=&r"(x3)
         : "[t6]"(&x[0])
         : "cc", "rdx", "memory");
 }
