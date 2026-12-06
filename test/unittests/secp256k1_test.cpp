@@ -225,9 +225,6 @@ TEST(secp256k1, msm_glv)
         0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256,
         0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
     const auto g_multiples = ecc::odd_multiples<Curve, 64>(G);
-    std::array<AffinePoint, g_multiples.size()> g_endo_multiples;
-    for (size_t i = 0; i < g_multiples.size(); ++i)
-        g_endo_multiples[i] = {Curve::BETA * g_multiples[i].x, g_multiples[i].y};
 
     const auto to_affine = [](const JacobianPoint<Curve>& p) { return ecc::to_affine(p); };
     for (uint64_t k = 1; k <= 40; ++k)
@@ -258,7 +255,7 @@ TEST(secp256k1, msm_glv)
                 for (const auto& [u, v] : scalars)
                 {
                     const auto expected = to_affine(ecc::msm(u, G, v, Q));
-                    const auto actual = to_affine(ecc::msm(u, g_multiples, g_endo_multiples, v, Q));
+                    const auto actual = to_affine(ecc::msm(u, g_multiples, v, Q));
                     EXPECT_EQ(actual, expected) << k << (endo ? "λ" : "") << (neg ? "-" : "+")
                                                 << " " << hex(u) << " " << hex(v);
                 }
