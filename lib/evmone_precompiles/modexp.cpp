@@ -61,7 +61,8 @@ constexpr void mul(
 template <typename T>
 constexpr std::span<T> trim(std::span<T> x) noexcept
 {
-    const auto it = std::ranges::find_if(x.rbegin(), x.rend(), [](auto w) { return w != 0; });
+    const auto it =
+        std::ranges::find_if(x.rbegin(), x.rend(), [](auto w) static { return w != 0; });
     return x.first(static_cast<size_t>(std::ranges::distance(it, x.rend())));
 }
 
@@ -159,7 +160,7 @@ ModLoad load_mod(std::span<uint64_t> storage, std::span<const uint8_t> data) noe
     INTX_REQUIRE(!top.empty());  // Modulus of zero must be handled outside.
 
     // Find first non-zero word from bottom.
-    const auto it = std::ranges::find_if(top, [](auto w) { return w != 0; });
+    const auto it = std::ranges::find_if(top, [](auto w) static { return w != 0; });
     // Always found: top is trimmed so top.back() != 0.
 
     const auto tz_words = static_cast<size_t>(it - top.begin());
@@ -223,7 +224,7 @@ class Exponent
 
 public:
     explicit Exponent(std::span<const uint8_t> bytes) noexcept
-      : bytes_{std::ranges::find_if(bytes, [](auto x) { return x != 0; }), bytes.end()}
+      : bytes_{std::ranges::find_if(bytes, [](auto x) static { return x != 0; }), bytes.end()}
     {}
 
     /// Returns true for the exponent of zero.

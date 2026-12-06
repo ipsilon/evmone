@@ -28,7 +28,7 @@ std::vector<std::string> names(const std::vector<fs::path>& files)
 {
     std::vector<std::string> result;
     std::ranges::copy(
-        files | std::views::transform([](const auto& p) { return p.filename().string(); }),
+        files | std::views::transform([](const auto& p) static { return p.filename().string(); }),
         std::back_inserter(result));
     return result;
 }

@@ -242,7 +242,7 @@ TEST(modarith, modinv_many_divsteps)
     // and 1067 for 384 bits, while Theorem 11.2 of https://eprint.iacr.org/2019/266 bounds them by
     // 741 and 1110. They were found by running the divsteps backward from g = 0 and keeping the
     // predecessors of the smallest size.
-    const auto check = []<typename Uint>(const Uint& x, const Uint& mod) {
+    const auto check = []<typename Uint>(const Uint& x, const Uint& mod) static {
         const auto x_inv = modinv_scaled(x, Uint{1}, mod);
         EXPECT_EQ(udivrem(umul(x, x_inv), mod).rem, 1);
     };

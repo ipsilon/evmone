@@ -213,8 +213,8 @@ constexpr T pow_by_X(const T& a, SqrFn sqr, MulFn mul) noexcept
 constexpr ecc::JacobianPoint<E2> operator*(const ecc::JacobianPoint<E2>& a, X_t) noexcept
 {
     return pow_by_X(
-        a, [](const auto& p) { return dbl(p); },
-        [](const auto& p, const auto& q) { return add(p, q); });
+        a, [](const auto& p) static { return dbl(p); },
+        [](const auto& p, const auto& q) static { return add(p, q); });
 }
 
 /// Checks that point `p_aff` is in proper subgroup of points from twisted curve over Fq2 field.
@@ -402,8 +402,8 @@ constexpr Fq12 cyclotomic_square(const Fq12& c) noexcept
 constexpr Fq12 cyclotomic_pow_to_X(const Fq12& a) noexcept
 {
     return pow_by_X(
-        a, [](const auto& f) { return cyclotomic_square(f); },
-        [](const auto& f, const auto& g) { return f * g; });
+        a, [](const auto& f) static { return cyclotomic_square(f); },
+        [](const auto& f, const auto& g) static { return f * g; });
 }
 
 }  // namespace evmone::crypto::bn254

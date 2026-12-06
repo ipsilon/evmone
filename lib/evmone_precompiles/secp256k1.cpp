@@ -99,7 +99,7 @@ std::optional<evmc::address> ecrecover(std::span<const uint8_t, 32> hash,
     RecoveryMode mode) noexcept
 {
     return secp256k1_ecdsa_recover(hash, r_bytes, s_bytes, parity, mode)
-        .transform([](const auto& pubkey) { return to_address(pubkey); });
+        .transform([](const auto& pubkey) static { return to_address(pubkey); });
 }
 
 std::optional<Curve::Fp> field_sqrt(const Curve::Fp& x) noexcept

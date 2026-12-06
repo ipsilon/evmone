@@ -329,7 +329,7 @@ TEST(state_rlp_decode, fixed_width_requires_exact_length)
     // bytes; a shorter string was silently zero-padded and accepted.
     // Cover both fixed-width instantiations -- bytes32 (32 bytes) and address (20 bytes) -- across
     // an exact-length accept and every reject path of the span decoder.
-    const auto check = [](auto& out, size_t n) {
+    const auto check = [](auto& out, size_t n) static {
         const auto rejects = [&out](const bytes& in) {
             bytes_view v = in;
             return !rlp::decode(v, out);
@@ -367,7 +367,7 @@ TEST(state_rlp_decode, integer_rejects_malformed)
     // Exercise both scalar-decode instantiations the transaction decoder uses -- uint64_t (nonce,
     // gas limit) and uint256 (value, r, s, y_parity, chain id) -- across accept and every reject
     // path, so each width's decode<T> is covered independently.
-    const auto check = []<typename T>(T) {
+    const auto check = []<typename T>(T) static {
         T out{};
         const auto decodes = [&out](const bytes& in) {
             bytes_view v = in;
@@ -532,7 +532,7 @@ TEST(state_rlp_decode, tx_rejects_truncated_fields)
     // A transaction truncated before any required field must be rejected, not read past the RLP
     // list. Covers every field-decode-failure return in decode_transaction_body.
     using rlp::encode_tuple;
-    const auto rejected = [](const bytes& tx) {
+    const auto rejected = [](const bytes& tx) static {
         return !state::decode_transaction(tx).has_value();
     };
     const std::vector<uint64_t> l;  // Encodes as an empty RLP list (0xc0), used for access_list.
@@ -581,7 +581,7 @@ TEST(state_rlp_decode, tx_rejects_truncated_fields)
 TEST(state_rlp_decode, tx_rejects_malformed_authorization)
 {
     // The EIP-7702 authorization_list and its entries are RLP lists of exactly six fields each.
-    const auto rejected = [](const bytes& tx) {
+    const auto rejected = [](const bytes& tx) static {
         return !state::decode_transaction(tx).has_value();
     };
 
@@ -616,10 +616,10 @@ TEST(state_rlp_decode, decode_authorization_field_positions)
     const auto y_parity = "0x80"_hex;  // 0
     const auto r = "0x03"_hex;
     const auto s = "0x04"_hex;
-    const auto as_list = [](const bytes& payload) {
+    const auto as_list = [](const bytes& payload) static {
         return bytes{static_cast<uint8_t>(rlp::SHORT_LIST_BASE + payload.size())} + payload;
     };
-    const auto rejected = [](const bytes& entry) {
+    const auto rejected = [](const bytes& entry) static {
         bytes_view v = entry;
         state::Authorization a;
         return !state::decode(v, a);

@@ -85,7 +85,7 @@ TEST(create_address, create_rlp)
 {
     // Compute the RLP payload for keccak256 hash producing the final CREATE address.
     // This test is to visualize what RLP inputs are reaching the final keccak256 hash.
-    static constexpr auto rlp = [](const address& addr, uint64_t nonce) {
+    static constexpr auto rlp = [](const address& addr, uint64_t nonce) static {
         return evmc::hex(evmone::rlp::encode_tuple(addr, nonce));
     };
 

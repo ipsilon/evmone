@@ -44,11 +44,11 @@ struct RequestsSystemContract
 /// Registered "storage" system contracts.
 constexpr std::array STORAGE_SYSTEM_CONTRACTS{
     StorageSystemContract{EVMC_CANCUN, BEACON_ROOTS_ADDRESS,
-        [](const BlockInfo& block, const BlockHashes&) noexcept {
+        [](const BlockInfo& block, const BlockHashes&) static noexcept {
             return block.parent_beacon_block_root;
         }},
     StorageSystemContract{EVMC_PRAGUE, HISTORY_STORAGE_ADDRESS,
-        [](const BlockInfo& block, const BlockHashes& block_hashes) noexcept {
+        [](const BlockInfo& block, const BlockHashes& block_hashes) static noexcept {
             return block_hashes.get_block_hash(block.number - 1);
         }},
 };
@@ -77,7 +77,9 @@ constexpr std::array REQUESTS_SYSTEM_CONTRACTS{
     },
 };
 
-constexpr auto by_rev = [](const auto& a, const auto& b) noexcept { return a.since < b.since; };
+constexpr auto by_rev = [](const auto& a, const auto& b) static noexcept {
+    return a.since < b.since;
+};
 static_assert(std::ranges::is_sorted(STORAGE_SYSTEM_CONTRACTS, by_rev),
     "system contract entries must be ordered by revision");
 static_assert(std::ranges::is_sorted(REQUESTS_SYSTEM_CONTRACTS, by_rev),

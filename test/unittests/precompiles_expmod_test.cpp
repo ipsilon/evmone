@@ -30,7 +30,7 @@ void expect_last_byte(const std::span<const uint8_t> result, uint8_t expected)
 {
     EXPECT_EQ(result.back(), expected);
     const auto head = result.first(result.size() - 1);
-    EXPECT_TRUE(std::ranges::all_of(head, [](uint8_t b) { return b == 0; }));
+    EXPECT_TRUE(std::ranges::all_of(head, [](uint8_t b) static { return b == 0; }));
 }
 
 
@@ -76,8 +76,8 @@ const ExpmodImpl EXPMOD_IMPLS[] = {
 #endif
 };
 
-INSTANTIATE_TEST_SUITE_P(
-    impls, expmod, testing::ValuesIn(EXPMOD_IMPLS), [](const auto& x) { return x.param.name; });
+INSTANTIATE_TEST_SUITE_P(impls, expmod, testing::ValuesIn(EXPMOD_IMPLS),
+    [](const auto& x) static { return x.param.name; });
 }  // namespace
 
 TEST_P(expmod, inputs)
