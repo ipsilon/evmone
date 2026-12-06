@@ -324,9 +324,6 @@ constexpr JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const Jacobian
     const auto r = s2 - s1;
 
     // Handle point doubling in case p == q, i.e. when u1 == u2 and s1 == s2.
-    // TODO: Untested case of two points having the same y coordinate but different x.
-    //       The following assertion (r == 0) => (h == 0) should fail in that case.
-    assert(r != 0 || h == 0);
     if (h == 0 && r == 0) [[unlikely]]
         return dbl(p);
 

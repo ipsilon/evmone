@@ -195,6 +195,24 @@ TEST(crypto, secp256k1_pt_add)
     }
 }
 
+TEST(crypto, secp256k1_pt_add_same_y)
+{
+    // G and the point (βx, y), with β a cube root of unity, have the same y coordinate.
+    namespace ecc = evmone::crypto::ecc;
+    const AffinePoint p{0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256,
+        0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
+    const AffinePoint q{0xbcace2e99da01887ab0102b696902325872844067f15e98da7bba04400b88fcb_u256,
+        0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
+    const AffinePoint e{0xc994b69768832bcbff5e9ab39ae8d1d3763bbf1e531bed98fe51de5ee84f50fb_u256,
+        0xb7c52588d95c3b9aa25b0403f1eef75702e84bb7597aabe663b82f6f04ef2777_u256};
+    EXPECT_EQ(add_affine(p, q), e);
+
+    const Curve::Fp z{2};
+    const auto zz = sqr(z);
+    const ecc::JacobianPoint<Curve> jq{q.x * zz, q.y * zz * z, z};
+    EXPECT_EQ(ecc::to_affine(ecc::add(ecc::JacobianPoint<Curve>{p}, jq)), e);
+}
+
 TEST(crypto, secp256k1_pt_mul_inf)
 {
     const AffinePoint p1{0x18f4057699e2d9679421de8f4e11d7df9fa4b9e7cb841ea48aed75f1567b9731_u256,
