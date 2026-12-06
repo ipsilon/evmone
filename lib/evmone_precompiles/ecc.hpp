@@ -373,8 +373,8 @@ constexpr JacobianPoint<Curve> add(
     if (p == 0)
         return JacobianPoint(q);
 
-    // Use the "madd" formula for curve in Jacobian coordinates.
-    // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian.html#addition-madd
+    // Use the "madd-2004-hmv" formula for curve in Jacobian coordinates.
+    // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian.html#addition-madd-2004-hmv
     // Modified to properly support adding the same point.
 
     const auto& [x1, y1, z1] = p;
@@ -385,34 +385,28 @@ constexpr JacobianPoint<Curve> add(
     const auto z1z1z1 = z1 * z1z1;
     const auto s2 = y2 * z1z1z1;
     const auto h = u2 - x1;
-    const auto t1 = h + h;
-    const auto i = sqr(t1);
-    const auto j = h * i;
-    const auto t2 = s2 - y1;
+    const auto r = s2 - y1;
 
     // Handle point doubling in case p == q.
     // p == q (in jacobian coordinates) if and only if x1 == x2 * z1z1 and y1 = y2 * z1z1z1
-    if (h == 0 && t2 == 0) [[unlikely]]
+    if (h == 0 && r == 0) [[unlikely]]
         return dbl(p);
 
-    const auto r = t2 + t2;
-    const auto v = x1 * i;
-    const auto t3 = sqr(r);
-    const auto t4 = v + v;
-    const auto t5 = t3 - j;
-    const auto x3 = t5 - t4;
-    const auto t6 = v - x3;
-    const auto t7 = y1 * j;
-    const auto t8 = t7 + t7;
-    const auto t10 = z1 * h;
-    const auto z3 = t10 + t10;
-    const auto t9 = r * t6;
+    const auto hh = sqr(h);
+    const auto hhh = h * hh;
+    const auto v = x1 * hh;
+    const auto t1 = sqr(r);
+    const auto t2 = v + v;
+    const auto t3 = t1 - t2;
 
     // Construct the result in place, as in dbl().
     JacobianPoint<Curve> res;
-    res.x = x3;
-    res.z = z3;
-    res.y = t9 - t8;
+    res.x = t3 - hhh;
+    res.z = z1 * h;
+    const auto t4 = v - res.x;
+    const auto t5 = r * t4;
+    const auto t6 = y1 * hhh;
+    res.y = t5 - t6;
     return res;
 }
 
