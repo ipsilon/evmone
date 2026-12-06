@@ -436,7 +436,7 @@ struct Regs
         [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), [y2] "m"(y[2])
         : "cc", "rdx");
-    asm inline(
+    asm volatile inline(
         "movq 24(%[t7]), %%rdx\n\t"
         "xorl %k[t7], %k[t7]\n\t"  //
         MUL_ADD_ROW_TOP(t3, t4, t5, t6, t7)
@@ -461,7 +461,7 @@ struct Regs
     // chains end with CF = OF = 0 because the partial sums fit). Then the ADCX chain doubles
     // t1..t6 into t1..t7 while the ADOX chain adds the squares xi⋅xi: 10 MULX instead of 16.
     // Two ADC chains, one after the other, would be 42 bytes shorter but a cycle slower.
-    asm inline(
+    asm volatile inline(
         "xorl %k[t7], %k[t7]\n\t"
         "movq (%[t6]), %[t0]\n\t"
         "movq 8(%[t6]), %[x1]\n\t"
