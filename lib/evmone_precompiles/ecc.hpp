@@ -97,7 +97,7 @@ public:
         return Fp.reduce(a.value_) == Fp.reduce(b.value_);
     }
 
-    friend constexpr bool operator==(const FieldElement& a, zero_t) noexcept
+    [[gnu::always_inline]] friend constexpr bool operator==(const FieldElement& a, zero_t) noexcept
     {
         return !Fp.reduce(a.value_);
     }
@@ -114,23 +114,25 @@ public:
         return FieldElement{std::in_place, [&] { return Fp.sqr(a.value_); }};
     }
 
-    friend constexpr auto operator+(const FieldElement& a, const FieldElement& b) noexcept
+    [[gnu::always_inline]] friend constexpr auto operator+(
+        const FieldElement& a, const FieldElement& b) noexcept
     {
         return wrap(Fp.add(a.value_, b.value_));
     }
 
-    FieldElement& operator+=(const FieldElement& b) noexcept
+    [[gnu::always_inline]] FieldElement& operator+=(const FieldElement& b) noexcept
     {
         value_ = Fp.add(value_, b.value_);
         return *this;
     }
 
-    friend constexpr auto operator-(const FieldElement& a, const FieldElement& b) noexcept
+    [[gnu::always_inline]] friend constexpr auto operator-(
+        const FieldElement& a, const FieldElement& b) noexcept
     {
         return wrap(Fp.sub(a.value_, b.value_));
     }
 
-    friend constexpr auto operator-(const FieldElement& a) noexcept
+    [[gnu::always_inline]] friend constexpr auto operator-(const FieldElement& a) noexcept
     {
         return wrap(Fp.sub(0, a.value_));
     }
