@@ -689,6 +689,11 @@ constexpr std::pair<std::array<AffinePoint<Curve>, N>, typename Curve::Fp> odd_m
     return {m, z0 * s};
 }
 
+/// The type of the digits of the width-W NAF (see wnaf()): the smallest signed type that holds
+/// every digit d, |d| < 2ᵂ⁻¹.
+template <int W>
+using WnafDigit = std::conditional_t<W <= 8, int8_t, int16_t>;
+
 /// Computes the width-W NAF of k: the digits dᵢ, least significant first, such that k = Σdᵢ⋅2ⁱ,
 /// every non-zero digit is odd with |dᵢ| < 2ᵂ⁻¹, and of any W consecutive digits at most one is
 /// non-zero. Requires k < 2ᴺ − 2ᵂ⁻¹ for the N-bit UIntT.
@@ -696,10 +701,10 @@ constexpr std::pair<std::array<AffinePoint<Curve>, N>, typename Curve::Fp> odd_m
 /// Algorithm 3.35 from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve
 /// Cryptography", Springer 2004.
 template <int W, typename UIntT>
-constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
+constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
 {
-    static_assert(W >= 2 && W <= 8);
-    std::array<int8_t, UIntT::num_bits + 1> digits{};
+    static_assert(W >= 2 && W <= 16);
+    std::array<WnafDigit<W>, UIntT::num_bits + 1> digits{};
     for (size_t i = 0; k != 0; i += W, k >>= W)
     {
         // Skip the zero digits of even k.
@@ -711,7 +716,7 @@ constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
         auto d = static_cast<int>(k[0] % (uint64_t{1} << W));
         if (d >= 1 << (W - 1))
             d -= 1 << W;
-        digits[i] = static_cast<int8_t>(d);
+        digits[i] = static_cast<WnafDigit<W>>(d);
         if (d < 0)
             k += static_cast<uint64_t>(-d);
         else
@@ -974,13 +979,13 @@ std::array<SignedScalar<typename Curve::uint_type>, 2> decompose(
 
 /// Computes the width-W NAF of a signed scalar (see wnaf()).
 template <int W, typename UIntT>
-constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(const SignedScalar<UIntT>& k) noexcept
+constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(const SignedScalar<UIntT>& k) noexcept
 {
     auto digits = wnaf<W>(k.value);
     if (k.sign)
     {
         for (auto& d : digits)
-            d = static_cast<int8_t>(-d);
+            d = static_cast<WnafDigit<W>>(-d);
     }
     return digits;
 }

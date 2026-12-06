@@ -224,7 +224,7 @@ TEST(secp256k1, msm_glv)
     static constexpr AffinePoint G{
         0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256,
         0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
-    const auto g_multiples = ecc::odd_multiples<Curve, 64>(G);
+    const auto g_multiples = ecc::odd_multiples<Curve, 256>(G);
 
     const auto to_affine = [](const JacobianPoint<Curve>& p) { return ecc::to_affine(p); };
     for (uint64_t k = 1; k <= 40; ++k)

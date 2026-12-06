@@ -217,10 +217,10 @@ TEST(secp256r1, msm_wnaf)
     namespace ecc = evmone::crypto::ecc;
     using ecc::JacobianPoint;
     static constexpr auto N = Curve::ORDER;
-    const auto g_multiples = ecc::odd_multiples<Curve, 64>(G);
+    const auto g_multiples = ecc::odd_multiples<Curve, 256>(G);
 
     const auto to_affine = [](const JacobianPoint<Curve>& p) { return ecc::to_affine(p); };
-    for (uint64_t k = 1; k <= 130; ++k)
+    for (uint64_t k = 1; k <= 2 * g_multiples.size() + 2; ++k)
     {
         for (const bool neg : {false, true})
         {
