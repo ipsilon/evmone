@@ -117,8 +117,9 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
 [[nodiscard]] bool g1_mul(uint8_t _rx[64], uint8_t _ry[64], const uint8_t _x[64],
     const uint8_t _y[64], const uint8_t _c[32]) noexcept
 {
+    // Load and reduce scalar (blst uses faster code for reduced scalars).
     blst_scalar scalar;
-    blst_scalar_from_bendian(&scalar, _c);
+    blst_scalar_from_be_bytes(&scalar, _c, 32);
 
     const auto p_affine = validate_p1(_x, _y);
     if (!p_affine.has_value())
@@ -167,8 +168,9 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
 [[nodiscard]] bool g2_mul(uint8_t _rx[128], uint8_t _ry[128], const uint8_t _x[128],
     const uint8_t _y[128], const uint8_t _c[32]) noexcept
 {
+    // Load and reduce scalar (blst uses faster code for reduced scalars).
     blst_scalar scalar;
-    blst_scalar_from_bendian(&scalar, _c);
+    blst_scalar_from_be_bytes(&scalar, _c, 32);
 
     const auto p_affine = validate_p2(_x, _y);
     if (!p_affine.has_value())
