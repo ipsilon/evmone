@@ -728,7 +728,7 @@ constexpr std::array<int8_t, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
 /// The implementation is the interleaving method with the width-w NAFs of u and v: Algorithm 3.51
 /// from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography",
 /// Springer 2004. The width for u follows from N; the width for v is 5, with the odd multiples of Q
-/// computed here in Jacobian coordinates.
+/// computed here by co-Z additions (see odd_multiples_co_z()).
 template <typename Curve, size_t N>
 JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
@@ -739,6 +739,7 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     static constexpr int WQ = 5;
 
     // The odd multiples of Q in the Chudnovsky coordinates: Jacobian with Z² and Z³.
+    static constexpr size_t NQ = size_t{1} << (WQ - 2);
     using FE = Curve::Fp;
     struct ChudnovskyPoint
     {
@@ -747,17 +748,15 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
         FE zzz;
     };
     assert(q != 0);
-    std::array<ChudnovskyPoint, size_t{1} << (WQ - 2)> q_multiples;
-    q_multiples[0] = {JacobianPoint<Curve>{q}, FE::one(), FE::one()};
-    const auto q2 = dbl(q_multiples[0].p);
-    const auto q2_zz = sqr(q2.z);
-    const auto q2_zzz = q2_zz * q2.z;
-    for (size_t i = 1; i < q_multiples.size(); ++i)
+    const auto [xy, z0, zr] = odd_multiples_co_z<Curve, NQ>(q);
+    std::array<ChudnovskyPoint, NQ> q_multiples;
+    auto z = z0;
+    for (size_t i = 0; i < NQ; ++i)
     {
-        auto& m = q_multiples[i];
-        m.p = add(q_multiples[i - 1].p, q2, q2_zz, q2_zzz);
-        m.zz = sqr(m.p.z);
-        m.zzz = m.zz * m.p.z;
+        if (i != 0)
+            z = z * zr[i];
+        const auto zz = sqr(z);
+        q_multiples[i] = {{xy[i].x, xy[i].y, z}, zz, zz * z};
     }
 
     const auto u_naf = wnaf<WP>(u);
