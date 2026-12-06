@@ -309,18 +309,13 @@ template <typename F>
     const auto theta = y1 - y2 * z1;
     const auto lambda = x1 - x2 * z1;
 
-    // T ≠ ±Q is an invariant of the Miller loop: T = [m]Q with 1 < m < r for Q of the prime
-    // order r. Otherwise λ = 0 gives the zero line and the pairing check silently fails.
+    // T ≠ ±Q is an invariant of the Miller loop, also for its point of the twisted curve outside
+    // G2: no addition of the loop has T = 0 or T = ±Q, as checked for the points of order r and of
+    // each prime factor of the cofactor 2p − r. Otherwise λ = 0 gives the zero line and the
+    // pairing check silently fails.
     assert(lambda != Fq2T<F>{});
 
     return {{lambda, -theta, theta * x2 - lambda * y2}, theta, lambda};
-}
-
-/// Returns the line through the untwisted points T and Q.
-template <typename F>
-constexpr Line<F> line_through(const ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& Q) noexcept
-{
-    return addition_line(T, Q).line;
 }
 
 /// Adds the affine point Q to the point T on the twisted curve and returns the line through

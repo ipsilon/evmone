@@ -55,8 +55,14 @@ inline constexpr int8_t ATE_LOOP_COUNT_DIGITS[] = {
 
 /// Miller loop for all the pairs at once,
 /// according to https://eprint.iacr.org/2010/354.pdf Algorithm 1.
+/// For a pair with P ≠ 0 and Q ≠ 0, requires Q to be on the twisted curve and checks that Q is in
+/// G2: returns nullopt if not. The check is the relation [6x+2]Q + ψ(Q) − ψ²(Q) + ψ³(Q) = 0 of the
+/// optimal ate pairing, a G2 membership test by the criterion of Y. Dai, K. Lin, C.-A. Zhao,
+/// Z. Zhou, https://eprint.iacr.org/2022/348, in the form of Theorem 3 of D. F. Aranha,
+/// G. Fotiadis, A. Guillevic, IACR Communications in Cryptology 1(3), 2024.
 template <typename F>
-Fq12T<F> multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
+std::optional<Fq12T<F>> multi_miller_loop(
+    std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
 {
     // The running point of every pair; starting at Q applies the omitted leading digit 1.
     // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
@@ -112,7 +118,16 @@ Fq12T<F> multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pai
 
         auto& T = Ts[j];
         mul_by_line(f, add_with_line(T, Q1), x, y);
-        mul_by_line(f, line_through(T, nQ2), x, y);
+        mul_by_line(f, add_with_line(T, nQ2), x, y);
+
+        // T = [6x+2]Q + ψ(Q) − ψ²(Q), so Q is in G2 exactly when T = −ψ³(Q). Theorem 3 applies:
+        // 6x+2 + ψ − ψ² + ψ³ ≡ b0 + b1⋅ψ modulo the characteristic polynomial ψ² − tψ + p
+        // gives gcd(b0² + b0⋅b1⋅t + b1²⋅p, #E′(Fq²)) = r. T is never the point at infinity
+        // (see addition_line()).
+        const auto nQ3 = -endomorphism<3>(q);
+        assert(T.z != Fq2T<F>{});
+        if (T.x != nQ3.x * T.z || T.y != nQ3.y * T.z)
+            return std::nullopt;
     }
 
     return f;
@@ -167,13 +182,17 @@ std::optional<bool> check_pairs(std::span<const std::pair<AffinePoint, ExtPoint>
 
         // Verify that Q is on the curve and in the proper subgroup. This subgroup is much smaller
         // than the group containing all the points from the twisted curve over Fq2 field.
+        // The Miller loop checks the subgroup, except for P = 0, which skips the loop.
         // TODO: Fold q != 0 check into curve/subgroup checks.
         const auto q_f = std::bit_cast<ecc::AffinePoint<E2T<F>>>(q);
-        if (q != 0 && (!is_on_twisted_curve(q_f) || !g2_subgroup_check(q_f)))
+        if (q != 0 && (!is_on_twisted_curve(q_f) || (p == 0 && !g2_subgroup_check(q_f))))
             return std::nullopt;
     }
 
-    return final_exp(multi_miller_loop<F>(pairs)) == Fq12T<F>::one();
+    const auto f = multi_miller_loop<F>(pairs);
+    if (!f)
+        return std::nullopt;
+    return final_exp(*f) == Fq12T<F>::one();
 }
 
 #ifdef __x86_64__
