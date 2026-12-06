@@ -113,6 +113,18 @@ hash256 from_json<hash256>(const json::json& j)
 }
 
 template <>
+state::BloomFilter from_json<state::BloomFilter>(const json::json& j)
+{
+    const auto data = from_hex(j.get<std::string>());
+    state::BloomFilter bloom;
+    if (!data.has_value() || data->size() != std::size(bloom.bytes))
+        throw std::invalid_argument(
+            "from_json<BloomFilter>: must be hexadecimal string of 256 bytes");
+    std::ranges::copy(*data, bloom.bytes);
+    return bloom;
+}
+
+template <>
 intx::uint256 from_json<intx::uint256>(const json::json& j)
 {
     const auto s = j.get<std::string>();
@@ -319,6 +331,7 @@ TestState from_json<TestState>(const json::json& j)
             o[from_json<address>(j_addr)] = {.nonce = from_json<uint64_t>(j_acc.at("nonce")),
                 .balance = from_json<intx::uint256>(j_acc.at("balance")),
                 .code = from_json<bytes>(j_acc.at("code"))};
+        acc.code_hash = keccak256(acc.code);
 
         if (const auto storage_it = j_acc.find("storage"); storage_it != j_acc.end())
         {
@@ -338,7 +351,10 @@ static void from_json_tx_common(const json::json& j, state::Transaction& o)
     // `sender` is not provided for transactions in invalid blocks.
     o.sender = load_or<address>(j, "sender", {});
     o.nonce = from_json<uint64_t>(j.at("nonce"));
-    o.chain_id = load_or<uint64_t>(j, "chainId", 1);
+    // The EIP-155 tests give chain ids over 64 bits: load them as 0, which no test chain has.
+    const auto chain_id = load_or<intx::uint256>(j, "chainId", 1);
+    o.chain_id =
+        chain_id <= std::numeric_limits<uint64_t>::max() ? static_cast<uint64_t>(chain_id) : 0;
 
     if (const auto to_it = j.find("to"); to_it != j.end())
     {
@@ -416,7 +432,18 @@ state::Transaction from_json<state::Transaction>(const json::json& j)
 
     o.r = from_json<intx::uint256>(j.at("r"));
     o.s = from_json<intx::uint256>(j.at("s"));
-    o.v = from_json<uint64_t>(j.at("v"));
+    // A legacy v over 64 bits encodes a chain id over 2**63 - 18 (EIP-155). Load it as the
+    // largest v of the same y parity and chain id 0, which no test chain has.
+    const auto v = from_json<intx::uint256>(j.at("v"));
+    if (v <= std::numeric_limits<uint64_t>::max())
+    {
+        o.v = static_cast<uint64_t>(v);
+    }
+    else
+    {
+        o.v = static_cast<uint64_t>(v) | ~uint64_t{1};
+        o.chain_id = 0;
+    }
 
     return o;
 }
@@ -528,7 +555,10 @@ void validate_state(const TestState& state, evmc_revision rev)
         if (state::is_precompile(rev, addr) && !acc.code.empty())
             throw std::invalid_argument("unexpected code at precompile address " + hex0x(addr));
 
-        const bool allowedEF = (rev >= EVMC_PRAGUE && is_code_delegated(acc.code)) ||
+        // From Prague, allow code starting with the EIP-7702 delegation magic also when it is not
+        // a valid delegation designation (of other size). Such code cannot be created, but tests
+        // use it to check that it is executed as code and not as a delegation.
+        const bool allowedEF = (rev >= EVMC_PRAGUE && acc.code.starts_with(DELEGATION_MAGIC)) ||
                                // exceptions to EIP-3541 rule existing on Mainnet
                                acc.code == "EF"_hex || acc.code == "EFF09f918bf09f9fa9"_hex;
         if (rev >= EVMC_LONDON && !allowedEF && !acc.code.empty() && acc.code[0] == 0xEF)
@@ -537,13 +567,6 @@ void validate_state(const TestState& state, evmc_revision rev)
         if (rev >= EVMC_PARIS && acc.code.empty() && acc.balance == 0 && acc.nonce == 0 &&
             !acc.storage.empty())
             throw std::invalid_argument("empty account with non-empty storage at " + hex0x(addr));
-
-        if (rev >= EVMC_PRAGUE && is_code_delegated(acc.code) &&
-            acc.code.size() != std::size(DELEGATION_MAGIC) + sizeof(evmc::address))
-        {
-            throw std::invalid_argument(
-                "EIP-7702 delegation designator at " + hex0x(addr) + " has invalid size");
-        }
 
         for (const auto& [key, value] : acc.storage)
         {

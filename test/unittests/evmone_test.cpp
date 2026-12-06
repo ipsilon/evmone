@@ -4,15 +4,46 @@
 
 #include <evmc/evmc.hpp>
 #include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
 #include <evmone/vm.hpp>
 #include <gtest/gtest.h>
+#include <csignal>
 
 TEST(evmone, info)
 {
-    auto vm = evmc::VM{evmc_create_evmone()};
+    const auto vm = evmc::VM{evmc_create_evmone()};
     EXPECT_STREQ(vm.name(), "evmone");
     EXPECT_STREQ(vm.version(), PROJECT_VERSION);
     EXPECT_TRUE(vm.is_abi_compatible());
+}
+
+TEST(evmc, result_with_state_gas)
+{
+    const auto result = evmc::Result{EVMC_SUCCESS, 1, 2, {.left = 3, .spilled = 4}};
+    EXPECT_EQ(result.status_code, EVMC_SUCCESS);
+    EXPECT_EQ(result.gas_left, 1);
+    EXPECT_EQ(result.gas_refund, 2);
+    EXPECT_EQ(result.state_gas.left, 3);
+    EXPECT_EQ(result.state_gas.spilled, 4);
+    EXPECT_EQ(result.output_data, nullptr);
+    EXPECT_EQ(result.output_size, 0);
+
+    const auto default_result = evmc::Result{};
+    EXPECT_EQ(default_result.state_gas.left, 0);
+    EXPECT_EQ(default_result.state_gas.spilled, 0);
+
+    const uint8_t output[] = {0x01};
+    const auto output_result =
+        evmc::Result{EVMC_REVERT, 1, 0, output, std::size(output), {.left = 5, .spilled = 6}};
+    EXPECT_EQ(output_result.state_gas.left, 5);
+    EXPECT_EQ(output_result.state_gas.spilled, 6);
+
+    const auto failure_result = evmc::Result{EVMC_OUT_OF_GAS, {.left = 7}};
+    EXPECT_EQ(failure_result.status_code, EVMC_OUT_OF_GAS);
+    EXPECT_EQ(failure_result.gas_left, 0);
+    EXPECT_EQ(failure_result.gas_refund, 0);
+    EXPECT_EQ(failure_result.state_gas.left, 7);
+    EXPECT_EQ(failure_result.state_gas.spilled, 0);
 }
 
 TEST(evmone, set_option_invalid)
@@ -45,4 +76,25 @@ TEST(evmone, set_option_cgoto)
 #else
     EXPECT_EQ(vm.set_option("cgoto", "no"), EVMC_SET_OPTION_INVALID_NAME);
 #endif
+}
+
+TEST(evmone, set_option_opcode_count)
+{
+    evmc::VM vm{evmc_create_evmone()};
+    EXPECT_EQ(vm.set_option("opcode.count", ""), EVMC_SET_OPTION_SUCCESS);
+}
+
+TEST(evmone, execute_depth_above_1024)
+{
+    auto vm = evmc::VM{evmc_create_evmone()};
+    const evmc_host_interface host{};
+    const evmc_message msg{.depth = 1025};
+    const auto vm_ctx = evmone::create_vm_context();
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, nullptr, 0);
+        },
+        "evmone: call depth above 1024");
 }

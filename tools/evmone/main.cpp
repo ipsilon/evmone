@@ -5,6 +5,7 @@
 #include <CLI/CLI.hpp>
 #include <evmc/hex.hpp>
 #include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
 #include <test/utils/run.hpp>
 #include <test/utils/t8n.hpp>
 #include <test/utils/test_collector.hpp>
@@ -94,7 +95,7 @@ const CLI::App& setup_t8n_cmd(CLI::App& app, T8nOptions& opts)
     return cmd;
 }
 
-int exec_t8n_cmd(evmc::VM& vm, const T8nOptions& opts)
+int exec_t8n_cmd(evmc::VM& vm, evmone::VMContext& vm_ctx, const T8nOptions& opts)
 {
     evmone::tooling::T8NArgs args;
     args.rev = evmone::test::to_rev(opts.state_fork);
@@ -149,7 +150,7 @@ int exec_t8n_cmd(evmc::VM& vm, const T8nOptions& opts)
         };
     }
 
-    evmone::tooling::t8n(vm, args);
+    evmone::tooling::t8n(vm, vm_ctx, args);
     return 0;
 }
 
@@ -172,13 +173,16 @@ const CLI::App& setup_test_cmd(
     cmd.add_flag(
         "--collect-only", opts.collect_only, "List each collected test, one per line, and exit.");
     cmd.add_flag("--trace-summary", opts.trace_summary,
-        "Report each state test's execution summary, as --trace also does. Blockchain tests "
-        "have no summary to report.");
+        "Report each state test's execution summary, as --trace also does, on the trace stream. "
+        "Blockchain tests have no summary to report.");
+    cmd.add_flag("--state-diff", opts.state_diff,
+        "Report each state test's execution summary (same as `--trace-summary`) and transaction's "
+        "state diff. Blockchain tests have no summary to report.");
     return cmd;
 }
 
-int exec_test_cmd(evmc::VM& vm, std::span<const fs::path> paths, evmone::test::RunOptions opts,
-    bool trace, bool histogram)
+int exec_test_cmd(evmc::VM& vm, evmone::VMContext& vm_ctx, std::span<const fs::path> paths,
+    evmone::test::RunOptions opts, bool trace, bool histogram)
 {
     // main() has switched the tracer on already. Its line per instruction is worth
     // unsynchronising the streams for, and anything it writes per test would run into the
@@ -186,9 +190,9 @@ int exec_test_cmd(evmc::VM& vm, std::span<const fs::path> paths, evmone::test::R
     if (trace)
         std::ios::sync_with_stdio(false);
     opts.trace_summary |= trace;
-    opts.progress = !(opts.trace_summary || histogram);
+    opts.progress = !(opts.trace_summary || opts.state_diff || histogram);
 
-    return evmone::test::test(vm, paths, opts, std::cout);
+    return evmone::test::test(vm, vm_ctx, paths, opts, std::cout);
 }
 
 }  // namespace
@@ -211,6 +215,7 @@ int main(int argc, const char* const* argv) noexcept
         auto histogram = false;
 
         VM vm{evmc_create_evmone()};
+        const auto vm_ctx = evmone::create_vm_context();
 
         CLI::App app{"evmone EVM tool"};
         app.require_subcommand(0, 1);  // Forbid multiple subcommands: run would hijack the rest.
@@ -256,14 +261,15 @@ int main(int argc, const char* const* argv) noexcept
                 // If code_arg or input_arg contains invalid hex string, an exception is thrown.
                 const auto code = load_from_hex(code_arg);
                 const auto input = load_from_hex(input_arg);
-                return evmone::tooling::run(vm, rev, gas, code, input, create, bench, std::cout);
+                return evmone::tooling::run(
+                    vm, *vm_ctx, rev, gas, code, input, create, bench, std::cout);
             }
 
             if (t8n_cmd)
-                return exec_t8n_cmd(vm, t8n_opts);
+                return exec_t8n_cmd(vm, *vm_ctx, t8n_opts);
 
             if (test_cmd)
-                return exec_test_cmd(vm, test_paths, test_opts, trace, histogram);
+                return exec_test_cmd(vm, *vm_ctx, test_paths, test_opts, trace, histogram);
 
             return 0;
         }

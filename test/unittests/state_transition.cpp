@@ -12,6 +12,20 @@
 
 namespace evmone::test
 {
+void state_transition::SetUpTestSuite()
+{
+    vm = evmc::VM{evmc_create_evmone()};
+    tracing_vm = evmc::VM{evmc_create_evmone(), {{"trace", "1"}}};
+    vm_ctx = create_vm_context();
+}
+
+void state_transition::TearDownTestSuite()
+{
+    vm = {};
+    tracing_vm = {};
+    vm_ctx = {};
+}
+
 void state_transition::SetUp()
 {
     pre[tx.sender] = {.nonce = 1, .balance = tx.gas_limit * tx.max_gas_price + tx.value + 1};
@@ -20,6 +34,8 @@ void state_transition::SetUp()
     expect.post[tx.sender].exists = true;
 }
 
+namespace
+{
 class TraceCapture
 {
     std::streambuf* m_orig_rdbuf = nullptr;
@@ -30,6 +46,7 @@ public:
     ~TraceCapture() { std::clog.rdbuf(m_orig_rdbuf); }
     [[maybe_unused]] std::string get_capture() const { return m_trace_stream.str(); }
 };
+}  // namespace
 
 void state_transition::TearDown()
 {
@@ -60,8 +77,9 @@ void state_transition::TearDown()
 
     // After EVMC_PRAGUE, get_blob_params will not work like that without a blob schedule.
     // TODO: add a blob schedule to use with state_transition tests, should they be added.
-    const auto res = test::transition(state, block, block_hashes, tx, rev, selected_vm,
-        block.gas_limit, static_cast<int64_t>(state::max_blob_gas_per_block(get_blob_params(rev))));
+    const auto res = test::transition(state, block, block_hashes, tx, rev, selected_vm, *vm_ctx,
+        block.gas_limit, block.gas_limit,
+        static_cast<int64_t>(state::max_blob_gas_per_block(get_blob_params(rev))));
     test::finalize(state, rev, block.coinbase, block_reward, block.ommers, block.withdrawals);
     const auto& post = state;
 
@@ -86,9 +104,9 @@ void state_transition::TearDown()
         {
             EXPECT_EQ(receipt.gas_used, *expect.gas_used);
         }
-        if (expect.gas_refund.has_value())
+        if (expect.block_gas_used.has_value())
         {
-            EXPECT_EQ(receipt.gas_refund, *expect.gas_refund);
+            EXPECT_EQ(receipt.block_gas_used, *expect.block_gas_used);
         }
         if (expect.logs.has_value())
         {
@@ -101,6 +119,25 @@ void state_transition::TearDown()
                     << "log " << i << " topics";
             }
         }
+        if (expect.state_gas.has_value())
+        {
+            EXPECT_EQ(receipt.state_gas_used, *expect.state_gas);
+        }
+
+        const auto& diff = receipt.state_diff;
+        for (const auto& [addr, expected_acc] : expect.post)
+        {
+            if (!expected_acc.in_diff.has_value())
+                continue;
+            const auto present =
+                std::ranges::find(diff.deleted_accounts, addr) != diff.deleted_accounts.end() ||
+                std::ranges::find(diff.modified_accounts, addr, &StateDiff::Entry::addr) !=
+                    diff.modified_accounts.end();
+            EXPECT_EQ(present, *expected_acc.in_diff)
+                << addr
+                << (present ? ": unexpectedly in the state diff" : ": missing from the state diff");
+        }
+
         // Update default expectations - valid transaction means coinbase exists unless explicitly
         // requested otherwise
         if (!expect.post.contains(Coinbase))

@@ -7,6 +7,7 @@
 #include "execution_state.hpp"
 #include "instructions.hpp"
 #include "vm.hpp"
+#include "vm_context.hpp"
 #include <memory>
 
 #ifdef NDEBUG
@@ -16,7 +17,7 @@
 #endif
 
 #ifdef __GNUC__
-#define ASM_COMMENT(COMMENT) asm("# " #COMMENT)  // NOLINT(hicpp-no-assembler)
+#define ASM_COMMENT(COMMENT) asm("# " #COMMENT)  // NOLINT(portability-no-assembler)
 #else
 #define ASM_COMMENT(COMMENT)
 #endif
@@ -48,7 +49,8 @@ inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t&
         !instr::has_const_gas_cost(Op) || instr::gas_costs[EVMC_FRONTIER][Op] != instr::undefined,
         "undefined instructions must not be handled by check_requirements()");
 
-    auto gas_cost = instr::gas_costs[EVMC_FRONTIER][Op];  // Init assuming const cost.
+    // NOLINTNEXTLINE(misc-const-correctness): assigned in if constexpr (llvm/llvm-project#58778).
+    auto gas_cost = int64_t{instr::gas_costs[EVMC_FRONTIER][Op]};  // Init assuming const cost.
     if constexpr (!instr::has_const_gas_cost(Op))
     {
         gas_cost = cost_table[Op];  // If not, load the cost from the current revision cost table.
@@ -176,7 +178,7 @@ int64_t dispatch(const CostTable& cost_table, ExecutionState& state, int64_t gas
         {
             const auto offset = static_cast<uint32_t>(position.code_it - code);
             const auto stack_height = static_cast<int>(position.stack_end - stack_bottom);
-            if (offset < state.original_code.size())  // Skip STOP from code padding.
+            if (offset < state.code.size())  // Skip STOP from code padding.
             {
                 tracer->notify_instruction_start(
                     offset, position.stack_end - 1, stack_height, gas, state);
@@ -262,17 +264,18 @@ TARGET_OP_UNDEFINED:
 #endif
 }  // namespace
 
-evmc_result execute(VM& vm, const evmc_host_interface& host, evmc_host_context* ctx,
-    evmc_revision rev, const evmc_message& msg, const CodeAnalysis& analysis) noexcept
+evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
+    evmc_host_context* ctx, evmc_revision rev, const evmc_message& msg,
+    const CodeAnalysis& analysis) noexcept
 {
     const auto code = analysis.code();
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
-    auto& state = vm.get_execution_state(static_cast<size_t>(msg.depth));
+    auto& state = vm_ctx.get_execution_state(static_cast<size_t>(msg.depth));
     state.reset(msg, rev, host, ctx, code);
 
-    state.analysis.baseline = &analysis;  // Assign code analysis for instruction implementations.
+    state.jumpdest_bitset = analysis.jumpdest_bitset();
 
     const auto& cost_table = get_baseline_cost_table(state.rev);
 
@@ -300,13 +303,14 @@ evmc_result execute(VM& vm, const evmc_host_interface& host, evmc_host_context* 
     return result;
 }
 
-evmc_result execute(evmc_vm* c_vm, const evmc_host_interface* host, evmc_host_context* ctx,
-    evmc_revision rev, const evmc_message* msg, const uint8_t* code, size_t code_size) noexcept
+evmc_result execute(evmc_vm* c_vm, VMContext& vm_ctx, const evmc_host_interface* host,
+    evmc_host_context* ctx, evmc_revision rev, const evmc_message* msg, const uint8_t* code,
+    size_t code_size) noexcept
 {
     auto vm = static_cast<VM*>(c_vm);
     const bytes_view container{code, code_size};
 
     const auto code_analysis = analyze(container);
-    return execute(*vm, *host, ctx, rev, *msg, code_analysis);
+    return execute(*vm, vm_ctx, *host, ctx, rev, *msg, code_analysis);
 }
 }  // namespace evmone::baseline

@@ -2,54 +2,45 @@
 
 ## Review guidelines
 
-When reviewing changes (code, tests, build scripts, documentation, workflows), expand the review beyond correctness and style. Actively look for:
+Divergence from the Ethereum execution specification is a consensus bug and outranks every other finding. Check against the latest merged EIPs (the spec) and ethereum/execution-specs (the reference implementation), not only the released test fixtures, which lag them. Report disagreements between the two instead of picking one.
 
-### Vulnerabilities
-- Injection risks (SQL/command/template), unsafe string handling, path traversal, deserialization hazards.
-- Memory-safety issues (OOB reads/writes, use-after-free patterns, integer overflow/underflow, uninitialized data).
-- Crypto misuse (non-constant-time operations on secrets, weak randomness, incorrect nonce handling, missing domain separation, insecure parameters).
-- Authentication/authorization gaps, privilege escalation paths, and broken access controls.
-- Supply-chain risks (unpinned dependencies, unsafe download/exec patterns, overly broad CI permissions).
+Also look for:
+- Attacker-controlled inputs (bytecode, transactions, precompile inputs) causing a crash, undefined behavior, or work not bounded by the gas charged.
+- Off-by-one, sign/width, and overflow errors, especially in shifts, carries/borrows, and limb arithmetic.
+- Word-size assumptions (CI also builds 32-bit x86 and riscv32).
+- Unpinned or unverified downloads and overly broad permissions in CI workflows.
+- Non-obvious invariants that no `assert` pins.
+- Hot-path changes (EVM instructions, the interpreter loop, precompile cores) without disassembly or benchmark evidence.
+- Changed code that breaks the rules in the sections below, and comments or commit messages that the change makes wrong, including unchanged comments that describe the changed code.
 
-### Security regressions
-- Changes that weaken previous security properties (e.g., removal of validation, relaxed checks, reduced entropy, widened accepted inputs).
-- New feature flags or configuration paths that silently disable protections.
-- Debug/diagnostic code that could leak secrets or sensitive data in logs, metrics, crashes, or error messages.
+Report all findings, however many, most severe first, including bugs that predate the change in the code you read. Back each with the quoted code or rule, a failing input, a test or measurement you ran, or a quote from the spec or paper; label the rest as suspicions.
 
-### Safety issues
-- Unexpected behavior under malformed, adversarial, or extreme inputs (fuzz-like thinking).
-- Denial-of-service vectors (algorithmic complexity, unbounded loops/recursion, large allocations, input-triggered worst cases).
-- Concurrency hazards (data races, deadlocks, TOCTOU, improper locking/atomic usage).
-- Resource handling (file descriptors, handles, memory, temporary files, cleanup on error paths).
+The execution-specs tests, which CI runs on every PR, provide the behavioral coverage: suggest a unit test only for what they cannot pin, and report behavior they miss as a gap in them.
 
-### Correctness bugs
-- Off-by-one errors, boundary conditions, and sign/width issues (especially around shifts, carries/borrows, and limb arithmetic).
-- Undefined/implementation-defined behavior (C/C++), especially shifts, aliasing, and overflow.
-- Error handling and propagation: ensure failures are detected, returned, and tested.
-- Cross-platform/endianness/word-size assumptions that may break on other targets.
+evmone deliberately implements the simplest code for the current specification: hardcoded current constants, missing extension points for future EIPs, and missing fast paths for degenerate inputs are not findings. Suggest maintainability changes only when they reduce bug risk.
 
-### What to include in review feedback
-- Call out risks explicitly and suggest mitigations or tests.
-- Recommend additional unit tests, property tests, fuzzing targets, or negative tests where appropriate.
-- Suggest clarity/maintainability improvements when they reduce future bug risk.
-- Flag any unclear invariants, missing comments, or undocumented assumptions.
+## Writing code
 
-Other suggestions and improvements are welcome as long as they are constructive, actionable, and help improve quality, security, and maintainability.
+- Follow the style that `.clang-format` and `.clang-tidy` define, including the identifier naming.
+- Doc comments (`///`) state the contract: what the code computes, preconditions, result ranges, aliasing. Match the style of neighboring declarations, but point out a wrong style instead of copying it.
+- How the code works (algorithm, implementation details, compiler behavior) goes in `//` comments next to it, inside the body for a function.
+- Implement a published algorithm from its original source (paper, book or standard), not from another implementation. Cite the source in the doc comment, and state in `//` comments in the body where the code departs from it. Other implementations may be cited for comparison.
+- Do not write comments that state the obvious; when in doubt, leave the comment out. Do not justify an attribute in a comment; a `TODO(<compiler>):` note to recheck it with newer compiler releases is fine.
+- Cite an EIP at the end of a comment, as in `// The base fee is burned (EIP-1559).`, not as a prefix.
+- Add a new `#include` only when a build fails without it; CI also builds with libc++ and MSVC.
 
-## Building
+## Commits and pull requests
 
-This repository uses out-of-source CMake builds. Common build directories live under `build/`, e.g.:
+- Commit messages explain the problem, the change and its effect; the diff shows the details. State performance effects as rough magnitudes ("up to 5%"). Mention testing only when it went beyond what CI runs.
+- PRs are squash-merged, so a single-commit PR's title and description match its commit; update them whenever the commit changes. Post anything else, such as benchmark results, as PR comments.
+- Keep renames, refactors and independent fixes out of the change that needs them: put them in separate commits and propose them as separate PRs to merge first.
 
-- `build/debug`
-- `build/release`
+## Building and testing
 
-If a build directory already exists, build it directly:
+CMake builds live under `build/`. Reuse an existing one with `cmake --build <build-dir>`, or configure one with tests enabled and warnings as errors, as in CI: `cmake -B build/debug -DCMAKE_BUILD_TYPE=Debug -DEVMONE_TESTING=ON -DCMAKE_COMPILE_WARNING_AS_ERROR=TRUE`.
 
-- `cmake --build build/debug`
-
-## Testing
-
-All tests can be run via CTest. Make sure the build is up to date.
-
-- `ctest --test-dir build/debug --output-on-failure`
-- to filter tests use `-R <regex>`
+- Unit and integration tests: `ctest --test-dir <build-dir> --output-on-failure` (filter with `-R <regex>`).
+- execution-specs tests: `<build-dir>/bin/evmone test <fixtures>/state_tests <fixtures>/blockchain_tests`, with the fixtures release pinned in `circle.yml`.
+- Format C++ changes with clang-format; if CI's lint job still reports a difference, apply its diff. Leave running clang-tidy to CI and fix what it reports.
+- Fuzzing, in development or review: use `evmone-fuzzer` (`test/fuzzer`; Clang with `-DEVMONE_FUZZING=ON`), which compares Baseline with Advanced on EVM code only, with a corpus directory kept between runs, not a throwaway harness. For code it does not reach, propose an extension of it as a code change.
+- Benchmarks: measure instructions, retired uops and cycles with `perf stat` or `--benchmark_perf_counters=INSTRUCTIONS,CYCLES,<uops event>` (needs libpfm4; configure with `-DBENCHMARK_ENABLE_LIBPFM=ON`). The uops event name depends on the CPU (`RETIRED_OPS` on AMD Zen 3), and an unknown name only gives a warning. Instruction and uop counts are stable but blind to instruction-level parallelism. Cycles are the real cost but noisy: pin the run to a quiet core and repeat the A and B runs alternately. CodSpeed simulates the CPU, so its report is a hint, not a verdict.

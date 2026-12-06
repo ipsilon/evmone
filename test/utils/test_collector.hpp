@@ -21,13 +21,13 @@ void ignore_test_files(std::vector<std::filesystem::path>& files, const std::fil
     std::span<const std::filesystem::path> ignored);
 
 /// Adds to @p cases one test per fixture file under @p root, which is that file itself when it
-/// is not a directory. The tests hold @p options and @p vm by reference, so both must outlive
-/// them.
+/// is not a directory. The tests hold @p options, @p vm and @p vm_ctx by reference, so they
+/// must outlive them.
 void collect_tests(std::vector<TestCase>& cases, const std::filesystem::path& root,
-    const RunOptions& options, evmc::VM& vm);
+    const RunOptions& options, evmc::VM& vm, VMContext& vm_ctx);
 
 /// Runs the Ethereum tests collected under every path in @p roots, reporting to @p out.
 /// Returns the process exit code.
-[[nodiscard]] int test(evmc::VM& vm, std::span<const std::filesystem::path> roots,
-    const RunOptions& options, std::ostream& out);
+[[nodiscard]] int test(evmc::VM& vm, VMContext& vm_ctx,
+    std::span<const std::filesystem::path> roots, const RunOptions& options, std::ostream& out);
 }  // namespace evmone::test

@@ -29,6 +29,11 @@
 #include <stdint.h>  /* Definition of int64_t, uint64_t. */
 
 #ifdef __cplusplus
+namespace evmone
+{
+class VMContext;
+}  // namespace evmone
+
 extern "C" {
 #endif
 
@@ -45,7 +50,7 @@ enum
      *
      * @see @ref versioning
      */
-    EVMC_ABI_VERSION = 18
+    EVMC_ABI_VERSION = 20
 };
 
 
@@ -119,6 +124,11 @@ struct evmc_message
      * Defined as `g` in the Yellow Paper.
      */
     int64_t gas;
+
+    /**
+     * The amount of state gas available (EIP-8037).
+     */
+    int64_t state_gas;
 
     /**
      * The recipient of the message.
@@ -392,6 +402,16 @@ struct evmc_result;
  */
 typedef void (*evmc_release_result_fn)(const struct evmc_result* result);
 
+/** The state-gas counters of an execution (EIP-8037). */
+struct evmc_state_gas
+{
+    /** The amount of state gas left. */
+    int64_t left = 0;
+
+    /** The portion of the consumed state gas taken from evmc_result::gas_left. */
+    int64_t spilled = 0;
+};
+
 /** The EVM code execution result. */
 struct evmc_result
 {
@@ -413,6 +433,15 @@ struct evmc_result
      * If evmc_result::status_code is other than ::EVMC_SUCCESS the value MUST be 0.
      */
     int64_t gas_refund;
+
+    /**
+     * The state-gas counters after execution (EIP-8037).
+     *
+     * If evmc_result::status_code is other than ::EVMC_SUCCESS, evmc_state_gas::left MUST equal
+     * ::evmc_message::state_gas and evmc_state_gas::spilled MUST be 0. The VM returns the spill
+     * to evmc_result::gas_left for ::EVMC_REVERT; any other failure consumes it with gas_left.
+     */
+    struct evmc_state_gas state_gas;
 
     /**
      * The reference to output data.
@@ -1043,6 +1072,10 @@ enum evmc_revision
  * This function MAY be invoked multiple times for a single VM instance.
  *
  * @param vm         The VM instance. This argument MUST NOT be NULL.
+ * @param vm_ctx     The VM context, created by evmone::create_vm_context().
+ *                   The context MUST outlive the execution. It MUST NOT be used by other
+ *                   executions at the same time, except the executions nested in this one,
+ *                   which MUST have a greater msg->depth.
  * @param host       The Host interface. This argument MUST NOT be NULL.
  * @param context    The opaque pointer to the Host execution context.
  *                   This argument MAY be NULL. The VM MUST pass the same
@@ -1055,6 +1088,7 @@ enum evmc_revision
  * @return           The execution result.
  */
 typedef struct evmc_result (*evmc_execute_fn)(struct evmc_vm* vm,
+                                              evmone::VMContext& vm_ctx,
                                               const struct evmc_host_interface* host,
                                               struct evmc_host_context* context,
                                               enum evmc_revision rev,

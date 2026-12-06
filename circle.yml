@@ -6,42 +6,50 @@ orbs:
 executors:
   lint:
     docker:
-      - image: chfast/cpp-build-env:25-lint
+      - image: chfast/cpp-build-env:26-lint
     resource_class: small
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
   linux-gcc-latest:
     docker:
-      - image: chfast/cpp-build-env:25-gcc-15
+      - image: chfast/cpp-build-env:26-gcc-16
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
   linux-gcc-multilib:
     docker:
-      - image: chfast/cpp-build-env:25-gcc-15-multilib
+      - image: chfast/cpp-build-env:26-gcc-16-multilib
     resource_class: small
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
   linux-clang-xlarge:
     docker:
-      - image: chfast/cpp-build-env:25-clang-21
+      - image: chfast/cpp-build-env:26-clang-23
     resource_class: xlarge
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 8
   linux-clang-selfhosted:
     docker:
-      - image: chfast/cpp-build-env:25-clang-21
+      - image: chfast/cpp-build-env:26-clang-23
     resource_class: ipsilon/ha9x
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 16
+  linux-clang-fuzzing:
+    docker:
+      # The Clang 23 libFuzzer crashes in fork mode:
+      # https://github.com/llvm/llvm-project/issues/201274.
+      - image: chfast/cpp-build-env:26-clang-22
+    resource_class: large
+    environment:
+      CMAKE_BUILD_PARALLEL_LEVEL: 4
   linux-gcc-min:
     docker:
-      - image: ethereum/cpp-build-env:20-gcc-11
+      - image: chfast/cpp-build-env:25-gcc-12
     resource_class: small
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
   linux-clang-latest:
     docker:
-      - image: chfast/cpp-build-env:25-clang-21
+      - image: chfast/cpp-build-env:26-clang-23
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
   linux-clang-min:
@@ -52,7 +60,7 @@ executors:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
   linux-base:
     docker:
-      - image: cimg/base:edge-22.04
+      - image: cimg/base:edge-24.04
     resource_class: medium
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
@@ -141,6 +149,10 @@ commands:
       fixtures_suffix:
         type: string
         default: ""
+      formats:
+        description: "The fixture formats to unpack"
+        type: string
+        default: "state_tests blockchain_tests"
     steps:
       - run:
           name: "Download test fixtures: <<parameters.repo>> <<parameters.release>>"
@@ -149,7 +161,8 @@ commands:
             find . -delete
             rm -f /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz
             curl -L --fail --retry 3 -C - --output-dir /tmp -O https://github.com/<<parameters.repo>>/releases/download/<<parameters.release>>/fixtures<<parameters.fixtures_suffix>>.tar.gz
-            tar -xzf /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz
+            tar -xzf /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz $(printf 'fixtures/%s ' <<parameters.formats>>)
+            rm /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz
             ls -l
 
   run_execution_spec_tests:
@@ -310,6 +323,14 @@ commands:
       binaries:
         type: string
         default: evmone evmone-unittests
+      library:
+        description: "The evmone shared library, empty if not built"
+        type: string
+        default: lib/libevmone.so
+      upload:
+        description: "Upload the coverage to Codecov"
+        type: boolean
+        default: true
     steps:
       - run:
           name: "Collect coverage data (clang, <<parameters.flags>>)"
@@ -317,7 +338,7 @@ commands:
           command: |
             IGNORE_FILENAME_REGEX='include/evmc<<#parameters.ignore_filename_regex>>|<<parameters.ignore_filename_regex>><</parameters.ignore_filename_regex>>'
             OBJECTS=$(printf -- '-object bin/%s ' <<parameters.binaries>>)
-            ARGS="lib/libevmone.so $OBJECTS -Xdemangler llvm-cxxfilt -instr-profile=evmone.profdata -ignore-filename-regex=$IGNORE_FILENAME_REGEX"
+            ARGS="<<parameters.library>> $OBJECTS -Xdemangler llvm-cxxfilt -instr-profile=evmone.profdata -ignore-filename-regex=$IGNORE_FILENAME_REGEX"
 
             rm -rf ~/coverage
             mkdir ~/coverage
@@ -333,11 +354,14 @@ commands:
       - store_artifacts:
           path: ~/coverage
           destination: <<parameters.flags>>
-      - codecov/upload:
-          plugins: noop
-          disable_search: true
-          files: ../build/coverage.json,../coverage/coverage.lcov
-          flags: <<parameters.flags>>
+      - when:
+          condition: << parameters.upload >>
+          steps:
+            - codecov/upload:
+                plugins: noop
+                disable_search: true
+                files: ../build/coverage.json,../coverage/coverage.lcov
+                flags: <<parameters.flags>>
 
   package:
     description: "Make package"
@@ -379,7 +403,7 @@ jobs:
       - run:
           name: "Check spelling"
           command: |
-            codespell --quiet-level=4 --ignore-words=.codespell-ignore --skip=./lib/evmone_precompiles/keccak.c
+            codespell --quiet-level=4 --ignore-words=.codespell-ignore --skip=./lib/evmone_precompiles/keccak.cpp
 
   release-linux:
     executor: linux-gcc-latest
@@ -465,16 +489,16 @@ jobs:
       CMAKE_OPTIONS: -DCOVERAGE=1
     steps:
       - build
+      # The development (devnet) tests. Disabled while tests@v21.0.3 covers them.
+      # - run_execution_spec_tests:
+      #     release: tests-glamsterdam-devnet@v8.1.4
+      #     fixtures_suffix: _glamsterdam-devnet
+      # - collect_coverage_clang:
+      #     flags: eest-develop
+      #     ignore_filename_regex: lib/evmone/(advanced|cpu_check|eof|lru_cache|tracing|vm)|test/(experimental|unittests)
+      #     binaries: evmone
       - run_execution_spec_tests:
-          release: tests-glamsterdam-devnet@v8.1.2
-          fixtures_suffix: _glamsterdam-devnet
-          ignore: "--ignore for_amsterdam --ignore for_bpo2toamsterdamattime15k"
-      - collect_coverage_clang:
-          flags: eest-develop
-          ignore_filename_regex: lib/evmone/(advanced|cpu_check|eof|lru_cache|tracing|vm)|test/(experimental|unittests)
-          binaries: evmone
-      - run_execution_spec_tests:
-          release: tests@v20.0.2
+          release: tests@v21.0.3
       - collect_coverage_clang:
           flags: eest-stable
           ignore_filename_regex: lib/evmone/(advanced|cpu_check|eof|lru_cache|tracing|vm)|test/(experimental|unittests)
@@ -534,7 +558,8 @@ jobs:
     steps:
       - build
       - download_execution_spec_tests:
-          release: tests@v20.0.2
+          release: tests@v21.0.3
+          formats: state_tests
       - run:
           name: "Execution spec tests (state_tests)"
           working_directory: ~/build
@@ -549,12 +574,10 @@ jobs:
       BUILD_TYPE: Release
       CMAKE_OPTIONS: -DCOVERAGE=1 -DEVMONE_PRECOMPILES_GMP=1
     steps:
-      - run:
-          name: "Install GMP"
-          command: sudo apt-get -q update && sudo apt-get -qy install libgmp-dev
       - build
       - download_execution_spec_tests:
-          release: tests@v20.0.2
+          release: tests@v21.0.3
+          formats: state_tests
       - run:
           name: "Execution spec tests (state_tests)"
           working_directory: ~/build
@@ -611,7 +634,7 @@ jobs:
       - build
       - test
       - run_execution_spec_tests:
-          release: tests@v20.0.2
+          release: tests@v21.0.3
 
   clang-tidy:
     executor: linux-clang-selfhosted
@@ -666,7 +689,7 @@ jobs:
           flags: evmone-unittests
 
   fuzzing:
-    executor: linux-clang-selfhosted
+    executor: linux-clang-fuzzing
     environment:
       CMAKE_GENERATOR: Ninja
       CMAKE_OPTIONS: -DASSERTIONS=ON -DEVMONE_FUZZING=ON
@@ -679,12 +702,42 @@ jobs:
           name: "Run evmone-fuzzer"
           working_directory: ~/build
           command: |
-            bin/evmone-fuzzer -runs=5000000 -fork=$CMAKE_BUILD_PARALLEL_LEVEL -fork_corpus_groups=1 ~/corpus -create_missing_dirs=1 -max_len=100 -entropic_scale_per_exec_time=1 2>&1 | sed '/NEW_FUNC/d'
+            bin/evmone-fuzzer -max_total_time=300 -fork=$CMAKE_BUILD_PARALLEL_LEVEL -fork_corpus_groups=1 ~/corpus -create_missing_dirs=1 -entropic_scale_per_exec_time=1 2>&1 | sed '/NEW_FUNC/d'
+      - run:
+          name: "Minimize fuzzing corpus"
+          working_directory: ~/build
+          command: |
+            bin/evmone-fuzzer -merge=1 -create_missing_dirs=1 ~/corpus-min ~/corpus
+            rm -rf ~/corpus
+            mv ~/corpus-min ~/corpus
       - save_cache:
           name: "Save fuzzing corpus"
           key: fuzzing-corpus-{{epoch}}
           paths:
             - ~/corpus
+      - run:
+          name: "Archive fuzzing corpus"
+          command: tar -czf ~/fuzzing-corpus.tar.gz -C ~ corpus
+      - store_artifacts:
+          path: ~/fuzzing-corpus.tar.gz
+          destination: fuzzing-corpus.tar.gz
+      - run:
+          name: "Build evmone-fuzzer with coverage"
+          working_directory: ~/build
+          command: |
+            cmake . -DCOVERAGE=1
+            cmake --build . --target evmone-fuzzer
+      - run:
+          name: "Run fuzzing corpus"
+          working_directory: ~/build
+          command: LLVM_PROFILE_FILE=fuzzing.profraw bin/evmone-fuzzer -runs=0 ~/corpus
+      - collect_coverage_clang:
+          flags: fuzzing
+          ignore_filename_regex: test/
+          binaries: evmone-fuzzer
+          library: ""
+          # Uploaded, it would mark the code only the fuzzer runs as covered by the tests.
+          upload: false
 
   macos-asan:
     executor: macos

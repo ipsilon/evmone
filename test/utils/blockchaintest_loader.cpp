@@ -19,7 +19,7 @@ BlockHeader from_json<BlockHeader>(const json::json& j)
         .coinbase = from_json<address>(j.at("coinbase")),
         .state_root = from_json<hash256>(j.at("stateRoot")),
         .receipts_root = from_json<hash256>(j.at("receiptTrie")),
-        .logs_bloom = state::bloom_filter_from_bytes(from_json<bytes>(j.at("bloom"))),
+        .logs_bloom = from_json<state::BloomFilter>(j.at("bloom")),
         .difficulty = load_or<int64_t>(j, "difficulty", 0),
         .prev_randao = load_or<bytes32>(j, "mixHash", {}),
         .block_number = from_json<int64_t>(j.at("number")),
@@ -35,6 +35,7 @@ BlockHeader from_json<BlockHeader>(const json::json& j)
         .blob_gas_used = load_optional<uint64_t>(j, "blobGasUsed"),
         .excess_blob_gas = load_optional<uint64_t>(j, "excessBlobGas"),
         .requests_hash = load_or<hash256>(j, "requestsHash", {}),
+        .block_access_list_hash = load_optional<hash256>(j, "blockAccessListHash"),
         .slot_number = load_optional<uint64_t>(j, "slotNumber"),
     };
 }
@@ -109,7 +110,7 @@ static TestBlock load_test_block(
         }
     }
 
-    if (auto it = j.find("transactions"); it != j.end())
+    if (const auto it = j.find("transactions"); it != j.end())
     {
         for (const auto& tx : *it)
             tb.transactions.emplace_back(from_json<Transaction>(tx));

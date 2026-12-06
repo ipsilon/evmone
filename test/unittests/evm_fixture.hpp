@@ -4,16 +4,17 @@
 #pragma once
 
 #include <evmc/mocked_host.hpp>
+#include <evmone/evmone.hpp>
 #include <gtest/gtest.h>
 #include <intx/intx.hpp>
 #include <test/utils/bytecode.hpp>
 
-#define EXPECT_STATUS(STATUS_CODE)                                           \
-    EXPECT_EQ(result.status_code, STATUS_CODE);                              \
-    if constexpr (STATUS_CODE != EVMC_SUCCESS && STATUS_CODE != EVMC_REVERT) \
-    {                                                                        \
-        EXPECT_EQ(result.gas_left, 0);                                       \
-    }                                                                        \
+#define EXPECT_STATUS(STATUS_CODE)                                               \
+    EXPECT_EQ(result.status_code, STATUS_CODE);                                  \
+    if constexpr ((STATUS_CODE) != EVMC_SUCCESS && (STATUS_CODE) != EVMC_REVERT) \
+    {                                                                            \
+        EXPECT_EQ(result.gas_left, 0);                                           \
+    }                                                                            \
     (void)0
 
 #define EXPECT_GAS_USED(STATUS_CODE, GAS_USED)  \
@@ -28,10 +29,13 @@
 
 namespace evmone::test
 {
-/// The "evm" test fixture with generic unit tests for EVMC-compatible VM implementations.
+/// The "evm" test fixture with generic unit tests for the evmone VMs.
 class evm : public testing::TestWithParam<evmc::VM*>
 {
 protected:
+    static void SetUpTestSuite();
+    static void TearDownTestSuite();
+
     /// Reports if execution is done by evmone/Advanced.
     static bool is_advanced() noexcept;
 
@@ -57,6 +61,9 @@ protected:
 
     evmc::MockedHost host;
 
+    /// The VM context, shared by the VMs.
+    static inline VMContextPtr vm_ctx;
+
     evm() noexcept : vm{*GetParam()} {}
 
 
@@ -79,7 +86,7 @@ protected:
             host.access_account(msg.recipient);
         }
 
-        result = vm.execute(host, rev, msg, code.data(), code.size());
+        result = vm.execute(*vm_ctx, host, rev, msg, code.data(), code.size());
         output = {result.output_data, result.output_size};
         gas_used = msg.gas - result.gas_left;
     }

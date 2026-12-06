@@ -41,7 +41,8 @@ struct BlockHeader
     std::optional<uint64_t> blob_gas_used;
     std::optional<uint64_t> excess_blob_gas;
     hash256 requests_hash;
-    std::optional<uint64_t> slot_number;  ///< EIP-7843 — absent before Amsterdam.
+    std::optional<hash256> block_access_list_hash;  ///< Since EIP-7928.
+    std::optional<uint64_t> slot_number;            ///< Since EIP-7843.
 };
 
 struct TestBlock
@@ -81,5 +82,6 @@ std::vector<BlockchainTest> load_blockchain_tests(std::istream& input);
 BlockchainTest make_blockchain_test(const std::string& name, const json::json& j);
 
 /// Execute the blockchain @p test using the @p vm, recording what does not match into @p report.
-void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& report);
+void run_blockchain_test(
+    const BlockchainTest& test, evmc::VM& vm, VMContext& vm_ctx, TestReport& report);
 }  // namespace evmone::test

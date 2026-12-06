@@ -16,6 +16,7 @@ class Host : public evmc::Host
 {
     evmc_revision m_rev;
     evmc::VM& m_vm;
+    VMContext& m_vm_ctx;
     State& m_state;
     const BlockInfo& m_block;
     const BlockHashes& m_block_hashes;
@@ -23,18 +24,24 @@ class Host : public evmc::Host
     std::vector<Log> m_logs;
 
 public:
-    Host(evmc_revision rev, evmc::VM& vm, State& state, const BlockInfo& block,
+    Host(evmc_revision rev, evmc::VM& vm, VMContext& vm_ctx, State& state, const BlockInfo& block,
         const BlockHashes& block_hashes, const Transaction& tx) noexcept
-      : m_rev{rev}, m_vm{vm}, m_state{state}, m_block{block}, m_block_hashes{block_hashes}, m_tx{tx}
+      : m_rev{rev},
+        m_vm{vm},
+        m_vm_ctx{vm_ctx},
+        m_state{state},
+        m_block{block},
+        m_block_hashes{block_hashes},
+        m_tx{tx}
     {}
 
     [[nodiscard]] std::vector<Log>&& take_logs() noexcept { return std::move(m_logs); }
 
     evmc::Result call(const evmc_message& msg) noexcept override;
 
-private:
     [[nodiscard]] bool account_exists(const address& addr) const noexcept override;
 
+private:
     [[nodiscard]] bytes32 get_storage(
         const address& addr, const bytes32& key) const noexcept override;
 

@@ -20,7 +20,7 @@ namespace evmone::tooling
 using JSON = nlohmann::json;
 using namespace evmone::test;
 
-void t8n(evmc::VM& vm, const T8NArgs& args)
+void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
 {
     const auto rev = args.rev;
 
@@ -91,8 +91,8 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
         j_result["receipts"] = JSON::array();
         j_result["rejected"] = JSON::array();
 
-        // Parse the transactions, assign the chain ID and validate any provided hash. A non-array
-        // `txs` value yields zero transactions but still produces a full, finalized block result.
+        // Parse the transactions, set the chain ID of those without one, check any given hash.
+        // A non-array `txs` yields no transactions but still a full, finalized block result.
         std::vector<state::Transaction> txs;
         if (j_txs.is_array())
         {
@@ -100,7 +100,8 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
             for (const auto& j_tx : j_txs)
             {
                 auto tx = from_json<state::Transaction>(j_tx);
-                tx.chain_id = args.chain_id;
+                if (!j_tx.contains("chainId"))  // Keep the given one, so a wrong one is rejected.
+                    tx.chain_id = args.chain_id;
 
                 if (const auto loaded_tx_hash = load_optional<hash256>(j_tx, "hash"))
                 {
@@ -115,8 +116,10 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
             }
         }
 
-        auto res = apply_block(state, vm, block, block_hashes, txs, rev, blob_gas_limit,
-            {.block_reward = args.block_reward,
+        // No block reward from Paris (EIP-3675). A reward of 0 would still touch the coinbase,
+        // which would then be read (EIP-7928).
+        auto res = apply_block(state, vm, vm_ctx, block, block_hashes, txs, rev, blob_gas_limit,
+            {.block_reward = rev < EVMC_PARIS ? args.block_reward : std::nullopt,
                 .skip_system_calls = args.pre_state_only,
                 .open_trace = args.open_trace});
 
@@ -176,6 +179,16 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
 
         j_result["logsHash"] = hex0x(logs_hash(txs_logs));
         j_result["stateRoot"] = hex0x(state::mpt_hash(post_state));
+
+        if (!args.pre_state_only && rev >= EVMC_AMSTERDAM)
+        {
+            j_result["blockAccessList"] = hex0x(res.block_access_list.rlp_encode());
+            j_result["blockAccessListHash"] = hex0x(res.block_access_list.hash());
+            // The requests are processed first, so their failure takes precedence.
+            if (!res.requests_error &&
+                res.block_access_list.exceeds_gas_limit(static_cast<uint64_t>(block.gas_limit)))
+                j_result["blockException"] = "BlockException.BLOCK_ACCESS_LIST_GAS_LIMIT_EXCEEDED";
+        }
     }
     else
         post_state = state;
@@ -204,7 +217,7 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
                 j_result["requests"].emplace_back(hex0x(r.raw_data));
         }
 
-        auto requests_hash = calculate_requests_hash(requests);
+        const auto requests_hash = calculate_requests_hash(requests);
 
         j_result["requestsHash"] = hex0x(requests_hash);
     }

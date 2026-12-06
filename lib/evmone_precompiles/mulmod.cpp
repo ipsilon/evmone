@@ -11,6 +11,8 @@ void mul_amm_256(std::span<uint64_t, 4> r, std::span<const uint64_t, 4> x,
 {
     static constexpr size_t N = 4;
 
+    assert(mod[0] * mod_inv + 1 == 0);  // The negative modulus inverse identity.
+
     // Local accumulator t[] avoids aliasing penalties when r overlaps x or y.
     std::array<uint64_t, N> t;  // NOLINT(*-pro-type-member-init)
     const auto t_lo = std::span{t}.subspan<0, N - 1>();
@@ -23,9 +25,11 @@ void mul_amm_256(std::span<uint64_t, 4> r, std::span<const uint64_t, 4> x,
         const auto c1 = mul(t, x, y[0]);
 
         const auto m = t[0] * mod_inv;
-        const auto c2 = (umul(mod[0], m) + t[0])[1];
+        // The low word of mod[0]⋅m + t[0] is 0, so it carries out exactly when t[0] != 0.
+        assert(mod[0] * m + t[0] == 0);
+        const auto p_hi = umul(mod[0], m)[1] + uint64_t{t[0] != 0};
 
-        const auto c3 = addmul(t_lo, t_hi, mod_hi, m, c2);
+        const auto c3 = addmul(t_lo, t_hi, mod_hi, m, p_hi);
         std::tie(t[N - 1], t_carry) = addc(c1, c3);
     }
 
@@ -34,18 +38,17 @@ void mul_amm_256(std::span<uint64_t, 4> r, std::span<const uint64_t, 4> x,
     for (size_t i = 1; i != N; ++i)
     {
         const auto c1 = addmul(t, t, x, y[i]);
-        const auto [sum1, d1] = addc(c1, uint64_t{t_carry});
 
         const auto m = t[0] * mod_inv;
-        const auto c2 = (umul(mod[0], m) + t[0])[1];
+        // The low word of mod[0]⋅m + t[0] is 0, so it carries out exactly when t[0] != 0.
+        assert(mod[0] * m + t[0] == 0);
+        const auto p_hi = umul(mod[0], m)[1] + uint64_t{t[0] != 0};
 
-        const auto c3 = addmul(t_lo, t_hi, mod_hi, m, c2);
-        const auto [sum2, d2] = addc(sum1, c3);
-        t[N - 1] = sum2;
-        assert(!(d1 && d2));
-        t_carry = d1 || d2;
+        const auto c3 = addmul(t_lo, t_hi, mod_hi, m, p_hi);
+        std::tie(t[N - 1], t_carry) = addc(c1, c3, t_carry);
     }
 
+    assert(!t_carry || less(t, mod));  // t_carry => t < mod.
     if (t_carry)
         sub(t, mod);
 

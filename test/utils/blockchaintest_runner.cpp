@@ -2,6 +2,7 @@
 // Copyright 2023 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include <test/state/bal.hpp>
 #include <test/state/errors.hpp>
 #include <test/state/ethash_difficulty.hpp>
 #include <test/state/requests.hpp>
@@ -128,6 +129,14 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
     if (rev >= EVMC_OSAKA && test_block.rlp.size() > MAX_RLP_BLOCK_SIZE)
         return make_error_code(RLP_BLOCK_LIMIT_EXCEEDED);
 
+    // The block access list hash is required from Amsterdam (EIP-7928). Before, the field is not
+    // in the header the block hash commits to.
+    const auto has_bal_hash = test_block.expected_block_header.block_access_list_hash.has_value();
+    if (rev >= EVMC_AMSTERDAM && !has_bal_hash)
+        return make_error_code(INVALID_BAL_HASH);
+    if (rev < EVMC_AMSTERDAM && has_bal_hash)
+        return make_error_code(INVALID_BLOCK_HASH);
+
     return {};
 }
 
@@ -212,7 +221,8 @@ std::string print_state(const TestState& s)
 }
 }  // namespace
 
-void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& report)
+void run_blockchain_test(
+    const BlockchainTest& test, evmc::VM& vm, VMContext& vm_ctx, TestReport& report)
 {
     const auto rev_schedule = to_rev_schedule(test.network);
     report.start_case(test.name);
@@ -291,8 +301,8 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
             assert(parent_data_it != block_data.end());
             const auto& pre_state = parent_data_it->second.post_state;
 
-            auto res = apply_block(pre_state, vm, bi, block_hashes, test_block.transactions, rev,
-                blob_gas_limit, {.block_reward = mining_reward(rev)});
+            auto res = apply_block(pre_state, vm, vm_ctx, bi, block_hashes, test_block.transactions,
+                rev, blob_gas_limit, {.block_reward = mining_reward(rev)});
 
             if (res.requests_error)
             {
@@ -350,6 +360,14 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
             report.check_eq("gas used", res.gas_used, test_block.expected_block_header.gas_used);
             report.check_eq("logs bloom", bytes_view{res.bloom},
                 bytes_view{test_block.expected_block_header.logs_bloom});
+            if (rev >= EVMC_AMSTERDAM)
+            {
+                report.check_eq("block access list hash", res.block_access_list.hash(),
+                    *test_block.expected_block_header.block_access_list_hash);
+                report.check(
+                    !res.block_access_list.exceeds_gas_limit(static_cast<uint64_t>(bi.gas_limit)),
+                    "block access list", "too many items for the block gas limit");
+            }
         }
         else
         {
@@ -369,8 +387,7 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
 
             // Legacy fixtures name the broken rule in vocabulary evmone does not speak
             // (InvalidStateRoot, TooManyUncles); only the spec names can be compared.
-            const auto names_spec_exception =
-                test_block.expected_exception.find("Exception.") != std::string::npos;
+            const auto names_spec_exception = test_block.expected_exception.contains("Exception.");
 
             // TODO: The transaction senders come from the fixture instead of being recovered
             //   from the signatures, so evmone never sees the signature the test broke. Such a
@@ -379,8 +396,8 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
             const auto sender_not_recovered = contains_any(
                 test_block.expected_exception, "TransactionException.INVALID_SIGNATURE_VRS");
 
-            const auto res = apply_block(pre_state, vm, bi, block_hashes, test_block.transactions,
-                rev, blob_gas_limit, {.block_reward = mining_reward(rev)});
+            const auto res = apply_block(pre_state, vm, vm_ctx, bi, block_hashes,
+                test_block.transactions, rev, blob_gas_limit, {.block_reward = mining_reward(rev)});
             if (!res.rejected.empty())
             {
                 // A transaction was rejected: the fixture must name that reason, not merely
@@ -473,6 +490,25 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
             {
                 expect_fixture_names("BlockException.INVALID_LOG_BLOOM");
                 continue;
+            }
+            if (rev >= EVMC_AMSTERDAM)
+            {
+                if (res.block_access_list.exceeds_gas_limit(static_cast<uint64_t>(bi.gas_limit)))
+                {
+                    expect_fixture_names("BlockException.BLOCK_ACCESS_LIST_GAS_LIMIT_EXCEEDED");
+                    continue;
+                }
+                if (res.block_access_list.hash() !=
+                    *test_block.expected_block_header.block_access_list_hash)
+                {
+                    // The BAL is not decoded, only recomputed and compared, so a structurally
+                    // malformed one (out-of-order or duplicate entries) also lands here.
+                    expect_fixture_names(
+                        "BlockException.INVALID_BAL_HASH|"
+                        "BlockException.INVALID_BLOCK_ACCESS_LIST|"
+                        "BlockException.INCORRECT_BLOCK_FORMAT");
+                    continue;
+                }
             }
 
             report.fail("block validity", "expected the block to be invalid");

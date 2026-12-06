@@ -6,6 +6,7 @@
 #include <evmc/evmc.hpp>
 #include <evmc/mocked_host.hpp>
 #include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
 #include <evmone/instructions_traits.hpp>
 #include <evmone/tracing.hpp>
 #include <evmone/vm.hpp>
@@ -14,10 +15,13 @@
 using namespace testing;
 using namespace evmone::test;
 
+namespace
+{
 class tracing : public Test
 {
 private:
-    evmc::VM m_baseline_vm;
+    static inline evmc::VM m_baseline_vm;
+    static inline evmone::VMContextPtr m_vm_ctx;
 
 protected:
     evmone::VM& vm;
@@ -25,10 +29,22 @@ protected:
 
     std::ostringstream trace_stream;
 
-    tracing()
-      : m_baseline_vm{evmc_create_evmone()},
-        vm{*static_cast<evmone::VM*>(m_baseline_vm.get_raw_pointer())}
-    {}
+    static void SetUpTestSuite()
+    {
+        m_baseline_vm = evmc::VM{evmc_create_evmone()};
+        m_vm_ctx = evmone::create_vm_context();
+    }
+
+    static void TearDownTestSuite()
+    {
+        m_baseline_vm = {};
+        m_vm_ctx = {};
+    }
+
+    tracing() : vm{*static_cast<evmone::VM*>(m_baseline_vm.get_raw_pointer())} {}
+
+    // The tracers refer to this test, and the next test starts without tracers.
+    void TearDown() override { vm.remove_tracers(); }
 
     std::string trace(
         bytes_view code, int32_t depth = 0, uint32_t flags = 0, evmc_revision rev = EVMC_BERLIN)
@@ -37,7 +53,7 @@ protected:
         msg.depth = depth;
         msg.flags = flags;
         msg.gas = 1000000;
-        m_baseline_vm.execute(host, rev, msg, code.data(), code.size());
+        m_baseline_vm.execute(*m_vm_ctx, host, rev, msg, code.data(), code.size());
         auto result = trace_stream.str();
         trace_stream.str({});
         return result;
@@ -94,11 +110,13 @@ protected:
         [[nodiscard]] const bytes& get_last_code() const noexcept { return m_last_code; }
     };
 };
+}  // namespace
 
 
 TEST_F(tracing, no_tracer)
 {
-    EXPECT_EQ(vm.get_tracer(), nullptr);
+    const evmc::VM new_vm{evmc_create_evmone()};
+    EXPECT_EQ(static_cast<evmone::VM*>(new_vm.get_raw_pointer())->get_tracer(), nullptr);
 }
 
 TEST_F(tracing, one_tracer)

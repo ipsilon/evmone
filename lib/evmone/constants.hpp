@@ -25,6 +25,18 @@ constexpr auto MAX_INITCODE_SIZE_AMSTERDAM = 2 * MAX_CODE_SIZE_AMSTERDAM;
 /// Defined by [EIP-2681](https://eips.ethereum.org/EIPS/eip-2681).
 constexpr auto MAX_NONCE = 0xffff'ffff'ffff'ffff;
 
+/// The largest depth of a transaction's internal calls.
+constexpr auto MAX_CALL_DEPTH = 1024;
+
 /// The gas given back to a value-transferring CALL, the Yellow Paper's G_callstipend.
 constexpr auto CALL_STIPEND = 2300;
+
+/// The fixed cost per state byte (EIP-8037).
+constexpr auto COST_PER_STATE_BYTE = 1530;
+
+/// State-gas cost of creating a new account (EIP-8037).
+constexpr auto NEW_ACCOUNT_STATE_GAS = 120 * COST_PER_STATE_BYTE;
+
+/// State-gas cost of allocating a storage slot (EIP-8037).
+constexpr auto STORAGE_SET_STATE_GAS = 64 * COST_PER_STATE_BYTE;
 }  // namespace evmone

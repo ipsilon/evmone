@@ -72,6 +72,7 @@ target_sources(
     state_transition_create_test.cpp
     state_transition_eip7702_test.cpp
     state_transition_eip7778_block_gas_test.cpp
+    state_transition_eip8037_state_gas_test.cpp
     state_transition_extcode_test.cpp
     state_transition_selfdestruct_test.cpp
     state_transition_snippets_test.cpp
@@ -80,6 +81,7 @@ target_sources(
     state_transition_transient_storage_test.cpp
     state_transition_tx_test.cpp
     state_tx_test.cpp
+    statediff_export_test.cpp
     statetest_loader_block_info_test.cpp
     statetest_loader_test.cpp
     statetest_loader_tx_test.cpp
@@ -92,6 +94,7 @@ target_sources(
     tooling_run_test.cpp
     tooling_t8n_test.cpp
     tracing_test.cpp
+    vm_fixture.hpp
 )
 target_link_libraries(evmone-unittests PRIVATE evmone evmone::experimental evmone::precompiles evmone::state evmone::testutils blst::blst GTest::gtest GTest::gtest_main)
 target_include_directories(evmone-unittests PRIVATE ${evmone_private_include_dir})

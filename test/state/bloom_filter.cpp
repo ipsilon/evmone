@@ -54,12 +54,4 @@ BloomFilter compute_bloom_filter(std::span<const TransactionReceipt> receipts) n
     return res;
 }
 
-BloomFilter bloom_filter_from_bytes(bytes_view data) noexcept
-{
-    assert(data.size() == 256);
-    BloomFilter res;
-    std::ranges::copy(data, res.bytes);
-    return res;
-}
-
 }  // namespace evmone::state

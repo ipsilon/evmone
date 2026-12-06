@@ -155,7 +155,7 @@ PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
         unsigned final_divisor;
         uint64_t (*calc_mult_complexity)(uint32_t max_len) noexcept;
     };
-    const auto& [min_gas, final_divisor, calc_mult_complexity] = [rev]() noexcept -> Params {
+    const auto& [min_gas, final_divisor, calc_mult_complexity] = [rev] noexcept -> Params {
         if (rev >= EVMC_OSAKA)
             return {500, 1, calc_mult_complexity_eip7883};
         else if (rev >= EVMC_BERLIN)
@@ -563,7 +563,7 @@ ExecutionResult ecpairing_execute(const uint8_t* input, size_t input_size, uint8
         const auto qy_imag = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 128, 32});
         if (!qx_real || !qx_imag || !qy_real || !qy_imag) [[unlikely]]
             return {EVMC_PRECOMPILE_FAILURE, 0};
-        const bn::ExtPoint q{bn::Fq2({*qx_real, *qx_imag}), bn::Fq2({*qy_real, *qy_imag})};
+        const bn::ExtPoint q{bn::Fq2{*qx_real, *qx_imag}, bn::Fq2{*qy_real, *qy_imag}};
         pairs.emplace_back(*p, q);
     }
 
@@ -864,16 +864,20 @@ evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcep
     const auto [gas_cost, max_output_size] = analyze(input, rev);
     const auto gas_left = msg.gas - gas_cost;
     if (gas_left < 0)
-        return evmc::Result{EVMC_OUT_OF_GAS};
+        return evmc::Result{EVMC_OUT_OF_GAS, {.left = msg.state_gas}};
 
     // Allocate buffer for the precompile's output and pass its ownership to evmc::Result.
     // TODO: This can be done more elegantly by providing constructor evmc::Result(std::unique_ptr).
     const auto output_data = new (std::nothrow) uint8_t[max_output_size];  // TODO: handle nullptr.
     const auto [status_code, output_size] =
         execute(msg.input_data, msg.input_size, output_data, max_output_size);
-    const evmc_result result{status_code, status_code == EVMC_SUCCESS ? gas_left : 0, 0,
-        output_data, output_size,
-        [](const evmc_result* res) noexcept { delete[] res->output_data; }};
-    return evmc::Result{result};
+    return evmc::Result{{
+        .status_code = status_code,
+        .gas_left = status_code == EVMC_SUCCESS ? gas_left : 0,
+        .state_gas = {.left = msg.state_gas},
+        .output_data = output_data,
+        .output_size = output_size,
+        .release = [](const evmc_result* res) noexcept { delete[] res->output_data; },
+    }};
 }
 }  // namespace evmone::state

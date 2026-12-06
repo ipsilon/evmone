@@ -28,6 +28,7 @@ enum class Outcome : char
     passed = '.',
     failed = 'F',
     skipped = 's',
+    deselected = 'd',  ///< A file whose fixtures were all filtered out.
 };
 
 /// What running one fixture produced.
@@ -74,14 +75,18 @@ struct RunOptions
     /// Paths, relative to a test directory, not to collect tests from.
     std::vector<std::filesystem::path> ignored;
 
-    /// Report each state test's execution summary on the trace stream. Blockchain tests
-    /// have no summary to report.
+    /// Report each state test's execution summary on the trace stream.
+    /// Blockchain tests have no summary to report.
     bool trace_summary = false;
+
+    /// The same as above, but additionally reports the state diff.
+    /// Blockchain tests have no summary to report.
+    bool state_diff = false;
 
     /// Whether the name filter, if any, keeps the fixture called @p name.
     [[nodiscard]] bool selects(const std::string& name) const noexcept
     {
-        return !name_filter.has_value() || name.find(*name_filter) != std::string::npos;
+        return !name_filter.has_value() || name.contains(*name_filter);
     }
 };
 
@@ -95,6 +100,6 @@ struct RunOptions
 /// Runs every selected fixture of one fixture file, which together are one test, and returns
 /// what each produced. A file which holds no fixture, or does not parse, is the one result.
 [[nodiscard]] std::vector<Result> run_fixture_file(
-    const std::filesystem::path& path, const RunOptions& options, evmc::VM& vm);
+    const std::filesystem::path& path, const RunOptions& options, evmc::VM& vm, VMContext& vm_ctx);
 
 }  // namespace evmone::test
