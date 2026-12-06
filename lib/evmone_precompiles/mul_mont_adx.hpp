@@ -260,6 +260,35 @@ template <size_t W = 4>
     return {r0, r1, r2, r3};
 }
 
+/// Computes x − y mod m for m with the words m[1], m[2] and m[3] all ones, as the generic
+/// modsub(). Requires x and y below m.
+[[gnu::always_inline]] inline intx::uint256 modsub_pm(
+    const intx::uint256& x, const intx::uint256& y, uint64_t m0) noexcept
+{
+    auto r0 = x[0];
+    auto r1 = x[1];
+    auto r2 = x[2];
+    auto r3 = x[3];
+    uint64_t mask = 0;
+    // Adds m masked by the borrow: m0 & mask and the mask for the other words.
+    asm inline(
+        "subq %[y0], %[r0]\n\t"
+        "sbbq %[y1], %[r1]\n\t"
+        "sbbq %[y2], %[r2]\n\t"
+        "sbbq %[y3], %[r3]\n\t"
+        "sbbq %[mask], %[mask]\n\t"
+        "andq %[mask], %[m0]\n\t"
+        "addq %[m0], %[r0]\n\t"
+        "adcq %[mask], %[r1]\n\t"
+        "adcq %[mask], %[r2]\n\t"
+        "adcq %[mask], %[r3]"
+        : [r0] "+&r"(r0), [r1] "+&r"(r1), [r2] "+&r"(r2), [r3] "+&r"(r3), [mask] "=&r"(mask),
+        [m0] "+&r"(m0)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3])
+        : "cc");
+    return {r0, r1, r2, r3};
+}
+
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 #undef SUB_UNLESS_BORROW
 // The MULX_ADD macros stay defined for the modexp rows in mul_mont.cpp.
@@ -1065,6 +1094,8 @@ public:
     {
         if constexpr (LAZY)
             return modsub(x, y, M2);
+        else if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
+            return adx_rows::modsub_pm(x, y, M[0]);
         else
             return ModArith::sub(x, y);
     }
