@@ -281,7 +281,9 @@ template <typename ReduceFn>
     return {r0, r1, r2, r3};
 }
 
-/// Computes mul_mont_256_generic() for m < 2²⁵⁵.
+/// Computes mul_mont_256_generic() for m < 2²⁵⁵. With Lazy, skips the final subtraction: for x and
+/// y below 2m and m < 2²⁵⁴ the result is below 2m.
+template <bool Lazy = false>
 [[gnu::always_inline]] inline intx::uint256 mul_sparse(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {
@@ -305,7 +307,8 @@ template <typename ReduceFn>
     product_row_sparse(t3, t4, t0, t1, t2, xw, y[3]);
     reduce_row_sparse(t3, t4, t0, t1, t2, mw, t3 * m_inv);
 
-    final_sub(t4, t0, t1, t2, mw);
+    if constexpr (!Lazy)
+        final_sub(t4, t0, t1, t2, mw);
     return {t4, t0, t1, t2};
 }
 }  // namespace adx_rows
@@ -867,6 +870,13 @@ class ModArithAdx : public ModArith<intx::uint256>
     /// The c of a pseudo-Mersenne M = 2²⁵⁶ - c, for the kernels that read it from memory.
     static constexpr auto PM_C = -M[0];
 
+    /// Whether the internal values are any values below 2M congruent to the Montgomery form.
+    /// For M < 2²⁵⁴ the multiplication of such values gives such a value without the final
+    /// subtraction.
+    static constexpr bool LAZY = M[3] < (uint64_t{1} << 62);
+
+    static constexpr auto M2 = M + M;
+
 public:
     constexpr explicit ModArithAdx(const intx::uint256& mod) noexcept : ModArith{mod}
     {
@@ -892,7 +902,7 @@ public:
                 return p256_blocks::mul_cios(x, y);
         }
         else if constexpr (M[3] < (uint64_t{1} << 63))
-            return adx_rows::mul_sparse(x, y, M, M_INV);
+            return adx_rows::mul_sparse<LAZY>(x, y, M, M_INV);
         else
             return adx_rows::mul(x, y, M, M_INV);
     }
@@ -909,6 +919,49 @@ public:
             return p256_blocks::sqr_sos(x);
         else
             return mul(x, x);
+    }
+
+    /// Performs a modular addition of values in the internal form.
+    [[gnu::always_inline]] constexpr intx::uint256 add(
+        const intx::uint256& x, const intx::uint256& y) const noexcept
+    {
+        if constexpr (LAZY)
+            return modadd(x, y, M2);
+        else
+            return ModArith::add(x, y);
+    }
+
+    /// Performs a modular subtraction of values in the internal form.
+    [[gnu::always_inline]] constexpr intx::uint256 sub(
+        const intx::uint256& x, const intx::uint256& y) const noexcept
+    {
+        if constexpr (LAZY)
+            return modsub(x, y, M2);
+        else
+            return ModArith::sub(x, y);
+    }
+
+    /// Reduces a value in the internal form to [0, M).
+    [[gnu::always_inline]] constexpr intx::uint256 reduce(const intx::uint256& x) const noexcept
+    {
+        if constexpr (LAZY)
+        {
+            // Select with a mask, as modadd().
+            const auto [d, borrow] = intx::subc(x, M);
+            const auto mask = uint64_t{0} - borrow;
+            return d ^ ((x ^ d) & intx::uint256{mask, mask, mask, mask});
+        }
+        else
+            return ModArith::reduce(x);
+    }
+
+    /// Computes the modular inverse of a value in the internal form, see ModArith::inv().
+    constexpr intx::uint256 inv(const intx::uint256& x) const noexcept
+    {
+        if constexpr (LAZY)
+            return ModArith::inv(reduce(x));
+        else
+            return ModArith::inv(x);
     }
 };
 }  // namespace evmone::crypto

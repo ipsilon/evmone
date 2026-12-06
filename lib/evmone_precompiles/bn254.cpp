@@ -56,7 +56,11 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
     }
     auto pr = msm(k1.value, p_multiples, k2.value, q_multiples);
     pr.z = pr.z * z;
-    return std::bit_cast<AffinePoint>(ecc::to_affine(pr));
+    const auto r = ecc::to_affine(pr);
+    if constexpr (std::is_same_v<C, Curve>)
+        return r;
+    else  // The values of CurveAdx may be not reduced, see ModArithAdx::LAZY.
+        return {Fq{r.x.value()}, Fq{r.y.value()}};
 }
 }  // namespace
 
