@@ -57,26 +57,34 @@ using Fq = Curve::Fp;
 
 using AffinePoint = ecc::AffinePoint<Curve>;
 
-/// Fq² extension field config: base field extended by the irreducible `u² + 1`.
+/// Fq² extension field config: the base field F extended by the irreducible `u² + 1`.
 /// Stays in this namespace so ADL finds multiply()/inverse() (defined in pairing/bn254/fields.hpp).
+template <typename F>
 struct Fq2Config
 {
-    using BaseFieldT = Fq;
-    using ValueT = Fq;
+    using BaseFieldT = F;
+    using ValueT = F;
     static constexpr auto DEGREE = 2;
 };
+/// Fq² element over the base field F, with coefficients in (real, imaginary) order.
+template <typename F>
+using Fq2T = ecc::ExtFieldElem<Fq2Config<F>>;
 /// Fq² element with coefficients in (real, imaginary) order.
-using Fq2 = ecc::ExtFieldElem<Fq2Config>;
+using Fq2 = Fq2T<Fq>;
 
-/// The BN254 twisted curve E₂: y² = x³ + b/ξ over Fq². G2 lives here.
-struct E2
+/// The BN254 twisted curve E₂: y² = x³ + b/ξ over Fq², with the base field F. G2 lives here.
+template <typename F>
+struct E2T
 {
-    using Fp = Fq2;
+    using Fp = Fq2T<F>;
     static constexpr auto A = 0;
     /// b/ξ, i.e. Curve::B divided by the Fq⁶ non-residue ξ.
     static constexpr Fp B{0x2b149d40ceb8aaae81be18991be06ac3b5b4c5e559dbefa33267e6dc24a138e5_u256,
         0x9713b03af0fed4cd2cafadeed8fdf4a74fa084e52d1852e4a2bd0685c315d2_u256};
 };
+
+/// The BN254 twisted curve E₂: y² = x³ + b/ξ over Fq². G2 lives here.
+using E2 = E2T<Fq>;
 
 using ExtPoint = ecc::AffinePoint<E2>;
 

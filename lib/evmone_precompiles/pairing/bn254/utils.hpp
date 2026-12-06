@@ -9,7 +9,8 @@ namespace evmone::crypto::bn254
 {
 /// Defines coefficients needed for fast Frobenius endomorphism computation.
 /// For more ref see https://eprint.iacr.org/2010/354.pdf 3.2 Frobenius Operator.
-inline constexpr std::array<std::array<Fq2, 5>, 3> FROBENIUS_COEFFS = {{
+template <typename F>
+inline constexpr std::array<std::array<Fq2T<F>, 5>, 3> FROBENIUS_COEFFS = {{
     {{
         {0x1284b71c2865a7dfe8b99fdd76e68b605c521e08292f2176d60b35dadcc9e470_u256,
             0x246996f3b4fae7e6a6327cfe12150b8e747992778eeec7e5ca5cf05f80f362ac_u256},
@@ -44,12 +45,13 @@ inline constexpr std::array<std::array<Fq2, 5>, 3> FROBENIUS_COEFFS = {{
 }};
 
 /// Verifies that affine point over Fq^2 field is on the twisted curve.
-constexpr bool is_on_twisted_curve(const ecc::AffinePoint<E2>& p) noexcept
+template <typename F>
+constexpr bool is_on_twisted_curve(const ecc::AffinePoint<E2T<F>>& p) noexcept
 {
     const auto x3 = p.x * p.x * p.x;
     const auto y2 = p.y * p.y;
 
-    return y2 == x3 + E2::B;
+    return y2 == x3 + E2T<F>::B;
 }
 
 // Frobenius endomorphism related functions are implemented based on
@@ -61,13 +63,13 @@ constexpr bool is_on_twisted_curve(const ecc::AffinePoint<E2>& p) noexcept
 /// over Fq2 extended field.
 /// This specialisation computes Frobenius and Frobenius^3
 /// TODO: add reference that it's exactly the same as untwist->frobenius->twist
-template <int P>
-constexpr ecc::JacobianPoint<E2> endomorphism(const ecc::JacobianPoint<E2>& p) noexcept
+template <int P, typename F>
+constexpr ecc::JacobianPoint<E2T<F>> endomorphism(const ecc::JacobianPoint<E2T<F>>& p) noexcept
     requires(P == 1 || P == 3)
 {
     return {
-        p.x.conjugate() * FROBENIUS_COEFFS[P - 1][1],
-        p.y.conjugate() * FROBENIUS_COEFFS[P - 1][2],
+        p.x.conjugate() * FROBENIUS_COEFFS<F>[P - 1][1],
+        p.y.conjugate() * FROBENIUS_COEFFS<F>[P - 1][2],
         p.z.conjugate(),
     };
 }
@@ -75,13 +77,13 @@ constexpr ecc::JacobianPoint<E2> endomorphism(const ecc::JacobianPoint<E2>& p) n
 /// Computes Frobenius endomorphism of point `p` in Jacobian coordinates from twisted curve
 /// over Fq^2 extended field.
 /// This specialisation computes Frobenius^2
-template <int P>
-constexpr ecc::JacobianPoint<E2> endomorphism(const ecc::JacobianPoint<E2>& p) noexcept
+template <int P, typename F>
+constexpr ecc::JacobianPoint<E2T<F>> endomorphism(const ecc::JacobianPoint<E2T<F>>& p) noexcept
     requires(P == 2)
 {
     return {
-        p.x * FROBENIUS_COEFFS[1][1],
-        p.y * FROBENIUS_COEFFS[1][2],
+        p.x * FROBENIUS_COEFFS<F>[1][1],
+        p.y * FROBENIUS_COEFFS<F>[1][2],
         p.z,
     };
 }
@@ -89,65 +91,65 @@ constexpr ecc::JacobianPoint<E2> endomorphism(const ecc::JacobianPoint<E2>& p) n
 /// Computes Frobenius endomorphism of point `p` in affine coordinates from twisted curve
 /// over Fq^2 extended field.
 /// This specialisation computes Frobenius and Frobenius^3
-template <int P>
-constexpr ecc::AffinePoint<E2> endomorphism(const ecc::AffinePoint<E2>& p) noexcept
+template <int P, typename F>
+constexpr ecc::AffinePoint<E2T<F>> endomorphism(const ecc::AffinePoint<E2T<F>>& p) noexcept
     requires(P == 1 || P == 3)
 {
     return {
-        p.x.conjugate() * FROBENIUS_COEFFS[P - 1][1],
-        p.y.conjugate() * FROBENIUS_COEFFS[P - 1][2],
+        p.x.conjugate() * FROBENIUS_COEFFS<F>[P - 1][1],
+        p.y.conjugate() * FROBENIUS_COEFFS<F>[P - 1][2],
     };
 }
 
 /// Computes Frobenius endomorphism of point `p` in affine coordinates from twisted curve
 /// over Fq^2 extended field.
 /// This specialisation computes Frobenius^2
-template <int P>
-constexpr ecc::AffinePoint<E2> endomorphism(const ecc::AffinePoint<E2>& p) noexcept
+template <int P, typename F>
+constexpr ecc::AffinePoint<E2T<F>> endomorphism(const ecc::AffinePoint<E2T<F>>& p) noexcept
     requires(P == 2)
 {
     return {
-        p.x * FROBENIUS_COEFFS[1][1],
-        p.y * FROBENIUS_COEFFS[1][2],
+        p.x * FROBENIUS_COEFFS<F>[1][1],
+        p.y * FROBENIUS_COEFFS<F>[1][2],
     };
 }
 
 /// Computes Frobenius endomorphism for Fq12 field member values
 /// This specialisation computes Frobenius and Frobenius^3
-template <int P>
-constexpr Fq12 endomorphism(const Fq12& f) noexcept
+template <int P, typename F>
+constexpr Fq12T<F> endomorphism(const Fq12T<F>& f) noexcept
     requires(P == 1 || P == 3)
 {
     return {
-        Fq6{
+        Fq6T<F>{
             f[0][0].conjugate(),
-            f[0][1].conjugate() * FROBENIUS_COEFFS[P - 1][1],
-            f[0][2].conjugate() * FROBENIUS_COEFFS[P - 1][3],
+            f[0][1].conjugate() * FROBENIUS_COEFFS<F>[P - 1][1],
+            f[0][2].conjugate() * FROBENIUS_COEFFS<F>[P - 1][3],
         },
-        Fq6{
-            f[1][0].conjugate() * FROBENIUS_COEFFS[P - 1][0],
-            f[1][1].conjugate() * FROBENIUS_COEFFS[P - 1][2],
-            f[1][2].conjugate() * FROBENIUS_COEFFS[P - 1][4],
+        Fq6T<F>{
+            f[1][0].conjugate() * FROBENIUS_COEFFS<F>[P - 1][0],
+            f[1][1].conjugate() * FROBENIUS_COEFFS<F>[P - 1][2],
+            f[1][2].conjugate() * FROBENIUS_COEFFS<F>[P - 1][4],
         },
     };
 }
 
 /// Computes Frobenius operator for Fq12 field member values
 /// This specialization computes Frobenius^2
-template <int P>
-constexpr Fq12 endomorphism(const Fq12& f) noexcept
+template <int P, typename F>
+constexpr Fq12T<F> endomorphism(const Fq12T<F>& f) noexcept
     requires(P == 2)
 {
     return {
-        Fq6{
+        Fq6T<F>{
             f[0][0],
-            f[0][1] * FROBENIUS_COEFFS[1][1],
-            f[0][2] * FROBENIUS_COEFFS[1][3],
+            f[0][1] * FROBENIUS_COEFFS<F>[1][1],
+            f[0][2] * FROBENIUS_COEFFS<F>[1][3],
         },
-        Fq6{
-            f[1][0] * FROBENIUS_COEFFS[1][0],
-            f[1][1] * FROBENIUS_COEFFS[1][2],
-            f[1][2] * FROBENIUS_COEFFS[1][4],
+        Fq6T<F>{
+            f[1][0] * FROBENIUS_COEFFS<F>[1][0],
+            f[1][1] * FROBENIUS_COEFFS<F>[1][2],
+            f[1][2] * FROBENIUS_COEFFS<F>[1][4],
         },
     };
 }
@@ -200,7 +202,8 @@ constexpr T pow_by_X(const T& a, SqrFn sqr, MulFn mul, InvFn inv) noexcept
 }
 
 /// Multiplies the point `a` by X.
-constexpr ecc::JacobianPoint<E2> operator*(const ecc::JacobianPoint<E2>& a, X_t) noexcept
+template <typename F>
+constexpr ecc::JacobianPoint<E2T<F>> operator*(const ecc::JacobianPoint<E2T<F>>& a, X_t) noexcept
 {
     return pow_by_X(
         a, [](const auto& p) { return dbl(p); },
@@ -209,9 +212,10 @@ constexpr ecc::JacobianPoint<E2> operator*(const ecc::JacobianPoint<E2>& a, X_t)
 
 /// Checks that point `p_aff` is in proper subgroup of points from twisted curve over Fq2 field.
 /// For more details see https://eprint.iacr.org/2022/348.pdf Example 1 from 3.1.2 Examples
-constexpr bool g2_subgroup_check(const ecc::AffinePoint<E2>& p_aff) noexcept
+template <typename F>
+constexpr bool g2_subgroup_check(const ecc::AffinePoint<E2T<F>>& p_aff) noexcept
 {
-    const auto p = ecc::JacobianPoint<E2>{p_aff};
+    const auto p = ecc::JacobianPoint<E2T<F>>{p_aff};
 
     const auto px = p * X;
     const auto px1 = add(px, p);
@@ -230,39 +234,43 @@ constexpr bool g2_subgroup_check(const ecc::AffinePoint<E2>& p_aff) noexcept
 /// the sparse 𝔽q¹² element (t0·y, 0, 0) + (t1·x, t2, 0)·w, up to a factor in 𝔽q² that the final
 /// exponentiation removes.
 /// For more details see https://notes.ethereum.org/@ipsilon/Hkn2a2qk0
+template <typename F>
 struct Line
 {
-    Fq2 t0;
-    Fq2 t1;
-    Fq2 t2;
+    Fq2T<F> t0;
+    Fq2T<F> t1;
+    Fq2T<F> t2;
 };
 
 /// A point of the twisted curve in homogeneous projective coordinates (x, y, z), representing
 /// the affine point (x/z, y/z).
+template <typename F>
 struct ProjPoint
 {
-    Fq2 x;
-    Fq2 y;
-    Fq2 z;
+    Fq2T<F> x;
+    Fq2T<F> y;
+    Fq2T<F> z;
 
-    constexpr explicit ProjPoint(const ecc::AffinePoint<E2>& p) noexcept
-      : x{p.x}, y{p.y}, z{Fq2::one()}
+    constexpr explicit ProjPoint(const ecc::AffinePoint<E2T<F>>& p) noexcept
+      : x{p.x}, y{p.y}, z{Fq2T<F>::one()}
     {}
-    constexpr ProjPoint(const Fq2& x_, const Fq2& y_, const Fq2& z_) noexcept : x{x_}, y{y_}, z{z_}
+    constexpr ProjPoint(const Fq2T<F>& x_, const Fq2T<F>& y_, const Fq2T<F>& z_) noexcept
+      : x{x_}, y{y_}, z{z_}
     {}
 };
 
 /// Doubles the point T on the twisted curve and returns the line tangent to the untwisted T
 /// (Aranha et al., ePrint 2010/526, formula (2)).
-constexpr Line dbl_with_line(ProjPoint& T) noexcept
+template <typename F>
+constexpr Line<F> dbl_with_line(ProjPoint<F>& T) noexcept
 {
     const auto& [x, y, z] = T;
 
     const auto xy = x * y;
     const auto b = y * y;
     const auto c = z * z;
-    const auto e = E2::B * (c + c + c);  // 3b'z²
-    const auto f = e + e + e;            // 9b'z²
+    const auto e = E2T<F>::B * (c + c + c);  // 3b'z²
+    const auto f = e + e + e;                // 9b'z²
     const auto y_plus_z = y + z;
     const auto h = y_plus_z * y_plus_z - (b + c);  // 2yz
     const auto j = x * x;
@@ -274,24 +282,26 @@ constexpr Line dbl_with_line(ProjPoint& T) noexcept
     const auto bh2 = bh + bh;
 
     // The paper's 2T is scaled by 4 to avoid its halvings of x·y and y² + 9b'z².
-    const Line line{-h, j + j + j, e - b};
+    const Line<F> line{-h, j + j + j, e - b};
     T = {(xy + xy) * (b - f), g * g - (ee4 + ee4 + ee4), bh2 + bh2};
     return line;
 }
 
 /// The line through the untwisted points T and Q, with the terms θ = T.y − Q.y·T.z and
 /// λ = T.x − Q.x·T.z that the addition T + Q needs as well.
+template <typename F>
 struct AdditionLine
 {
-    Line line;
-    Fq2 theta;
-    Fq2 lambda;
+    Line<F> line;
+    Fq2T<F> theta;
+    Fq2T<F> lambda;
 };
 
 /// Computes the AdditionLine of the points T and Q (Aranha et al., ePrint 2010/526,
 /// Algorithm 12). Requires T ≠ ±Q.
-[[gnu::always_inline]] constexpr AdditionLine addition_line(
-    const ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexcept
+template <typename F>
+[[gnu::always_inline]] constexpr AdditionLine<F> addition_line(
+    const ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& Q) noexcept
 {
     const auto& [x1, y1, z1] = T;
     const auto& [x2, y2] = Q;
@@ -301,20 +311,22 @@ struct AdditionLine
 
     // T ≠ ±Q is an invariant of the Miller loop: T = [m]Q with 1 < m < r for Q of the prime
     // order r. Otherwise λ = 0 gives the zero line and the pairing check silently fails.
-    assert(lambda != Fq2{});
+    assert(lambda != Fq2T<F>{});
 
     return {{lambda, -theta, theta * x2 - lambda * y2}, theta, lambda};
 }
 
 /// Returns the line through the untwisted points T and Q.
-constexpr Line line_through(const ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexcept
+template <typename F>
+constexpr Line<F> line_through(const ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& Q) noexcept
 {
     return addition_line(T, Q).line;
 }
 
 /// Adds the affine point Q to the point T on the twisted curve and returns the line through
 /// the untwisted T and Q (Aranha et al., ePrint 2010/526, Algorithm 12).
-constexpr Line add_with_line(ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexcept
+template <typename F>
+constexpr Line<F> add_with_line(ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& Q) noexcept
 {
     const auto& [x1, y1, z1] = T;
     const auto [line, theta, lambda] = addition_line(T, Q);
@@ -330,7 +342,8 @@ constexpr Line add_with_line(ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexce
 }
 
 /// Computes f^2 for f in Fq12. For more ref https://eprint.iacr.org/2010/354.pdf Algorithm 22
-[[nodiscard]] constexpr Fq12 square(const Fq12& f) noexcept
+template <typename F>
+[[nodiscard]] constexpr Fq12T<F> square(const Fq12T<F>& f) noexcept
 {
     // (a0 + a1·w)² = (a0² + γ·a1²) + 2·a0·a1·w, where γ = w² = v,
     // and a0² + γ·a1² = (a0 − a1)·(a0 − γ·a1) + a0·a1 + γ·a0·a1.
@@ -345,7 +358,8 @@ constexpr Line add_with_line(ProjPoint& T, const ecc::AffinePoint<E2>& Q) noexce
 
 /// Computes `a^2` for `a` from `Fq^4 = Fq^2[V](V^2 - ksi)` where `V` is from Fq^2 extended field.
 /// For more reference see https://eprint.iacr.org/2010/354.pdf Algorithm 9
-constexpr std::pair<Fq2, Fq2> fq4_square(const std::pair<Fq2, Fq2>& a) noexcept
+template <typename F>
+constexpr std::pair<Fq2T<F>, Fq2T<F>> fq4_square(const std::pair<Fq2T<F>, Fq2T<F>>& a) noexcept
 {
     const auto& [a0, a1] = a;
 
@@ -361,15 +375,16 @@ constexpr std::pair<Fq2, Fq2> fq4_square(const std::pair<Fq2, Fq2>& a) noexcept
 
 /// Computes `c^2` for `c` from the cyclotomic subgroup of Fq^12, i.e. `c^(p^4 - p^2 + 1) == 1`
 /// where `p` is FieldPrime. This holds after the easy part of the final exponentiation.
-constexpr Fq12 cyclotomic_square(const Fq12& c) noexcept
+template <typename F>
+constexpr Fq12T<F> cyclotomic_square(const Fq12T<F>& c) noexcept
 {
     const auto& [g, h] = c;
     const auto& [g0, g1, g2] = g;
     const auto& [h0, h1, h2] = h;
 
-    const auto [t00, t11] = fq4_square({g0, h1});
-    const auto [t01, t12] = fq4_square({h0, g2});  // Typo in paper t01 <-> t12
-    const auto [t02, aux] = fq4_square({g1, h2});
+    const auto [t00, t11] = fq4_square<F>({g0, h1});
+    const auto [t01, t12] = fq4_square<F>({h0, g2});  // Typo in paper t01 <-> t12
+    const auto [t02, aux] = fq4_square<F>({g1, h2});
 
     const auto t10 = aux * ksi;
 
@@ -381,12 +396,13 @@ constexpr Fq12 cyclotomic_square(const Fq12& c) noexcept
     const auto c11 = h1 + h1 + t11 + t11 + t11;
     const auto c12 = h2 + h2 + t12 + t12 + t12;
 
-    return {Fq6{c00, c01, c02}, Fq6{c10, c11, c12}};
+    return {Fq6T<F>{c00, c01, c02}, Fq6T<F>{c10, c11, c12}};
 }
 
 /// Computes `a^X` where `X` is the curve seed parameter
 /// and `a` is from cyclotomic subgroup of Fq^12.
-constexpr Fq12 cyclotomic_pow_to_X(const Fq12& a) noexcept
+template <typename F>
+constexpr Fq12T<F> cyclotomic_pow_to_X(const Fq12T<F>& a) noexcept
 {
     return pow_by_X(
         a, [](const auto& f) { return cyclotomic_square(f); },

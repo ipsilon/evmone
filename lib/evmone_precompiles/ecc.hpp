@@ -118,14 +118,14 @@ public:
     [[gnu::always_inline]] friend constexpr auto mul9_add(
         const FieldElement& a, const FieldElement& b) noexcept
     {
-        return wrap(modmuladd9(a.value_, b.value_, ORDER));
+        return wrap(modmuladd9(Fp.reduce(a.value_), Fp.reduce(b.value_), ORDER));
     }
 
     /// Computes 9a - b.
     [[gnu::always_inline]] friend constexpr auto mul9_sub(
         const FieldElement& a, const FieldElement& b) noexcept
     {
-        return wrap(modmuladd9(a.value_, ORDER - b.value_, ORDER));
+        return wrap(modmuladd9(Fp.reduce(a.value_), ORDER - Fp.reduce(b.value_), ORDER));
     }
 
     [[gnu::always_inline]] friend constexpr auto operator+(

@@ -14,15 +14,17 @@ using namespace intx;
 // Extension fields implemented based on https://hackmd.io/@jpw/bn254#Field-extension-towers
 // Fq, Fq2Config, Fq2, and E2 live in bn254.hpp to be reachable from the precompile boundary.
 
-/// Specifies Fq^6 extension field for bn254 curve. Fq^2 field extended with irreducible
-/// `v^3 - (9 + u)` polynomial over the Fq^2 field. `v` is the Fq^6 field element.
+/// Specifies Fq^6 extension field for bn254 curve with the base field F. Fq^2 field extended with
+/// irreducible `v^3 - (9 + u)` polynomial over the Fq^2 field. `v` is the Fq^6 field element.
+template <typename F>
 struct Fq6Config
 {
-    using BaseFieldT = Fq;
-    using ValueT = Fq2;
+    using BaseFieldT = F;
+    using ValueT = Fq2T<F>;
     static constexpr uint8_t DEGREE = 3;
 };
-using Fq6 = ecc::ExtFieldElem<Fq6Config>;
+template <typename F>
+using Fq6T = ecc::ExtFieldElem<Fq6Config<F>>;
 
 struct ksi_t
 {};
@@ -30,20 +32,23 @@ struct ksi_t
 /// The non-residue ksi = 9 + u defining the Fq^6 extension.
 inline constexpr ksi_t ksi;
 
-/// Specifies Fq^12 extension field for bn254 curve. Fq^6 field extended with irreducible
-/// `w^2 - v` polynomial over the Fq^6 field. `v` is the Fq^6 field element.
+/// Specifies Fq^12 extension field for bn254 curve with the base field F. Fq^6 field extended with
+/// irreducible `w^2 - v` polynomial over the Fq^6 field. `v` is the Fq^6 field element.
 /// `w` is Fq^12 field element.
+template <typename F>
 struct Fq12Config
 {
-    using BaseFieldT = Fq;
-    using ValueT = Fq6;
+    using BaseFieldT = F;
+    using ValueT = Fq6T<F>;
 
     static constexpr uint8_t DEGREE = 2;
 };
-using Fq12 = ecc::ExtFieldElem<Fq12Config>;
+template <typename F>
+using Fq12T = ecc::ExtFieldElem<Fq12Config<F>>;
 
 /// Multiplies two Fq^2 field elements
-constexpr Fq2 multiply(const Fq2& a, const Fq2& b) noexcept
+template <typename F>
+constexpr Fq2T<F> multiply(const Fq2T<F>& a, const Fq2T<F>& b) noexcept
 {
     const auto& [a0, a1] = a;
     const auto& [b0, b1] = b;
@@ -57,7 +62,8 @@ constexpr Fq2 multiply(const Fq2& a, const Fq2& b) noexcept
 }
 
 /// Multiplies an Fq^2 field element by ksi.
-constexpr Fq2 operator*(const Fq2& a, ksi_t) noexcept
+template <typename F>
+constexpr Fq2T<F> operator*(const Fq2T<F>& a, ksi_t) noexcept
 {
     // (a0 + a1·u)·(9 + u) = (9a0 − a1) + (a0 + 9a1)·u
     const auto& [a0, a1] = a;
@@ -71,7 +77,8 @@ struct GammaTag
 inline constexpr GammaTag GAMMA;
 
 /// Multiplies an Fq^6 field element by gamma.
-constexpr Fq6 operator*(GammaTag, const Fq6& a) noexcept
+template <typename F>
+constexpr Fq6T<F> operator*(GammaTag, const Fq6T<F>& a) noexcept
 {
     // (a0 + a1·v + a2·v²)·v = a2·ksi + a0·v + a1·v², because v³ = ksi.
     const auto& [a0, a1, a2] = a;
@@ -79,7 +86,8 @@ constexpr Fq6 operator*(GammaTag, const Fq6& a) noexcept
 }
 
 /// Squares an Fq^2 field element.
-constexpr Fq2 sqr(const Fq2& a) noexcept
+template <typename F>
+constexpr Fq2T<F> sqr(const Fq2T<F>& a) noexcept
 {
     const auto& [a0, a1] = a;
 
@@ -89,7 +97,8 @@ constexpr Fq2 sqr(const Fq2& a) noexcept
 }
 
 /// Multiplies two Fq^6 field elements
-constexpr Fq6 multiply(const Fq6& a, const Fq6& b) noexcept
+template <typename F>
+constexpr Fq6T<F> multiply(const Fq6T<F>& a, const Fq6T<F>& b) noexcept
 {
     const auto& [a0, a1, a2] = a;
     const auto& [b0, b1, b2] = b;
@@ -106,7 +115,8 @@ constexpr Fq6 multiply(const Fq6& a, const Fq6& b) noexcept
 }
 
 /// Multiplies two Fq^12 field elements
-constexpr Fq12 multiply(const Fq12& a, const Fq12& b) noexcept
+template <typename F>
+constexpr Fq12T<F> multiply(const Fq12T<F>& a, const Fq12T<F>& b) noexcept
 {
     const auto& [a0, a1] = a;
     const auto& [b0, b1] = b;
@@ -121,7 +131,8 @@ constexpr Fq12 multiply(const Fq12& a, const Fq12& b) noexcept
 }
 
 /// Inverses the Fq^2 field element
-inline Fq2 inverse(const Fq2& f) noexcept
+template <typename F>
+Fq2T<F> inverse(const Fq2T<F>& f) noexcept
 {
     const auto& [a0, a1] = f;
 
@@ -138,7 +149,8 @@ inline Fq2 inverse(const Fq2& f) noexcept
 }
 
 /// Inverses the Fq^6 field element
-inline Fq6 inverse(const Fq6& f) noexcept
+template <typename F>
+Fq6T<F> inverse(const Fq6T<F>& f) noexcept
 {
     const auto& [a0, a1, a2] = f;
 
@@ -161,7 +173,8 @@ inline Fq6 inverse(const Fq6& f) noexcept
 }
 
 /// Inverses the Fq^12 field element
-inline Fq12 inverse(const Fq12& f) noexcept
+template <typename F>
+Fq12T<F> inverse(const Fq12T<F>& f) noexcept
 {
     const auto& [a0, a1] = f;
 

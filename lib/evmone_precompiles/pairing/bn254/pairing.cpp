@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "../../bn254.hpp"
+#include "../../mul_mont_adx.hpp"
 #include "fields.hpp"
 #include "utils.hpp"
 
@@ -11,7 +12,8 @@ namespace evmone::crypto::bn254
 namespace
 {
 /// Multiplies the Fq^6 element a by b0 + b1·v (Beuchat et al., ePrint 2010/354, Algorithm 15).
-constexpr Fq6 mul_by_01(const Fq6& a, const Fq2& b0, const Fq2& b1) noexcept
+template <typename F>
+constexpr Fq6T<F> mul_by_01(const Fq6T<F>& a, const Fq2T<F>& b0, const Fq2T<F>& b1) noexcept
 {
     const auto& [a0, a1, a2] = a;
     const auto t0 = a0 * b0;
@@ -22,7 +24,8 @@ constexpr Fq6 mul_by_01(const Fq6& a, const Fq2& b0, const Fq2& b1) noexcept
 
 /// Multiplies `f` by the value of the line at the point (x, y), see Line
 /// (Beuchat et al., ePrint 2010/354, Algorithm 21).
-constexpr void mul_by_line(Fq12& f, const Line& line, const Fq& x, const Fq& y) noexcept
+template <typename F>
+constexpr void mul_by_line(Fq12T<F>& f, const Line<F>& line, const F& x, const F& y) noexcept
 {
     // The line value is b0 + b1·w with b0 = line.t0·y and b1 = line.t1·x + line.t2·v.
     const auto b0 = line.t0 * y;
@@ -30,7 +33,7 @@ constexpr void mul_by_line(Fq12& f, const Line& line, const Fq& x, const Fq& y) 
     const auto& b11 = line.t2;
 
     const auto& [a0, a1] = f;
-    const Fq6 t0{a0[0] * b0, a0[1] * b0, a0[2] * b0};  // Algorithm 14
+    const Fq6T<F> t0{a0[0] * b0, a0[1] * b0, a0[2] * b0};  // Algorithm 14
     const auto t1 = mul_by_01(a1, b10, b11);
     // The paper's step 4 misprints the sum t2 = b0 + b1 as (b0 + b10)·v + b11·v.
     const auto c1 = mul_by_01(a0 + a1, b0 + b10, b11) - t0 - t1;
@@ -52,17 +55,18 @@ inline constexpr int8_t ATE_LOOP_COUNT_DIGITS[] = {
 
 /// Miller loop for all the pairs at once,
 /// according to https://eprint.iacr.org/2010/354.pdf Algorithm 1.
-Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
+template <typename F>
+Fq12T<F> multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
 {
     // The running point of every pair; starting at Q applies the omitted leading digit 1.
     // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
     //   (EIP-7825). Before Osaka, the number of pairs is limited only by the block gas limit.
-    std::vector<ProjPoint> Ts;
+    std::vector<ProjPoint<F>> Ts;
     Ts.reserve(pairs.size());
     for (const auto& [_, Q] : pairs)
-        Ts.emplace_back(Q);
+        Ts.emplace_back(std::bit_cast<ecc::AffinePoint<E2T<F>>>(Q));
 
-    auto f = Fq12::one();
+    auto f = Fq12T<F>::one();
 
     for (const auto digit : ATE_LOOP_COUNT_DIGITS)
     {
@@ -76,10 +80,15 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
             if (P == 0 || Q == 0)  // A pair with a point at infinity contributes 1.
                 continue;
 
+            // The points with the arithmetic of F.
+            const auto x = std::bit_cast<F>(P.x);
+            const auto y = std::bit_cast<F>(P.y);
+            const auto q = std::bit_cast<ecc::AffinePoint<E2T<F>>>(Q);
+
             auto& T = Ts[j];
-            mul_by_line(f, dbl_with_line(T), P.x, P.y);
+            mul_by_line(f, dbl_with_line(T), x, y);
             if (digit != 0)
-                mul_by_line(f, add_with_line(T, digit > 0 ? Q : -Q), P.x, P.y);
+                mul_by_line(f, add_with_line(T, digit > 0 ? q : -q), x, y);
         }
     }
 
@@ -89,17 +98,21 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
         if (P == 0 || Q == 0)
             continue;
 
+        const auto x = std::bit_cast<F>(P.x);
+        const auto y = std::bit_cast<F>(P.y);
+        const auto q = std::bit_cast<ecc::AffinePoint<E2T<F>>>(Q);
+
         // Frobenius endomorphism for point Q from twisted curve over Fq2 field.
         // It's essentially untwist -> frobenius -> twist chain of transformation.
-        const auto Q1 = endomorphism<1>(Q);
+        const auto Q1 = endomorphism<1>(q);
 
         // Similar to above one. It makes untwist -> frobenius^2 -> twist transformation plus
         // negation according to miller loop spec.
-        const auto nQ2 = -endomorphism<2>(Q);
+        const auto nQ2 = -endomorphism<2>(q);
 
         auto& T = Ts[j];
-        mul_by_line(f, add_with_line(T, Q1), P.x, P.y);
-        mul_by_line(f, line_through(T, nQ2), P.x, P.y);
+        mul_by_line(f, add_with_line(T, Q1), x, y);
+        mul_by_line(f, line_through(T, nQ2), x, y);
     }
 
     return f;
@@ -108,7 +121,8 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
 /// Computes f^(s⋅(p¹² − 1)/r) with s = 2x⋅(6x² + 3x + 1). As s is coprime to r, the result is 1
 /// exactly when the final exponentiation f^((p¹² − 1)/r) is 1. The hard part is the method of
 /// Fuentes-Castañeda et al. (SAC 2011) as in Duquesne, Ghammam, ePrint 2015/192, Algorithm 6.
-Fq12 final_exp(const Fq12& v) noexcept
+template <typename F>
+Fq12T<F> final_exp(const Fq12T<F>& v) noexcept
 {
     auto f = v;
     auto f1 = f.conjugate();
@@ -141,13 +155,11 @@ Fq12 final_exp(const Fq12& v) noexcept
     t0 = t2 * t0;
     return t0;
 }
-}  // namespace
 
-std::optional<bool> pairing_check(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
+/// Computes pairing_check() for non-empty pairs with the arithmetic of the base field F.
+template <typename F>
+std::optional<bool> check_pairs(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
 {
-    if (pairs.empty())
-        return true;
-
     for (const auto& [p, q] : pairs)
     {
         if (!validate(p))
@@ -156,10 +168,29 @@ std::optional<bool> pairing_check(std::span<const std::pair<AffinePoint, ExtPoin
         // Verify that Q is on the curve and in the proper subgroup. This subgroup is much smaller
         // than the group containing all the points from the twisted curve over Fq2 field.
         // TODO: Fold q != 0 check into curve/subgroup checks.
-        if (q != 0 && (!is_on_twisted_curve(q) || !g2_subgroup_check(q)))
+        const auto q_f = std::bit_cast<ecc::AffinePoint<E2T<F>>>(q);
+        if (q != 0 && (!is_on_twisted_curve(q_f) || !g2_subgroup_check(q_f)))
             return std::nullopt;
     }
 
-    return final_exp(multi_miller_loop(pairs)) == Fq12::one();
+    return final_exp(multi_miller_loop<F>(pairs)) == Fq12T<F>::one();
+}
+
+#ifdef __x86_64__
+/// The base field with the multiplication kernel inlined. Requires the BMI2 and ADX instructions.
+using FqAdx = ecc::FieldElement<Curve::FpSpec, ModArithAdx<Curve::FpSpec::ORDER>>;
+#endif
+}  // namespace
+
+std::optional<bool> pairing_check(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
+{
+    if (pairs.empty())
+        return true;
+
+#ifdef __x86_64__
+    if (cpu_has_adx)
+        return check_pairs<FqAdx>(pairs);
+#endif
+    return check_pairs<Fq>(pairs);
 }
 }  // namespace evmone::crypto::bn254
