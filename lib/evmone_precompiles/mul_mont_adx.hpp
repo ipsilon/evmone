@@ -207,6 +207,31 @@ template <size_t W = 4>
         : "cc");
 }
 
+/// Computes x + y reduced to below m. Requires x + y < 2m < 2²⁵⁶.
+[[gnu::always_inline]] inline intx::uint256 add(
+    const intx::uint256& x, const intx::uint256& y, const Words<>& m) noexcept
+{
+    // The addition is also asm: GCC computes the top word of x + x with SETB and LEA.
+    auto r0 = x[0];
+    auto r1 = x[1];
+    auto r2 = x[2];
+    auto r3 = x[3];
+    uint64_t d0 = 0;
+    uint64_t d1 = 0;
+    uint64_t d2 = 0;
+    uint64_t d3 = 0;
+    asm inline(
+        "addq %[y0], %[r0]\n\t"
+        "adcq %[y1], %[r1]\n\t"
+        "adcq %[y2], %[r2]\n\t"
+        "adcq %[y3], %[r3]\n\t" SUB_UNLESS_BORROW("")
+        : [r0] "+&r"(r0), [r1] "+&r"(r1), [r2] "+&r"(r2), [r3] "+&r"(r3), [d0] "=&r"(d0),
+        [d1] "=&r"(d1), [d2] "=&r"(d2), [d3] "=&r"(d3)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]), [m] "r"(&m), "m"(m)
+        : "cc");
+    return {r0, r1, r2, r3};
+}
+
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 #undef SUB_UNLESS_BORROW
 // The MULX_ADD macros stay defined for the modexp rows in mul_mont.cpp.
@@ -999,7 +1024,7 @@ public:
         const intx::uint256& x, const intx::uint256& y) const noexcept
     {
         if constexpr (LAZY)
-            return modadd(x, y, M2);
+            return adx_rows::add(x, y, adx_rows::words(&M2[0]));
         else
             return ModArith::add(x, y);
     }
