@@ -170,43 +170,33 @@ struct X_t
 /// The curve seed X = 4965661367192848881.
 inline constexpr X_t X;
 
-/// Addchain generated algorithm raising `a` to the power of X (curve seed),
-/// with `sqr` squaring a value and `mul` combining two of them.
-template <typename T, typename SqrFn, typename MulFn>
-constexpr T pow_by_X(const T& a, SqrFn sqr, MulFn mul) noexcept
+/// Raises `a` to the power of X, with `sqr` squaring a value, `mul` multiplying two of them and
+/// `inv` inverting one. The method is the window NAF method of the width 4: Algorithm 3.36 from
+/// D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography", Springer 2004.
+template <typename T, typename SqrFn, typename MulFn, typename InvFn>
+constexpr T pow_by_X(const T& a, SqrFn sqr, MulFn mul, InvFn inv) noexcept
 {
-    auto t0 = sqr(a);
-    auto t2 = sqr(t0);
-    auto c = sqr(t2);
-    auto t4 = sqr(c);
-    auto t6 = mul(a, t4);
-    t4 = mul(t6, t0);
-    auto t8 = mul(a, t4);
-    auto t10 = mul(c, t6);
-    auto t12 = sqr(t6);
-    t8 = mul(t8, t4);
-    t4 = mul(t8, t0);
-    t12 = n_sqr<6>(t12, sqr);
-    t2 = mul(t12, t2);
-    t2 = mul(t2, t10);
-    t2 = n_sqr<7>(t2, sqr);
-    t10 = mul(t2, t10);
-    t10 = n_sqr<8>(t10, sqr);
-    t10 = mul(t10, t4);
-    t0 = mul(t10, t0);
-    t0 = n_sqr<6>(t0, sqr);
-    t6 = mul(t0, t6);
-    t6 = n_sqr<8>(t6, sqr);
-    t6 = mul(t6, t4);
-    t6 = n_sqr<6>(t6, sqr);
-    t6 = mul(t6, t4);
-    t6 = n_sqr<10>(t6, sqr);
-    t8 = mul(t6, t8);
-    t8 = n_sqr<6>(t8, sqr);
-    t4 = mul(t4, t8);
-    c = mul(t4, c);
-
-    return c;
+    // The width-4 NAF of X is 1, 0, 0, 0, 0, 0, 5, then the digits −3, 3, 5, −5, −3, 1, 5, 7, −7,
+    // 5, −1, 1, each after 4 to 7 zeros. Unlike in the method, the leading 69 is a^8 squared
+    // 3 times, times a^5, which trades 3 squarings for a multiplication. In all: 60 squarings,
+    // 17 multiplications and 5 inversions.
+    const auto a2 = sqr(a);
+    const auto a3 = mul(a, a2);
+    const auto a5 = mul(a2, a3);
+    const auto a7 = mul(a2, a5);
+    auto r = mul(n_sqr<3>(mul(a, a7), sqr), a5);
+    r = mul(n_sqr<5>(r, sqr), inv(a3));
+    r = mul(n_sqr<4>(r, sqr), a3);
+    r = mul(n_sqr<5>(r, sqr), a5);
+    r = mul(n_sqr<4>(r, sqr), inv(a5));
+    r = mul(n_sqr<4>(r, sqr), inv(a3));
+    r = mul(n_sqr<4>(r, sqr), a);
+    r = mul(n_sqr<5>(r, sqr), a5);
+    r = mul(n_sqr<5>(r, sqr), a7);
+    r = mul(n_sqr<4>(r, sqr), inv(a7));
+    r = mul(n_sqr<7>(r, sqr), a5);
+    r = mul(n_sqr<5>(r, sqr), inv(a));
+    return mul(n_sqr<4>(r, sqr), a);
 }
 
 /// Multiplies the point `a` by X.
@@ -214,7 +204,7 @@ constexpr ecc::JacobianPoint<E2> operator*(const ecc::JacobianPoint<E2>& a, X_t)
 {
     return pow_by_X(
         a, [](const auto& p) { return dbl(p); },
-        [](const auto& p, const auto& q) { return add(p, q); });
+        [](const auto& p, const auto& q) { return add(p, q); }, [](const auto& p) { return -p; });
 }
 
 /// Checks that point `p_aff` is in proper subgroup of points from twisted curve over Fq2 field.
@@ -400,7 +390,8 @@ constexpr Fq12 cyclotomic_pow_to_X(const Fq12& a) noexcept
 {
     return pow_by_X(
         a, [](const auto& f) { return cyclotomic_square(f); },
-        [](const auto& f, const auto& g) { return f * g; });
+        [](const auto& f, const auto& g) { return f * g; },
+        [](const auto& f) { return f.conjugate(); });
 }
 
 }  // namespace evmone::crypto::bn254
