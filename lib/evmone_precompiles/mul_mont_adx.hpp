@@ -74,7 +74,8 @@ template <size_t W = 4>
     uint64_t& a4, const Words<>& x, uint64_t y0) noexcept
 {
     uint64_t lo = 0;
-    asm("mulxq (%[x]), %[a0], %[a1]\n\t"
+    asm inline(
+        "mulxq (%[x]), %[a0], %[a1]\n\t"
         "mulxq 8(%[x]), %[lo], %[a2]\n\t"
         "addq %[lo], %[a1]\n\t"
         "mulxq 16(%[x]), %[lo], %[a3]\n\t"
@@ -94,7 +95,7 @@ template <size_t W = 4>
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
-    asm("xorl %k[a5], %k[a5]\n\t" MULX_ADD_ROW4(x, a5) "adoxq %[a5], %[a5]"
+    asm inline("xorl %k[a5], %k[a5]\n\t" MULX_ADD_ROW4(x, a5) "adoxq %[a5], %[a5]"
         : [a0] "+r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "=&r"(a5),
         [lo] "=&r"(lo), [hi] "=&r"(hi)
         : [x] "r"(&x), "d"(yi), "m"(x)
@@ -107,7 +108,7 @@ template <size_t W = 4>
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
-    asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW4(m, a0) "adoxq %[a0], %[a5]"
+    asm inline("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW4(m, a0) "adoxq %[a0], %[a5]"
         : [a0] "+&r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "+r"(a5),
         [lo] "=&r"(lo), [hi] "=&r"(hi)
         : [m] "r"(&m), "d"(q), "m"(m)
@@ -120,7 +121,7 @@ template <size_t W = 4>
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
-    asm("xorl %k[a4], %k[a4]\n\t" MULX_ADD_ROW4(x, a4)
+    asm inline("xorl %k[a4], %k[a4]\n\t" MULX_ADD_ROW4(x, a4)
         : [a0] "+r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "=&r"(a4),
         [lo] "=&r"(lo), [hi] "=&r"(hi)
         : [x] "r"(&x), "d"(yi), "m"(x)
@@ -133,7 +134,7 @@ template <size_t W = 4>
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
-    asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW4(m, a0)
+    asm inline("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW4(m, a0)
         : [a0] "+&r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4),
         [lo] "=&r"(lo), [hi] "=&r"(hi)
         : [m] "r"(&m), "d"(q), "m"(m)
@@ -146,7 +147,8 @@ template <size_t W = 4>
     uint64_t& a4, uint64_t& a5, uint64_t c, uint64_t q) noexcept
 {
     uint64_t h = 0;
-    asm("mulxq %[c], %[h], %[h]\n\t"  // The high word of q⋅c.
+    asm inline(
+        "mulxq %[c], %[h], %[h]\n\t"  // The high word of q⋅c.
         "addq %%rdx, %[a4]\n\t"
         "adcq $0, %[a5]\n\t"
         "subq %[h], %[a1]\n\t"
@@ -183,7 +185,7 @@ template <size_t W = 4>
     uint64_t d1 = 0;
     uint64_t d2 = 0;
     uint64_t d3 = 0;
-    asm(SUB_UNLESS_BORROW("sbbq $0, %[c]\n\t")
+    asm inline(SUB_UNLESS_BORROW("sbbq $0, %[c]\n\t")
         : [r0] "+r"(r0), [r1] "+r"(r1), [r2] "+r"(r2), [r3] "+r"(r3), [c] "+r"(c), [d0] "=&r"(d0),
         [d1] "=&r"(d1), [d2] "=&r"(d2), [d3] "=&r"(d3)
         : [m] "r"(&m), "m"(m)
@@ -198,7 +200,7 @@ template <size_t W = 4>
     uint64_t d1 = 0;
     uint64_t d2 = 0;
     uint64_t d3 = 0;
-    asm(SUB_UNLESS_BORROW("")
+    asm inline(SUB_UNLESS_BORROW("")
         : [r0] "+r"(r0), [r1] "+r"(r1), [r2] "+r"(r2), [r3] "+r"(r3), [d0] "=&r"(d0),
         [d1] "=&r"(d1), [d2] "=&r"(d2), [d3] "=&r"(d3)
         : [m] "r"(&m), "m"(m)
