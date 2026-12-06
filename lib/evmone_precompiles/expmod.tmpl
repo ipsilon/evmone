@@ -27,17 +27,17 @@ uint256 expmod_(const ModArith<uint256>& m, const uint256& x) noexcept
     {{ end -}}
 
     {{- with double $i.Op }}
-    {{ $i.Output }} = m.mul({{ .X }}, {{ .X }});
+    {{ $i.Output }} = m.sqr({{ .X }});
     {{ end -}}
 
     {{- with shift $i.Op -}}
     {{- $first := 0 -}}
     {{- if ne $i.Output.Identifier .X.Identifier }}
-    {{ $i.Output }} = m.mul({{ .X }}, {{ .X }});
+    {{ $i.Output }} = m.sqr({{ .X }});
     {{- $first = 1 -}}
     {{- end }}
     for (int i = {{ $first }}; i < {{ .S }}; ++i)
-        {{ $i.Output }} = m.mul({{ $i.Output }}, {{ $i.Output }});
+        {{ $i.Output }} = m.sqr({{ $i.Output }});
     {{ end -}}
     {{- end }}
     return z;

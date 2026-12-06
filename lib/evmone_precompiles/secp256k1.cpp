@@ -176,7 +176,7 @@ std::optional<typename C::Fp> calculate_y(const typename C::Fp& x, bool y_parity
     static constexpr typename C::Fp B{7};
 
     // Calculate y = √(x³ + 7).
-    const auto xxx = x * x * x;
+    const auto xxx = sqr(x) * x;
     const auto opt_y = field_sqrt<C>(xxx + B);
     if (!opt_y.has_value())
         return std::nullopt;
@@ -332,107 +332,107 @@ std::optional<typename C::Fp> field_sqrt(const typename C::Fp& x) noexcept
 
 
     // Step 1: z = x^0x2
-    z = x * x;
+    z = sqr(x);
 
     // Step 2: z = x^0x3
     z = x * z;
 
     // Step 4: t0 = x^0xc
-    t0 = z * z;
+    t0 = sqr(z);
     for (int i = 1; i < 2; ++i)
-        t0 = t0 * t0;
+        t0 = sqr(t0);
 
     // Step 5: t0 = x^0xf
     t0 = z * t0;
 
     // Step 6: t1 = x^0x1e
-    t1 = t0 * t0;
+    t1 = sqr(t0);
 
     // Step 7: t2 = x^0x1f
     t2 = x * t1;
 
     // Step 9: t1 = x^0x7c
-    t1 = t2 * t2;
+    t1 = sqr(t2);
     for (int i = 1; i < 2; ++i)
-        t1 = t1 * t1;
+        t1 = sqr(t1);
 
     // Step 10: t1 = x^0x7f
     t1 = z * t1;
 
     // Step 14: t3 = x^0x7f0
-    t3 = t1 * t1;
+    t3 = sqr(t1);
     for (int i = 1; i < 4; ++i)
-        t3 = t3 * t3;
+        t3 = sqr(t3);
 
     // Step 15: t0 = x^0x7ff
     t0 = t0 * t3;
 
     // Step 26: t3 = x^0x3ff800
-    t3 = t0 * t0;
+    t3 = sqr(t0);
     for (int i = 1; i < 11; ++i)
-        t3 = t3 * t3;
+        t3 = sqr(t3);
 
     // Step 27: t0 = x^0x3fffff
     t0 = t0 * t3;
 
     // Step 32: t3 = x^0x7ffffe0
-    t3 = t0 * t0;
+    t3 = sqr(t0);
     for (int i = 1; i < 5; ++i)
-        t3 = t3 * t3;
+        t3 = sqr(t3);
 
     // Step 33: t2 = x^0x7ffffff
     t2 = t2 * t3;
 
     // Step 60: t3 = x^0x3ffffff8000000
-    t3 = t2 * t2;
+    t3 = sqr(t2);
     for (int i = 1; i < 27; ++i)
-        t3 = t3 * t3;
+        t3 = sqr(t3);
 
     // Step 61: t2 = x^0x3fffffffffffff
     t2 = t2 * t3;
 
     // Step 115: t3 = x^0xfffffffffffffc0000000000000
-    t3 = t2 * t2;
+    t3 = sqr(t2);
     for (int i = 1; i < 54; ++i)
-        t3 = t3 * t3;
+        t3 = sqr(t3);
 
     // Step 116: t2 = x^0xfffffffffffffffffffffffffff
     t2 = t2 * t3;
 
     // Step 224: t3 = x^0xfffffffffffffffffffffffffff000000000000000000000000000
-    t3 = t2 * t2;
+    t3 = sqr(t2);
     for (int i = 1; i < 108; ++i)
-        t3 = t3 * t3;
+        t3 = sqr(t3);
 
     // Step 225: t2 = x^0xffffffffffffffffffffffffffffffffffffffffffffffffffffff
     t2 = t2 * t3;
 
     // Step 232: t2 = x^0x7fffffffffffffffffffffffffffffffffffffffffffffffffffff80
     for (int i = 0; i < 7; ++i)
-        t2 = t2 * t2;
+        t2 = sqr(t2);
 
     // Step 233: t1 = x^0x7fffffffffffffffffffffffffffffffffffffffffffffffffffffff
     t1 = t1 * t2;
 
     // Step 256: t1 = x^0x3fffffffffffffffffffffffffffffffffffffffffffffffffffffff800000
     for (int i = 0; i < 23; ++i)
-        t1 = t1 * t1;
+        t1 = sqr(t1);
 
     // Step 257: t0 = x^0x3fffffffffffffffffffffffffffffffffffffffffffffffffffffffbfffff
     t0 = t0 * t1;
 
     // Step 263: t0 = x^0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc0
     for (int i = 0; i < 6; ++i)
-        t0 = t0 * t0;
+        t0 = sqr(t0);
 
     // Step 264: z = x^0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc3
     z = z * t0;
 
     // Step 266: z = x^0x3fffffffffffffffffffffffffffffffffffffffffffffffffffffffbfffff0c
     for (int i = 0; i < 2; ++i)
-        z = z * z;
+        z = sqr(z);
 
-    if (z * z != x)
+    if (sqr(z) != x)
         return std::nullopt;  // Computed value is not the square root.
 
     return z;
