@@ -423,32 +423,30 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
 
     if constexpr (Curve::A == 0)
     {
-        // Use the "dbl-2009-l" formula for a=0 curve in Jacobian coordinates.
-        // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-0.html#doubling-dbl-2009-l
+        // Use the "dbl-1998-cmo-2" doubling formula with a = 0, 4⋅X1⋅YY as X1⋅(4⋅YY) and 8⋅YY² as
+        // 2⋅(2⋅YY)², as for a = −3 below. The "dbl-2009-l" formula takes a squaring instead of the
+        // multiplication X1⋅(4⋅YY), but its additions lengthen the critical path.
+        // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-0.html#doubling-dbl-1998-cmo-2
 
         const auto xx = sqr(x1);
         const auto yy = sqr(y1);
-        const auto yyyy = sqr(yy);
-        const auto t0 = x1 + yy;
-        const auto t1 = sqr(t0);
-        const auto t2 = t1 - xx;
-        const auto t3 = t2 - yyyy;
-        const auto d = t3 + t3;
-        const auto e = xx + xx + xx;
-        const auto f = sqr(e);
-        const auto t4 = d + d;
+        const auto alpha = xx + xx + xx;
+        const auto t3 = sqr(alpha);
+        const auto yy2 = yy + yy;
+        const auto yy4 = yy2 + yy2;
+        const auto xyy4 = x1 * yy4;
+        const auto xyy8 = xyy4 + xyy4;
         // Construct the result in place, each coordinate as soon as it is computed. GCC otherwise
         // copies the coordinates with 16-byte loads which miss the store forwarding.
         JacobianPoint<Curve> r;
-        r.x = f - t4;
-        const auto t6 = d - r.x;
-        const auto yyyy2 = yyyy + yyyy;
-        const auto yyyy4 = yyyy2 + yyyy2;
+        r.x = t3 - xyy8;
+        const auto t5 = y1 * z1;
+        r.z = t5 + t5;
+        const auto t9 = xyy4 - r.x;
+        const auto yyyy4 = sqr(yy2);
         const auto yyyy8 = yyyy4 + yyyy4;
-        const auto t10 = y1 * z1;
-        r.z = t10 + t10;
-        const auto t9 = e * t6;
-        r.y = t9 - yyyy8;
+        const auto t12 = alpha * t9;
+        r.y = t12 - yyyy8;
         return r;
     }
     else if constexpr (Curve::A == Curve::FIELD_PRIME - 3)
