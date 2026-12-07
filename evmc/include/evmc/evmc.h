@@ -50,7 +50,7 @@ enum
      *
      * @see @ref versioning
      */
-    EVMC_ABI_VERSION = 20
+    EVMC_ABI_VERSION = 21
 };
 
 
@@ -381,27 +381,6 @@ enum evmc_status_code
     EVMC_OUT_OF_MEMORY = -3
 };
 
-/* Forward declaration. */
-struct evmc_result;
-
-/**
- * Releases resources assigned to an execution result.
- *
- * This function releases memory (and other resources, if any) assigned to the
- * specified execution result making the result object invalid.
- *
- * @param result  The execution result which resources are to be released. The
- *                result itself it not modified by this function, but becomes
- *                invalid and user MUST discard it as well.
- *                This MUST NOT be NULL.
- *
- * @note
- * The result is passed by pointer to avoid (shallow) copy of the ::evmc_result
- * struct. Think of this as the best possible C language approximation to
- * passing objects by reference.
- */
-typedef void (*evmc_release_result_fn)(const struct evmc_result* result);
-
 /** The state-gas counters of an execution (EIP-8037). */
 struct evmc_state_gas
 {
@@ -449,8 +428,8 @@ struct evmc_result
      * The output contains data coming from RETURN opcode (iff evmc_result::code
      * field is ::EVMC_SUCCESS) or from REVERT opcode.
      *
-     * The memory containing the output data is owned by EVM and has to be
-     * freed with evmc_result::release().
+     * The result does not own the output: see ::evmc_execute_fn and ::evmc_call_fn
+     * for how long it stays valid.
      *
      * This pointer MAY be NULL.
      * If evmc_result::output_size is 0 this pointer MUST NOT be dereferenced.
@@ -463,27 +442,6 @@ struct evmc_result
      * If evmc_result::output_data is NULL this MUST be 0.
      */
     size_t output_size;
-
-    /**
-     * The method releasing all resources associated with the result object.
-     *
-     * This method (function pointer) is optional (MAY be NULL) and MAY be set
-     * by the VM implementation. If set it MUST be called by the user once to
-     * release memory and other resources associated with the result object.
-     * Once the resources are released the result object MUST NOT be used again.
-     *
-     * The suggested code pattern for releasing execution results:
-     * @code
-     * struct evmc_result result = ...;
-     * if (result.release)
-     *     result.release(&result);
-     * @endcode
-     *
-     * @note
-     * It works similarly to C++ virtual destructor. Attaching the release
-     * function to the result itself allows VM composition.
-     */
-    evmc_release_result_fn release;
 };
 
 
@@ -827,7 +785,8 @@ typedef enum evmc_access_status (*evmc_access_storage_fn)(struct evmc_host_conte
  *
  * @param context  The pointer to the Host execution context.
  * @param msg      The call parameters.
- * @return         The result of the call.
+ * @return         The result of the call. Its output MUST stay valid until the next call
+ *                 with the same @p context.
  */
 typedef struct evmc_result (*evmc_call_fn)(struct evmc_host_context* context,
                                            const struct evmc_message* msg);
@@ -1085,7 +1044,8 @@ enum evmc_revision
  * @param msg        The call parameters. See ::evmc_message. This argument MUST NOT be NULL.
  * @param code       The reference to the code to be executed. This argument MAY be NULL.
  * @param code_size  The length of the code. If @p code is NULL this argument MUST be 0.
- * @return           The execution result.
+ * @return           The execution result. Its output is in @p vm_ctx and stays valid until
+ *                   another execution with the context starts or the context is destroyed.
  */
 typedef struct evmc_result (*evmc_execute_fn)(struct evmc_vm* vm,
                                               evmone::VMContext& vm_ctx,

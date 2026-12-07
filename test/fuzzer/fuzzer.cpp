@@ -320,6 +320,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t data_size) noe
     const auto ref_res =
         ref_vm.execute(*vm_ctx, ref_host, in.rev, in.msg, code.data(), code.size());
     const auto ref_status = check_and_normalize(ref_res.status_code);
+    // The next executions with the same VM context overwrite the output.
+    const bytes ref_output{ref_res.output_data, ref_res.output_size};
     if (ref_status == EVMC_FAILURE)
         ASSERT_EQ(ref_res.gas_left, 0);
 
@@ -331,8 +333,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t data_size) noe
         const auto status = check_and_normalize(res.status_code);
         ASSERT_EQ(status, ref_status);
         ASSERT_EQ(res.gas_left, ref_res.gas_left);
-        ASSERT_EQ(bytes_view(res.output_data, res.output_size),
-            bytes_view(ref_res.output_data, ref_res.output_size));
+        ASSERT_EQ(bytes_view(res.output_data, res.output_size), bytes_view{ref_output});
 
         if (ref_status != EVMC_FAILURE)
         {
