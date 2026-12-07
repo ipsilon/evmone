@@ -218,7 +218,8 @@ public:
 ///
 /// Applies the frame-exit rules shared by the baseline and advanced interpreters: an exceptional
 /// halt consumes all gas (only a success or revert keeps it), the gas refund counts only on
-/// success, and the output is the memory range recorded in the state.
+/// success, and the output is the memory range recorded in the state. The output is not copied:
+/// it stays valid until the state is reset.
 inline evmc_result make_execution_result(ExecutionState& state, int64_t gas_left) noexcept
 {
     if (state.rev >= EVMC_AMSTERDAM && state.status != EVMC_SUCCESS)
@@ -235,9 +236,13 @@ inline evmc_result make_execution_result(ExecutionState& state, int64_t gas_left
     const auto gas_refund = (state.status == EVMC_SUCCESS) ? state.gas_refund : 0;
 
     assert(state.output_size != 0 || state.output_offset == 0);
-    return evmc::Result{state.status, gas_left, gas_refund,
-        state.output_size != 0 ? &state.memory[state.output_offset] : nullptr, state.output_size,
-        state.state_gas}
-        .release_raw();
+    return {
+        .status_code = state.status,
+        .gas_left = gas_left,
+        .gas_refund = gas_refund,
+        .state_gas = state.state_gas,
+        .output_data = state.output_size != 0 ? &state.memory[state.output_offset] : nullptr,
+        .output_size = state.output_size,
+    };
 }
 }  // namespace evmone

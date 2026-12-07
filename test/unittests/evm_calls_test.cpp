@@ -285,15 +285,11 @@ TEST_P(evm, call_depth_limit)
 
 TEST_P(evm, call_output)
 {
-    static bool result_is_correct = false;
-    static uint8_t call_output[] = {0xa, 0xb};
+    const uint8_t call_output[] = {0xa, 0xb};
 
     host.accounts[{}].set_balance(1);
     host.call_result.output_data = call_output;
     host.call_result.output_size = sizeof(call_output);
-    host.call_result.release = [](const evmc_result* r) {
-        result_is_correct = r->output_size == sizeof(call_output) && r->output_data == call_output;
-    };
 
     const auto code_prefix_output_1 = push(1) + 6 * OP_DUP1 + push("7fffffffffffffff");
     const auto code_prefix_output_0 = push(0) + 6 * OP_DUP1 + push("7fffffffffffffff");
@@ -301,9 +297,7 @@ TEST_P(evm, call_output)
 
     for (const auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL, OP_STATICCALL})
     {
-        result_is_correct = false;
         execute(code_prefix_output_1 + hex(op) + code_suffix);
-        EXPECT_TRUE(result_is_correct);
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
         ASSERT_EQ(result.output_size, 3);
         EXPECT_EQ(result.output_data[0], 0);
@@ -311,9 +305,7 @@ TEST_P(evm, call_output)
         EXPECT_EQ(result.output_data[2], 0);
 
 
-        result_is_correct = false;
         execute(code_prefix_output_0 + hex(op) + code_suffix);
-        EXPECT_TRUE(result_is_correct);
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
         ASSERT_EQ(result.output_size, 3);
         EXPECT_EQ(result.output_data[0], 0);

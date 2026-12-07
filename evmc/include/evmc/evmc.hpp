@@ -318,16 +318,10 @@ inline const char* to_string(evmc_revision rev) noexcept
 }
 
 
-/// Alias for evmc_make_result().
-constexpr auto make_result = evmc_make_result;
-
 /// @copydoc evmc_state_gas
 using StateGas = evmc_state_gas;
 
 /// @copydoc evmc_result
-///
-/// This is a RAII wrapper for evmc_result and objects of this type
-/// automatically release attached resources.
 class Result : private evmc_result
 {
 public:
@@ -338,10 +332,7 @@ public:
     using evmc_result::state_gas;
     using evmc_result::status_code;
 
-    /// Creates the result from the provided arguments.
-    ///
-    /// The provided output is copied to memory allocated with malloc()
-    /// and the evmc_result::release function is set to one invoking free().
+    /// Creates the result from the provided arguments. The output is not copied.
     ///
     /// @param _status_code  The status code.
     /// @param _gas_left     The amount of gas left.
@@ -355,10 +346,8 @@ public:
                     const uint8_t* _output_data,
                     size_t _output_size,
                     StateGas _state_gas = {}) noexcept
-      : evmc_result{make_result(_status_code, _gas_left, _gas_refund, _output_data, _output_size)}
-    {
-        state_gas = _state_gas;
-    }
+      : evmc_result{_status_code, _gas_left, _gas_refund, _state_gas, _output_data, _output_size}
+    {}
 
     /// Creates the result without output.
     ///
@@ -370,10 +359,8 @@ public:
                     int64_t _gas_left = 0,
                     int64_t _gas_refund = 0,
                     StateGas _state_gas = {}) noexcept
-      : evmc_result{make_result(_status_code, _gas_left, _gas_refund, nullptr, 0)}
-    {
-        state_gas = _state_gas;
-    }
+      : evmc_result{_status_code, _gas_left, _gas_refund, _state_gas, nullptr, 0}
+    {}
 
     /// Creates the result without output and without gas left.
     ///
@@ -384,57 +371,13 @@ public:
     {}
 
     /// Converting constructor from raw evmc_result.
-    ///
-    /// This object takes ownership of the resources of @p res.
     explicit Result(const evmc_result& res) noexcept : evmc_result{res} {}
-
-    /// Destructor responsible for automatically releasing attached resources.
-    ~Result() noexcept
-    {
-        if (release != nullptr)
-            release(this);
-    }
-
-    /// Move constructor.
-    Result(Result&& other) noexcept : evmc_result{other}
-    {
-        other.release = nullptr;  // Disable releasing of the rvalue object.
-    }
-
-    /// Move assignment operator.
-    ///
-    /// The self-assignment MUST never happen.
-    ///
-    /// @param other The other result object.
-    /// @return      The reference to the left-hand side object.
-    Result& operator=(Result&& other) noexcept
-    {
-        this->~Result();                           // Release this object.
-        static_cast<evmc_result&>(*this) = other;  // Copy data.
-        other.release = nullptr;                   // Disable releasing of the rvalue object.
-        return *this;
-    }
 
     /// Access the result object as a referenced to ::evmc_result.
     evmc_result& raw() noexcept { return *this; }
 
     /// Access the result object as a const referenced to ::evmc_result.
     const evmc_result& raw() const noexcept { return *this; }
-
-    /// Releases the ownership and returns the raw copy of evmc_result.
-    ///
-    /// This method drops the ownership of the result
-    /// (result's resources are not going to be released when this object is destructed).
-    /// It is the caller's responsibility having the returned copy of the result to release it.
-    /// This object MUST NOT be used after this method is invoked.
-    ///
-    /// @return  The copy of this object converted to raw evmc_result.
-    evmc_result release_raw() noexcept
-    {
-        const auto out = evmc_result{*this};  // Copy data.
-        this->release = nullptr;              // Disable releasing of this object.
-        return out;
-    }
 };
 
 
@@ -818,7 +761,7 @@ inline bool selfdestruct(evmc_host_context* h,
 
 inline evmc_result call(evmc_host_context* h, const evmc_message* msg) noexcept
 {
-    return Host::from_context(h)->call(*msg).release_raw();
+    return Host::from_context(h)->call(*msg).raw();
 }
 
 inline evmc_tx_context get_tx_context(evmc_host_context* h) noexcept
