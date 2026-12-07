@@ -103,7 +103,4 @@ TEST(execution_state, memory_view)
     EXPECT_EQ(view[0], 0xc0);
     EXPECT_EQ(view[1], 0x00);
     EXPECT_EQ(view[2], 0xc2);
-
-    // GCC doesn't unpoison the red zone of the memory in the stack when the test returns.
-    evmone::asan_unpoison(data, sizeof(data));
 }
