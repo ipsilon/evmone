@@ -341,7 +341,8 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
     static constexpr auto PAIR_SIZE = P1_SIZE + P2_SIZE;
     assert(size % PAIR_SIZE == 0);
 
-    auto acc = *blst_fp12_one();
+    std::vector<blst_p1_affine> ps;
+    std::vector<blst_p2_affine> qs;
     const auto pairs_end = _pairs + size;
     for (auto ptr = _pairs; ptr != pairs_end; ptr += PAIR_SIZE)
     {
@@ -363,9 +364,18 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
         if (blst_p1_affine_is_inf(&*P_affine) || blst_p2_affine_is_inf(&*Q_affine))
             continue;
 
-        blst_fp12 ml_res;
-        blst_miller_loop(&ml_res, &*Q_affine, &*P_affine);
-        blst_fp12_mul(&acc, &acc, &ml_res);
+        ps.push_back(*P_affine);
+        qs.push_back(*Q_affine);
+    }
+
+    // One Miller loop for all pairs shares the squarings of the result. The null pointer after
+    // the first one makes blst read the points as an array.
+    auto acc = *blst_fp12_one();
+    if (!ps.empty())
+    {
+        const blst_p1_affine* const p_ptrs[]{ps.data(), nullptr};
+        const blst_p2_affine* const q_ptrs[]{qs.data(), nullptr};
+        blst_miller_loop_n(&acc, q_ptrs, p_ptrs, ps.size());
     }
 
     blst_final_exp(&acc, &acc);
