@@ -33,7 +33,9 @@ inline std::string bench_name(std::string name,
 }
 
 constexpr auto default_revision = EVMC_ISTANBUL;
-constexpr auto default_gas_limit = std::numeric_limits<int64_t>::max();
+// More than any of the bundled benchmarks uses (the most is 235M, by snailtracer).
+// Before raising it, check how VMContext handles executions with more gas.
+constexpr auto default_gas_limit = 500'000'000;
 
 
 template <typename AnalysisT>
