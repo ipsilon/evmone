@@ -842,7 +842,7 @@ bool is_precompile(evmc_revision rev, const evmc::address& addr) noexcept
     return AVAILABILITY_LOOKUP_TABLE[to_lookup_index(addr)] <= stdx::to_underlying(rev);
 }
 
-evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcept
+evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg, bytes& output) noexcept
 {
     static constexpr auto EXECUTION_LOOKUP_TABLE = [] {
         struct Entry
@@ -866,18 +866,16 @@ evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcep
     if (gas_left < 0)
         return evmc::Result{EVMC_OUT_OF_GAS, {.left = msg.state_gas}};
 
-    // Allocate buffer for the precompile's output and pass its ownership to evmc::Result.
-    // TODO: This can be done more elegantly by providing constructor evmc::Result(std::unique_ptr).
-    const auto output_data = new (std::nothrow) uint8_t[max_output_size];  // TODO: handle nullptr.
+    if (output.size() < max_output_size)
+        output.resize(max_output_size);
     const auto [status_code, output_size] =
-        execute(msg.input_data, msg.input_size, output_data, max_output_size);
+        execute(msg.input_data, msg.input_size, output.data(), max_output_size);
     return evmc::Result{{
         .status_code = status_code,
         .gas_left = status_code == EVMC_SUCCESS ? gas_left : 0,
         .state_gas = {.left = msg.state_gas},
-        .output_data = output_data,
+        .output_data = output.data(),
         .output_size = output_size,
-        .release = [](const evmc_result* res) noexcept { delete[] res->output_data; },
     }};
 }
 }  // namespace evmone::state

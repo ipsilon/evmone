@@ -7,6 +7,7 @@
 #include "system_contracts.hpp"
 #include <evmone/constants.hpp>
 #include <evmone/state_gas.hpp>
+#include <evmone/vm_context.hpp>
 
 namespace evmone::state
 {
@@ -301,7 +302,7 @@ evmc::Result Host::execute_message(const evmc_message& msg) noexcept
 
     // Calls to precompile address via EIP-7702 delegation execute empty code instead of precompile.
     if ((msg.flags & EVMC_DELEGATED) == 0 && is_precompile(m_rev, msg.code_address))
-        return call_precompile(m_rev, msg);
+        return call_precompile(m_rev, msg, m_vm_ctx.precompile_output);
 
     // TODO: get_code() performs the account lookup. Add a way to get an account with code?
     const auto code = m_state.get_code(msg.code_address);

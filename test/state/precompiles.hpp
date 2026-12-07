@@ -34,5 +34,7 @@ enum class PrecompileId : uint8_t
 bool is_precompile(evmc_revision rev, const evmc::address& addr) noexcept;
 
 /// Executes the message to a precompiled contract (msg.code_address must be a precompile).
-evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcept;
+/// The output of the result is in @p output, which grows as needed.
+evmc::Result call_precompile(
+    evmc_revision rev, const evmc_message& msg, evmc::bytes& output) noexcept;
 }  // namespace evmone::state
