@@ -158,7 +158,11 @@ public:
     evmc::HostContext host;
     Revision rev = {};
     evmc_status_code status = EVMC_SUCCESS;
-    bytes return_data;
+
+    /// The output of the last call or create.
+    // The output stays valid until the next call (evmc_call_fn): calls and creates clear it
+    // before they call the host.
+    bytes_view return_data;
     size_t output_offset = 0;
     size_t output_size = 0;
 
@@ -197,7 +201,7 @@ public:
         msg = &message;
         host = {host_interface, host_ctx};
         rev = revision;
-        return_data.clear();
+        return_data = {};
         code = _code;
         status = EVMC_SUCCESS;
         output_offset = 0;
