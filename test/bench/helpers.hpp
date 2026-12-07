@@ -33,7 +33,7 @@ inline std::string bench_name(std::string name,
 }
 
 constexpr auto default_revision = EVMC_ISTANBUL;
-constexpr auto default_gas_limit = std::numeric_limits<int64_t>::max();
+constexpr auto default_gas_limit = int64_t{1} << 28;
 
 
 template <typename AnalysisT>
