@@ -758,63 +758,87 @@ template <size_t R, bool ADD_T, size_t S, bool PRODUCT = true>
         c, t + 4 * last, t + 4 * last - R, x + 4 * last, y, m + 4 * last, q, top);
 }
 
-/// The almost Montgomery multiplication for n = 4⋅k + S > 4 words.
-template <size_t S>
-[[gnu::noinline]] void mul_amm_blocks(uint64_t* r, const uint64_t* x, const uint64_t* y,
+/// The almost Montgomery multiplication r[] = x[]⋅y[] for n = 4⋅k + S > 4 words or, without
+/// PRODUCT, the Montgomery reduction of r[] in place: the same blocks without the products, which
+/// do not read x and y. The accumulator is r[] and its top word, which is 0 at the end of the
+/// reduction, as the result is at most m.
+template <bool PRODUCT, size_t S>
+[[gnu::noinline]] void amm_blocks(uint64_t* r, const uint64_t* x, const uint64_t* y,
     const uint64_t* m, uint64_t m_inv, size_t n) noexcept
 {
     static constexpr size_t FIRST_R = S == 0 ? 4 : S;
     const auto k = n / 4;
     uint64_t top = 0;
-    block<FIRST_R, false, S>(r, x, y, m, m_inv, k, top);
+    block<FIRST_R, !PRODUCT, S, PRODUCT>(r, x, y, m, m_inv, k, top);
     for (size_t i = FIRST_R; i < n; i += 4)
-        block<4, true, S>(r, x, y + i, m, m_inv, k, top);
-    if (top != 0) [[unlikely]]
-        sub({r, n}, {m, n});
+        block<4, true, S, PRODUCT>(r, x, y + i, m, m_inv, k, top);
+    if constexpr (PRODUCT)
+    {
+        if (top != 0) [[unlikely]]
+            sub({r, n}, {m, n});
+    }
+    else
+        assert(top == 0);
 }
 
-/// The Montgomery reduction for n = 4⋅k + S > 4 words: the blocks of the almost Montgomery
-/// multiplication without the products. The accumulator is t[] and its top word, which is 0 at the
-/// end, as the result is at most m.
-template <size_t S>
-[[gnu::noinline]] void redc_blocks(
-    uint64_t* t, const uint64_t* m, uint64_t m_inv, size_t n) noexcept
-{
-    static constexpr size_t FIRST_R = S == 0 ? 4 : S;
-    const auto k = n / 4;
-    uint64_t top = 0;
-    // The products are not used: x and y are not read.
-    block<FIRST_R, true, S, false>(t, m, m, m, m_inv, k, top);
-    for (size_t i = FIRST_R; i < n; i += 4)
-        block<4, true, S, false>(t, m, m, m, m_inv, k, top);
-    assert(top == 0);
-}
-
-/// The almost Montgomery multiplication for N ≤ 4 words.
-template <size_t N>
-[[gnu::always_inline]] inline void mul_amm_small(
+/// The almost Montgomery multiplication or, without PRODUCT, the Montgomery reduction, as
+/// amm_blocks(), for N ≤ 4 words.
+template <bool PRODUCT, size_t N>
+[[gnu::always_inline]] inline void amm_small(
     uint64_t* r, const uint64_t* x, const uint64_t* y, const uint64_t* m, uint64_t m_inv) noexcept
 {
     std::array<uint64_t, N + 1> c;  // NOLINT(*-member-init): set by low_chunk().
     std::array<uint64_t, N> q;      // NOLINT(*-member-init): set by low_chunk().
-    low_chunk<N, N, false>(c, q, r, x, y, m, m_inv);
-    if (c[N] != 0) [[unlikely]]
-        sub_words(c, m, std::make_index_sequence<N>{});
+    low_chunk<N, N, !PRODUCT, PRODUCT>(c, q, r, x, y, m, m_inv);
+    if constexpr (PRODUCT)
+    {
+        if (c[N] != 0) [[unlikely]]
+            sub_words(c, m, std::make_index_sequence<N>{});
+    }
+    else
+        assert(c[N] == 0);
     copy_words<0, 0, N>(r, c);
 }
 
-/// The Montgomery reduction for N ≤ 4 words.
-template <size_t N>
-[[gnu::always_inline]] inline void redc_small(
-    uint64_t* t, const uint64_t* m, uint64_t m_inv) noexcept
+/// The almost Montgomery multiplication or, without PRODUCT, the Montgomery reduction, as
+/// amm_blocks(), for any n.
+template <bool PRODUCT>
+[[gnu::always_inline]] inline void amm(uint64_t* r, const uint64_t* x, const uint64_t* y,
+    const uint64_t* m, uint64_t m_inv, size_t n) noexcept
 {
-    std::array<uint64_t, N + 1> c;  // NOLINT(*-member-init): set by low_chunk().
-    std::array<uint64_t, N> q;      // NOLINT(*-member-init): set by low_chunk().
-    low_chunk<N, N, true, false>(c, q, t, m, m, m, m_inv);
-    assert(c[N] == 0);
-    copy_words<0, 0, N>(t, c);
+    switch (n)
+    {
+    case 1:
+        amm_small<PRODUCT, 1>(r, x, y, m, m_inv);
+        return;
+    case 2:
+        amm_small<PRODUCT, 2>(r, x, y, m, m_inv);
+        return;
+    case 3:
+        amm_small<PRODUCT, 3>(r, x, y, m, m_inv);
+        return;
+    case 4:
+        amm_small<PRODUCT, 4>(r, x, y, m, m_inv);
+        return;
+    default:
+        break;
+    }
+    switch (n % 4)
+    {
+    case 0:
+        amm_blocks<PRODUCT, 0>(r, x, y, m, m_inv, n);
+        break;
+    case 1:
+        amm_blocks<PRODUCT, 1>(r, x, y, m, m_inv, n);
+        break;
+    case 2:
+        amm_blocks<PRODUCT, 2>(r, x, y, m, m_inv, n);
+        break;
+    default:
+        amm_blocks<PRODUCT, 3>(r, x, y, m, m_inv, n);
+        break;
+    }
 }
-
 }  // namespace
 
 EVMONE_PRESERVE_NONE void mul_amm_asm(uint64_t* r, const uint64_t* x, const uint64_t* y,
@@ -825,38 +849,10 @@ EVMONE_PRESERVE_NONE void mul_amm_asm(uint64_t* r, const uint64_t* x, const uint
     assert(r != x && r != y && r != mod);
     if (n == 4) [[likely]]
     {
-        mul_amm_small<4>(r, x, y, mod, mod_inv);
+        amm_small<true, 4>(r, x, y, mod, mod_inv);
         return;
     }
-    switch (n)
-    {
-    case 1:
-        mul_amm_small<1>(r, x, y, mod, mod_inv);
-        return;
-    case 2:
-        mul_amm_small<2>(r, x, y, mod, mod_inv);
-        return;
-    case 3:
-        mul_amm_small<3>(r, x, y, mod, mod_inv);
-        return;
-    default:
-        break;
-    }
-    switch (n % 4)
-    {
-    case 0:
-        mul_amm_blocks<0>(r, x, y, mod, mod_inv, n);
-        break;
-    case 1:
-        mul_amm_blocks<1>(r, x, y, mod, mod_inv, n);
-        break;
-    case 2:
-        mul_amm_blocks<2>(r, x, y, mod, mod_inv, n);
-        break;
-    default:
-        mul_amm_blocks<3>(r, x, y, mod, mod_inv, n);
-        break;
-    }
+    amm<true>(r, x, y, mod, mod_inv, n);
 }
 
 EVMONE_PRESERVE_NONE void redc_asm(
@@ -864,38 +860,7 @@ EVMONE_PRESERVE_NONE void redc_asm(
 {
     assert(mod[0] * mod_inv == ~uint64_t{0});
     assert(mod[n - 1] != 0);
-    switch (n)
-    {
-    case 1:
-        redc_small<1>(t, mod, mod_inv);
-        return;
-    case 2:
-        redc_small<2>(t, mod, mod_inv);
-        return;
-    case 3:
-        redc_small<3>(t, mod, mod_inv);
-        return;
-    case 4:
-        redc_small<4>(t, mod, mod_inv);
-        return;
-    default:
-        break;
-    }
-    switch (n % 4)
-    {
-    case 0:
-        redc_blocks<0>(t, mod, mod_inv, n);
-        break;
-    case 1:
-        redc_blocks<1>(t, mod, mod_inv, n);
-        break;
-    case 2:
-        redc_blocks<2>(t, mod, mod_inv, n);
-        break;
-    default:
-        redc_blocks<3>(t, mod, mod_inv, n);
-        break;
-    }
+    amm<false>(t, mod, mod, mod, mod_inv, n);
 }
 
 EVMONE_PRESERVE_NONE void sqr_n_amm_256_asm(
