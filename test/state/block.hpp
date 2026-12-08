@@ -6,6 +6,7 @@
 
 #include "blob_params.hpp"
 #include "hash_utils.hpp"
+#include <evmone/evmone.hpp>
 #include <intx/intx.hpp>
 #include <vector>
 
@@ -83,7 +84,7 @@ intx::uint256 compute_blob_gas_price(
     const BlobParams& blob_params, uint64_t excess_blob_gas) noexcept;
 
 /// Computes the current excess blob gas based on parameters of the parent block.
-uint64_t calc_excess_blob_gas(evmc_revision rev, const BlobParams& blob_params,
+uint64_t calc_excess_blob_gas(Revision rev, const BlobParams& blob_params,
     uint64_t parent_blob_gas_used, uint64_t parent_excess_blob_gas, uint64_t parent_base_fee,
     const intx::uint256& parent_blob_base_fee) noexcept;
 }  // namespace evmone::state

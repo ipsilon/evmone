@@ -106,7 +106,8 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
         const auto parent_blob_base_fee =
             compute_blob_gas_price(blob_params, parent_header->excess_blob_gas.value_or(0));
         if (*test_block.block_info.excess_blob_gas !=
-            calc_excess_blob_gas(rev, blob_params, parent_header->blob_gas_used.value_or(0),
+            calc_excess_blob_gas(to_revision(rev), blob_params,
+                parent_header->blob_gas_used.value_or(0),
                 parent_header->excess_blob_gas.value_or(0), parent_header->base_fee_per_gas,
                 parent_blob_base_fee))
             return make_error_code(INCORRECT_EXCESS_BLOB_GAS);
