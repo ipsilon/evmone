@@ -37,17 +37,11 @@ struct ModA : ModArith<UintT>
     using uint = UintT;
     ModA() : ModArith<UintT>{Mod} {}
 
-#ifdef __x86_64__
-    static constexpr bool P256 = static_cast<const void*>(&Mod) == &SECP256R1_MOD;
-#else
-    static constexpr bool P256 = false;
-#endif
+    /// Whether x is in the range of the internal values.
+    static bool is_internal(const UintT& x) noexcept { return x < Mod; }
 
-    /// Whether x is in the range of the internal values: any value for the P-256 kernels.
-    static bool is_internal(const UintT& x) noexcept { return P256 || x < Mod; }
-
-    /// Returns a value of the internal range other than x congruent to x, if there is one.
-    static UintT other_internal(const UintT& x) noexcept { return P256 && x < ~Mod ? x + Mod : x; }
+    /// Returns a value of the internal range other than x congruent to x: there is none.
+    static UintT other_internal(const UintT& x) noexcept { return x; }
 };
 
 #ifdef __x86_64__
@@ -471,34 +465,6 @@ TEST(modarith, modmuladd9)
 }
 
 #ifdef __x86_64__
-TEST(modarith, p256_almost_reduced)
-{
-    // The internal values for the P-256 field prime are any values below 2²⁵⁶.
-    const ModArith m{SECP256R1_MOD};
-    const auto reduce = [](const uint256& x) { return x >= SECP256R1_MOD ? x - SECP256R1_MOD : x; };
-    const uint256 values[]{0, 1, 2, SECP256R1_MOD - 1, SECP256R1_MOD, SECP256R1_MOD + 1,
-        SECP256R1_MOD + ((M256 - SECP256R1_MOD) >> 1), M256 - 1, M256};
-    const auto m_inv = compute_mont_mod_inv(SECP256R1_MOD);
-    for (const auto& x : values)
-    {
-        EXPECT_EQ(m.reduce(x), reduce(x));
-        EXPECT_EQ(m.from_internal(x), m.from_internal(reduce(x)));
-        EXPECT_EQ(m.inv(x), m.inv(reduce(x)));
-        for (const auto& y : values)
-        {
-            // M256 + M256 and 0 - M256 need a second correction.
-            const auto xr = reduce(x);
-            const auto yr = reduce(y);
-            EXPECT_EQ(m.reduce(m.add(x, y)), udivrem(uint320{xr} + yr, SECP256R1_MOD).rem);
-            EXPECT_EQ(m.reduce(m.sub(x, y)), xr >= yr ? xr - yr : xr + SECP256R1_MOD - yr);
-            EXPECT_EQ(m.reduce(m.mul(x, y)), m.reduce(m.mul(xr, yr)));
-            // The kernel of the CPUs without BMI2 and ADX.
-            EXPECT_EQ(m.reduce(mul_mont_256_generic(x, y, SECP256R1_MOD, m_inv)),
-                m.reduce(m.mul(xr, yr)));
-        }
-    }
-}
-
 TEST(modarith, p256_adx_almost_reduced)
 {
     if (!cpu_has_adx)

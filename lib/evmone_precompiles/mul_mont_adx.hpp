@@ -742,6 +742,96 @@ template <size_t... I>
 }
 }  // namespace sparse_blocks
 
+/// The P-256 field prime 2²⁵⁶ - 2²²⁴ + 2¹⁹² + 2⁹⁶ - 1.
+inline constexpr intx::uint256 P256_FIELD_PRIME{
+    0xffffffffffffffff, 0x00000000ffffffff, 0, 0xffffffff00000001};
+
+// NOLINTBEGIN(hicpp-no-assembler)
+
+/// Computes x + y mod P256_FIELD_PRIME for any x, y below 2²⁵⁶. The result is below 2²⁵⁶.
+[[gnu::always_inline]] inline intx::uint256 modadd_p256(
+    const intx::uint256& x, const intx::uint256& y) noexcept
+{
+    // For the carry of x + y, s = x + y − 2²⁵⁶ is congruent to s − p. Subtracting p does not
+    // borrow only if s ≥ p: then subtracting p again gives s − 2p + 2²⁵⁶ in [0, 2²⁵⁶ − p).
+    uint64_t s0 = x[0];
+    uint64_t s1 = x[1];
+    uint64_t s2 = x[2];
+    uint64_t s3 = x[3];
+    uint64_t m = 0;
+    uint64_t t = 0;
+    uint64_t t3 = 0;
+    bool again = false;
+    asm("addq %[y0], %[s0]\n\t"
+        "adcq %[y1], %[s1]\n\t"
+        "adcq %[y2], %[s2]\n\t"
+        "adcq %[y3], %[s3]\n\t"
+        "sbbq %[m], %[m]\n\t"
+        "movl %k[m], %k[t]\n\t"
+        "movq %[t], %[t3]\n\t"
+        "negq %[t3]\n\t"
+        "subq %[m], %[s0]\n\t"
+        "sbbq %[t], %[s1]\n\t"
+        "sbbq $0, %[s2]\n\t"
+        "sbbq %[t3], %[s3]\n\t"
+        "adcq $0, %[m]"
+        : [s0] "+&r"(s0), [s1] "+&r"(s1), [s2] "+&r"(s2), [s3] "+&r"(s3), [m] "=&r"(m),
+        [t] "=&r"(t), [t3] "=&r"(t3), "=@ccnz"(again)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]));
+    if (again) [[unlikely]]
+    {
+        bool borrow = false;
+        std::tie(s0, borrow) = intx::subc(s0, P256_FIELD_PRIME[0], borrow);
+        std::tie(s1, borrow) = intx::subc(s1, P256_FIELD_PRIME[1], borrow);
+        std::tie(s2, borrow) = intx::subc(s2, P256_FIELD_PRIME[2], borrow);
+        std::tie(s3, borrow) = intx::subc(s3, P256_FIELD_PRIME[3], borrow);
+    }
+    return {s0, s1, s2, s3};
+}
+
+/// Computes x − y mod P256_FIELD_PRIME for any x, y below 2²⁵⁶. The result is below 2²⁵⁶.
+[[gnu::always_inline]] inline intx::uint256 modsub_p256(
+    const intx::uint256& x, const intx::uint256& y) noexcept
+{
+    // For the borrow of x − y, adding p to d = x − y + 2²⁵⁶ does not carry only if y > x + p.
+    // Then adding p again gives x − y + 2p in [0, p).
+    uint64_t d0 = x[0];
+    uint64_t d1 = x[1];
+    uint64_t d2 = x[2];
+    uint64_t d3 = x[3];
+    uint64_t m = 0;
+    uint64_t t = 0;
+    uint64_t t3 = 0;
+    bool again = false;
+    asm("subq %[y0], %[d0]\n\t"
+        "sbbq %[y1], %[d1]\n\t"
+        "sbbq %[y2], %[d2]\n\t"
+        "sbbq %[y3], %[d3]\n\t"
+        "sbbq %[m], %[m]\n\t"
+        "movl %k[m], %k[t]\n\t"
+        "movq %[t], %[t3]\n\t"
+        "negq %[t3]\n\t"
+        "addq %[m], %[d0]\n\t"
+        "adcq %[t], %[d1]\n\t"
+        "adcq $0, %[d2]\n\t"
+        "adcq %[t3], %[d3]\n\t"
+        "adcq $0, %[m]"
+        : [d0] "+&r"(d0), [d1] "+&r"(d1), [d2] "+&r"(d2), [d3] "+&r"(d3), [m] "=&r"(m),
+        [t] "=&r"(t), [t3] "=&r"(t3), "=@ccnz"(again)
+        : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]));
+    if (again) [[unlikely]]
+    {
+        bool carry = false;
+        std::tie(d0, carry) = intx::addc(d0, P256_FIELD_PRIME[0], carry);
+        std::tie(d1, carry) = intx::addc(d1, P256_FIELD_PRIME[1], carry);
+        std::tie(d2, carry) = intx::addc(d2, P256_FIELD_PRIME[2], carry);
+        std::tie(d3, carry) = intx::addc(d3, P256_FIELD_PRIME[3], carry);
+    }
+    return {d0, d1, d2, d3};
+}
+
+// NOLINTEND(hicpp-no-assembler)
+
 /// The P-256 field multiplication from the adx blocks and P-256 specific blocks.
 namespace p256_blocks
 {
@@ -993,7 +1083,7 @@ public:
         if constexpr (LAZY)
             return adx_rows::add(x, y, adx_rows::words(&M2[0]));
         else if constexpr (M == P256_FIELD_PRIME)
-            return ModArith::add(x, y);
+            return modadd_p256(x, y);
         else
             return adx_rows::modadd(x, y, adx_rows::words(&M[0]));
     }
@@ -1007,7 +1097,7 @@ public:
         else if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
             return adx_rows::modsub_pm(x, y, M[0]);
         else
-            return ModArith::sub(x, y);
+            return modsub_p256(x, y);
     }
 
     /// Reduces a value in the internal form to [0, M).
@@ -1032,10 +1122,7 @@ public:
     /// Computes the modular inverse of a value in the internal form, see ModArith::inv().
     constexpr intx::uint256 inv(const intx::uint256& x) const noexcept
     {
-        if constexpr (LAZY)
-            return ModArith::inv(reduce(x));
-        else
-            return ModArith::inv(x);
+        return ModArith::inv(reduce(x));
     }
 };
 
