@@ -242,34 +242,7 @@ struct RegRow4
     }
 };
 
-#undef REG_S_OPERANDS
-#undef ADD_ROW_REG
-#undef SET_ROW_REG
-#undef MULX_ADD_REG
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
-#undef DEFINE_ROW
-#undef T_OPERANDS4
-#undef T_OPERANDS3
-#undef T_OPERANDS2
-#undef T_OPERANDS1
-#undef ADD_T4
-#undef ADD_T3
-#undef ADD_T2
-#undef ADD_T1
-#undef ROW_OPERANDS4
-#undef ROW_OPERANDS3
-#undef ROW_OPERANDS2
-#undef ROW_OPERANDS1
-#undef SET_ROW4
-#undef SET_ROW3
-#undef SET_ROW2
-#undef SET_ROW1
-#undef MULX_ADD_ROW4
-#undef MULX_ADD_ROW3
-#undef MULX_ADD_ROW2
-#undef MULX_ADD_ROW1
-#undef MULX_ADD_LAST
-#undef MULX_ADD
 #else
 // The aarch64 rows compute the low halves of the products, add them in a carry chain, then compute
 // the high halves into the same registers and add them in another chain one word up.
@@ -477,67 +450,6 @@ template <size_t W, size_t K, size_t H>
 }
 
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
-#undef DEFINE_ROW
-#undef T_OPERANDS4
-#undef T_OPERANDS3
-#undef T_OPERANDS2
-#undef T_OPERANDS1
-#undef ADD_T4
-#undef ADD_T3
-#undef ADD_T2
-#undef ADD_T1
-#undef SET_TMP_OPERANDS4
-#undef SET_TMP_OPERANDS3
-#undef SET_TMP_OPERANDS2
-#undef SET_TMP_OPERANDS1
-#undef TMP_OPERANDS4
-#undef TMP_OPERANDS3
-#undef TMP_OPERANDS2
-#undef TMP_OPERANDS1
-#undef S_OPERANDS4
-#undef S_OPERANDS3
-#undef S_OPERANDS2
-#undef S_OPERANDS1
-#undef ROW_OPERANDS4
-#undef ROW_OPERANDS3
-#undef ROW_OPERANDS2
-#undef ROW_OPERANDS1
-#undef ROWC_OPERANDS4
-#undef ROWC_OPERANDS3
-#undef ROWC_OPERANDS2
-#undef ROWC_OPERANDS1
-#undef HI2
-#undef SET4
-#undef SET3
-#undef SET2
-#undef SET1
-#undef TOP_ADD
-#undef TOP_NEW
-#undef HI_PASS4
-#undef HI_PASS3
-#undef HI_PASS2
-#undef HI_PASS1
-#undef ABSORB
-#undef LO_PASS4
-#undef LO_PASS3
-#undef LO_PASS2
-#undef LO_PASS1
-#undef CANCEL_LO0
-#undef ADD_LO0
-#undef HIS4
-#undef HIS3
-#undef HIS2
-#undef HIS1
-#undef LOSC4
-#undef LOSC3
-#undef LOSC2
-#undef LOSC1
-#undef LOS4
-#undef LOS3
-#undef LOS2
-#undef LOS1
-#undef HI
-#undef LO
 #endif
 
 // The copies between the windows and the memory spell out the word indices: a loop over a
@@ -950,10 +862,6 @@ uint64_t addmul_asm(uint64_t* x, const uint64_t* y, size_t n, uint64_t m, uint64
     return c;
 }
 
-#undef ADDMUL_WORD
-#undef ADDMUL_GROUPS
-#undef ADDMUL_SKIP
-#undef ADDMUL_OPERANDS
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(
