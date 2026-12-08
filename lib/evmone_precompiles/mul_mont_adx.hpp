@@ -905,6 +905,9 @@ class ModArithAdx : public ModArith<intx::uint256>
 
     static constexpr auto M2 = M + M;
 
+    static_assert((M[1] & M[2] & M[3]) == ~uint64_t{0} || M == P256_FIELD_PRIME || LAZY,
+        "no kernel for the modulus");
+
 public:
     constexpr explicit ModArithAdx(const intx::uint256& mod) noexcept : ModArith{mod}
     {
@@ -924,10 +927,8 @@ public:
             return pm_blocks::mul_sos(x, y, M, PM_C, M_INV);
         else if constexpr (M == P256_FIELD_PRIME)
             return p256_blocks::mul_sos(x, y);
-        else if constexpr (M[3] < (uint64_t{1} << 63))
-            return adx_rows::mul_sparse<LAZY>(x, y, M, M_INV);
         else
-            return adx_rows::mul(x, y, M, M_INV);
+            return adx_rows::mul_sparse<true>(x, y, M, M_INV);
     }
 
     /// Performs a modular squaring of a value in the internal form.
@@ -940,10 +941,8 @@ public:
             return pm_blocks::sqr_sos(x, M, PM_C, M_INV);
         else if constexpr (M == P256_FIELD_PRIME)
             return p256_blocks::sqr_sos(x);
-        else if constexpr (LAZY)
-            return sparse_blocks::sqr_sos(x, M, M_INV);
         else
-            return mul(x, x);
+            return sparse_blocks::sqr_sos(x, M, M_INV);
     }
 
     /// Computes r0 = x0⋅y0 − x1⋅y1 and r1 = x0⋅y1 + x1⋅y0, the coefficients of the product
