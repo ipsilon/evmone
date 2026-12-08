@@ -42,8 +42,6 @@ constexpr void sub(std::span<uint64_t> x, std::span<const uint64_t> y) noexcept
 /// If t ≥ R, subtracting mod once brings it below R.
 ///
 /// The inputs are expected to be in Montgomery form.
-/// Additionally, passing y=1 converts x from Montgomery form back to plain form,
-/// because for x = aR: mul_amm(x, 1) = aR⋅1⋅R⁻¹ % mod = a % mod.
 ///
 /// See "Efficient Software Implementations of Modular Exponentiation":
 /// https://eprint.iacr.org/2011/239.pdf

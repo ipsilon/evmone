@@ -180,12 +180,14 @@ ModLoad load_mod(std::span<uint64_t> storage, std::span<const uint8_t> data) noe
 /// Computes the remainder of u[] / d[] in place with Knuth's Algorithm D (TAOCP vol. 2, 4.3.1),
 /// where d[] = ~dnot[] has the most significant bit set. The remainder replaces the d.size()
 /// lowest words of u[], the quotient is discarded.
-/// Requires dnot.size() ≥ 3 and u.size() > dnot.size().
+/// Requires dnot.size() ≥ 3, u.size() > dnot.size() and the top word of u[] below the top word of
+/// d[], so that the quotient digits fit in a word.
 void udivrem_knuth(std::span<uint64_t> u, std::span<const uint64_t> dnot) noexcept
 {
     INTX_REQUIRE(dnot.size() >= 3);
     INTX_REQUIRE(u.size() > dnot.size());
     assert((dnot.back() >> 63) == 0);
+    assert(u.back() < ~dnot.back());
 
     const auto dlen = dnot.size();
     const auto d1 = ~dnot[dlen - 1];
@@ -277,8 +279,6 @@ void rem(std::span<uint64_t> r, std::span<const uint64_t> u, std::span<const uin
     // Shrink off the extra top word if it is not significant for the normalized numerator.
     if (un.back() == 0 && un[un.size() - 2] < dn.back())
         un = un.first(un.size() - 1);
-
-    assert(un.size() > dn.size());  // Not possible in the current usage.
 
     // Knuth's algorithm with the complemented divisor.
     for (auto& w : dn)

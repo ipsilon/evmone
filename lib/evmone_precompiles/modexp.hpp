@@ -9,17 +9,17 @@
 namespace evmone::crypto
 {
 /// Performs modular exponentiation (modexp) operation, which computes
-/// (base^exp) % mod. Handles various sizes of inputs dynamically.
+/// (base^exp) % mod. Handles various sizes of inputs dynamically: the inputs
+/// of up to 1024 bytes (EIP-7823) need no heap memory.
 ///
 /// @param base The base in the modular exponentiation operation, represented
-///             as a span of bytes in big-endian format. The maximum supported
-///             input size is 1024 bytes.
+///             as a span of bytes in big-endian format.
 /// @param exp  The exponent in the modular exponentiation operation,
 ///             represented as a span of bytes in big-endian format. Leading
 ///             zero bytes in the exponent are ignored.
 /// @param mod  The modulus in the modular exponentiation operation, represented
-///             as a span of bytes in big-endian format. The maximum supported
-///             input size is 1024 bytes. The modulus must not be zero.
+///             as a span of bytes in big-endian format. The modulus must not
+///             be zero. It may alias the output.
 /// @param output Pointer to an output buffer where the result of the computation
 ///               is stored. The output size matches the size of the modulus to
 ///               ensure consistent representation in big-endian format.
