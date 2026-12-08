@@ -685,7 +685,8 @@ template <bool SQUARE = false>
 }
 }  // namespace pm_blocks
 
-/// The squaring for m < 2²⁵⁴ from the adx blocks and a reduction block.
+/// The squaring for m < 2²⁵⁴ from the adx blocks and a reduction block, and the 512-bit values of
+/// ModArithAdx::mul_complex().
 namespace sparse_blocks
 {
 // NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
@@ -753,6 +754,52 @@ namespace sparse_blocks
     adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
     reduce(t0, t1, t2, t3, t4, t5, t6, t7, adx_rows::words(&m[0]), m_inv);
     return {t4, t5, t6, t7};
+}
+
+// The 512-bit values of ModArithAdx::mul_complex() are word arrays: GCC copies intx::uint512
+// values with 16-byte loads, which miss the store forwarding from the 8-byte stores of their
+// words. GCC keeps the arrays in registers when the code sets them through output parameters and
+// indexes them by constants: add() and sub() fold over the word indices, as GCC scalarizes the
+// arrays before it unrolls loops over them.
+
+/// A 512-bit value as words, the lowest first.
+using Wide = std::array<uint64_t, 8>;
+
+/// Sets t to the product x⋅y.
+[[gnu::always_inline]] inline void umul(
+    Wide& t, const intx::uint256& x, const intx::uint256& y) noexcept
+{
+    adx::Regs regs{x};
+    adx::umul(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], regs, y);
+}
+
+/// The word indices of Wide.
+inline constexpr std::make_index_sequence<8> WIDE_WORDS{};
+
+/// Computes r = x + y mod 2⁵¹² word by word, I being the word indices.
+template <size_t... I>
+[[gnu::always_inline]] inline void add(
+    Wide& r, const Wide& x, const Wide& y, std::index_sequence<I...>) noexcept
+{
+    bool carry = false;
+    ((std::tie(r[I], carry) = intx::addc(x[I], y[I], carry)), ...);
+}
+
+/// Computes r = x − y mod 2⁵¹² word by word, I being the word indices. Returns the borrow.
+template <size_t... I>
+[[gnu::always_inline]] inline bool sub(
+    Wide& r, const Wide& x, const Wide& y, std::index_sequence<I...>) noexcept
+{
+    bool borrow = false;
+    ((std::tie(r[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
+    return borrow;
+}
+
+/// Sets the high half of t to the reduction of t, as reduce().
+[[gnu::always_inline]] inline void reduce(
+    Wide& t, const adx_rows::Words<>& m, const uint64_t& m_inv) noexcept
+{
+    reduce(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], m, m_inv);
 }
 }  // namespace sparse_blocks
 
@@ -936,102 +983,37 @@ public:
         const intx::uint256& y1) const noexcept
         requires LAZY
     {
-        // The 512-bit values are in separate words: GCC copies the intx::uint512 values with
-        // 16-byte loads, which miss the store forwarding from the 8-byte stores of their words.
-        uint64_t a0 = 0;
-        uint64_t a1 = 0;
-        uint64_t a2 = 0;
-        uint64_t a3 = 0;
-        uint64_t a4 = 0;
-        uint64_t a5 = 0;
-        uint64_t a6 = 0;
-        uint64_t a7 = 0;
-        adx::Regs ra{x0};
-        adx::umul(a0, a1, a2, a3, a4, a5, a6, a7, ra, y0);
-        uint64_t b0 = 0;
-        uint64_t b1 = 0;
-        uint64_t b2 = 0;
-        uint64_t b3 = 0;
-        uint64_t b4 = 0;
-        uint64_t b5 = 0;
-        uint64_t b6 = 0;
-        uint64_t b7 = 0;
-        adx::Regs rb{x1};
-        adx::umul(b0, b1, b2, b3, b4, b5, b6, b7, rb, y1);
+        using sparse_blocks::Wide;
+        using sparse_blocks::WIDE_WORDS;
+        Wide a{};
+        sparse_blocks::umul(a, x0, y0);
+        Wide b{};
+        sparse_blocks::umul(b, x1, y1);
 
         // Unlike in the method, the values are below 2M, not M. Still, a − b is in (−4M², 4M²),
         // and adding M⋅2²⁵⁶ if negative (Option 2) keeps it below M⋅2²⁵⁶, as 4M < 2²⁵⁶.
-        uint64_t d0 = 0;
-        uint64_t d1 = 0;
-        uint64_t d2 = 0;
-        uint64_t d3 = 0;
-        uint64_t d4 = 0;
-        uint64_t d5 = 0;
-        uint64_t d6 = 0;
-        uint64_t d7 = 0;
-        bool borrow = false;
-        std::tie(d0, borrow) = intx::subc(a0, b0, borrow);
-        std::tie(d1, borrow) = intx::subc(a1, b1, borrow);
-        std::tie(d2, borrow) = intx::subc(a2, b2, borrow);
-        std::tie(d3, borrow) = intx::subc(a3, b3, borrow);
-        std::tie(d4, borrow) = intx::subc(a4, b4, borrow);
-        std::tie(d5, borrow) = intx::subc(a5, b5, borrow);
-        std::tie(d6, borrow) = intx::subc(a6, b6, borrow);
-        std::tie(d7, borrow) = intx::subc(a7, b7, borrow);
-        const auto mask = uint64_t{0} - borrow;
-        bool carry = false;
-        std::tie(d4, carry) = intx::addc(d4, M[0] & mask, carry);
-        std::tie(d5, carry) = intx::addc(d5, M[1] & mask, carry);
-        std::tie(d6, carry) = intx::addc(d6, M[2] & mask, carry);
-        std::tie(d7, carry) = intx::addc(d7, M[3] & mask, carry);
-        sparse_blocks::reduce(d0, d1, d2, d3, d4, d5, d6, d7, adx_rows::words(&M[0]), M_INV);
+        Wide d{};
+        const auto mask = uint64_t{0} - sparse_blocks::sub(d, a, b, WIDE_WORDS);
+        sparse_blocks::add(
+            d, d, {0, 0, 0, 0, M[0] & mask, M[1] & mask, M[2] & mask, M[3] & mask}, WIDE_WORDS);
+        sparse_blocks::reduce(d, adx_rows::words(&M[0]), M_INV);
 
         // The sums below 4M fit without a reduction. Then (x0 + x1)⋅(y0 + y1) − a − b =
         // x0⋅y1 + x1⋅y0 is below 8M² < 2M⋅2²⁵⁶, so its reduction is below 3M: unlike in the method,
         // one subtraction of M follows, to bring it below 2M.
-        uint64_t s0 = 0;
-        uint64_t s1 = 0;
-        uint64_t s2 = 0;
-        uint64_t s3 = 0;
-        uint64_t s4 = 0;
-        uint64_t s5 = 0;
-        uint64_t s6 = 0;
-        uint64_t s7 = 0;
-        carry = false;
-        std::tie(s0, carry) = intx::addc(a0, b0, carry);
-        std::tie(s1, carry) = intx::addc(a1, b1, carry);
-        std::tie(s2, carry) = intx::addc(a2, b2, carry);
-        std::tie(s3, carry) = intx::addc(a3, b3, carry);
-        std::tie(s4, carry) = intx::addc(a4, b4, carry);
-        std::tie(s5, carry) = intx::addc(a5, b5, carry);
-        std::tie(s6, carry) = intx::addc(a6, b6, carry);
-        std::tie(s7, carry) = intx::addc(a7, b7, carry);
-        uint64_t e0 = 0;
-        uint64_t e1 = 0;
-        uint64_t e2 = 0;
-        uint64_t e3 = 0;
-        uint64_t e4 = 0;
-        uint64_t e5 = 0;
-        uint64_t e6 = 0;
-        uint64_t e7 = 0;
-        adx::Regs re{x0 + x1};
-        adx::umul(e0, e1, e2, e3, e4, e5, e6, e7, re, y0 + y1);
-        borrow = false;
-        std::tie(e0, borrow) = intx::subc(e0, s0, borrow);
-        std::tie(e1, borrow) = intx::subc(e1, s1, borrow);
-        std::tie(e2, borrow) = intx::subc(e2, s2, borrow);
-        std::tie(e3, borrow) = intx::subc(e3, s3, borrow);
-        std::tie(e4, borrow) = intx::subc(e4, s4, borrow);
-        std::tie(e5, borrow) = intx::subc(e5, s5, borrow);
-        std::tie(e6, borrow) = intx::subc(e6, s6, borrow);
-        std::tie(e7, borrow) = intx::subc(e7, s7, borrow);
-        sparse_blocks::reduce(e0, e1, e2, e3, e4, e5, e6, e7, adx_rows::words(&M[0]), M_INV);
-        adx_rows::final_sub(e4, e5, e6, e7, adx_rows::words(&M[0]));
+        Wide s{};
+        sparse_blocks::add(s, a, b, WIDE_WORDS);
+        const auto x01 = x0 + x1;
+        Wide e{};
+        sparse_blocks::umul(e, x01, y0 + y1);
+        sparse_blocks::sub(e, e, s, WIDE_WORDS);
+        sparse_blocks::reduce(e, adx_rows::words(&M[0]), M_INV);
+        adx_rows::final_sub(e[4], e[5], e[6], e[7], adx_rows::words(&M[0]));
 
         // The results are output parameters: GCC 15 copies a returned pair with 16-byte loads,
         // which miss the store forwarding from the 8-byte stores of its words.
-        r0 = {d4, d5, d6, d7};
-        r1 = {e4, e5, e6, e7};
+        r0 = {d[4], d[5], d[6], d[7]};
+        r1 = {e[4], e[5], e[6], e[7]};
     }
 
     /// Computes 9x + y of values in the internal form.
