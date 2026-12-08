@@ -63,7 +63,7 @@ bool check_g2_relation(const ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& q)
 {
     // T = −ψ³(Q) is the relation. Theorem 3 applies: 6x+2 + ψ − ψ² + ψ³ ≡ b0 + b1⋅ψ modulo the
     // characteristic polynomial ψ² − tψ + p gives gcd(b0² + b0⋅b1⋅t + b1²⋅p, #E′(Fq²)) = r.
-    // T is never the point at infinity (see addition_line()).
+    // T is never the point at infinity (see add_with_line()).
     const auto nQ3 = -endomorphism<3>(q);
     assert(T.z != Fq2T<F>{});
     return T.x == nQ3.x * T.z && T.y == nQ3.y * T.z;

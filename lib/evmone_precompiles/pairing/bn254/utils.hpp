@@ -156,21 +156,10 @@ constexpr Line<F> dbl_with_line(ProjPoint<F>& T) noexcept
     return line;
 }
 
-/// The line through the untwisted points T and Q, with the terms θ = T.y − Q.y·T.z and
-/// λ = T.x − Q.x·T.z that the addition T + Q needs as well.
+/// Adds the affine point Q to the point T on the twisted curve and returns the line through
+/// the untwisted T and Q (Aranha et al., ePrint 2010/526, Algorithm 12). Requires T ≠ ±Q.
 template <typename F>
-struct AdditionLine
-{
-    Line<F> line;
-    Fq2T<F> theta;
-    Fq2T<F> lambda;
-};
-
-/// Computes the AdditionLine of the points T and Q (Aranha et al., ePrint 2010/526,
-/// Algorithm 12). Requires T ≠ ±Q.
-template <typename F>
-[[gnu::always_inline]] constexpr AdditionLine<F> addition_line(
-    const ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& Q) noexcept
+constexpr Line<F> add_with_line(ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& Q) noexcept
 {
     const auto& [x1, y1, z1] = T;
     const auto& [x2, y2] = Q;
@@ -184,16 +173,7 @@ template <typename F>
     // pairing check silently fails.
     assert(lambda != Fq2T<F>{});
 
-    return {{lambda, -theta, theta * x2 - lambda * y2}, theta, lambda};
-}
-
-/// Adds the affine point Q to the point T on the twisted curve and returns the line through
-/// the untwisted T and Q (Aranha et al., ePrint 2010/526, Algorithm 12).
-template <typename F>
-constexpr Line<F> add_with_line(ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>& Q) noexcept
-{
-    const auto& [x1, y1, z1] = T;
-    const auto [line, theta, lambda] = addition_line(T, Q);
+    const Line<F> line{lambda, -theta, theta * x2 - lambda * y2};
 
     const auto c = theta * theta;
     const auto d = lambda * lambda;
