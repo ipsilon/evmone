@@ -39,10 +39,7 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_p256_adx(
     assert(m_inv == 1);
     (void)m;
     (void)m_inv;
-    if constexpr (P256_SOS)
-        return p256_blocks::mul_sos(x, y);
-    else
-        return p256_blocks::mul_cios(x, y);
+    return p256_blocks::mul_sos(x, y);
 }
 
 EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_p256_adx(

@@ -405,27 +405,21 @@ namespace adx
 // included: a function that keeps a frame pointer has no more. A function that realigns its
 // stack, as GCC does for the 32-byte locals with AVX, may have fewer (see usqr()).
 
-/// The registers shared by all blocks: the multiplicand x, the scratch words and a spare
-/// register that holds no value.
+/// The registers shared by all blocks: the multiplicand x and the scratch words.
 // The scratch words are in-out operands of every block, so GCC 16 keeps the accumulator in
-// place between the blocks. With block-local scratch words it adds 9 instructions to the CIOS
-// kernel and 2 to the SOS kernel.
+// place between the blocks. With block-local scratch words it adds 2 instructions to the SOS
+// kernel.
 struct Regs
 {
     uint64_t x0, x1, x2, x3;
     uint64_t lo, hi;
-    uint64_t spare;
 
     /// Loads x; the scratch words start without code.
     [[gnu::always_inline]] explicit Regs(const intx::uint256& x) noexcept
-      : x0{x[0]}, x1{x[1]}, x2{x[2]}, x3{x[3]}, lo{0}, hi{0}, spare{0}
+      : x0{x[0]}, x1{x[1]}, x2{x[2]}, x3{x[3]}, lo{0}, hi{0}
     {
         asm("" : "=r"(lo), "=r"(hi));
     }
-
-    /// Starts the spare register without code, for the blocks that take it.
-    // Started in Regs(), it makes GCC 16 add a store to the SOS kernel, which does not use it.
-    [[gnu::always_inline]] void start_spare() noexcept { asm("" : "=r"(spare)); }
 };
 
 // clang-format off
@@ -457,28 +451,6 @@ struct Regs
         [z] "=&r"(z), [lo] "+&r"(regs.lo)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), [y0] "m"(y0)
         : "cc", "rdx");
-}
-
-/// Adds x⋅yi to a0..a4, the carry goes to a5.
-[[gnu::always_inline]] inline void mul_add_row(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, uint64_t& a5, Regs& regs, uint64_t yi) noexcept
-{
-    // The row uses 13 registers. With the spare register and the pointer to y, which stays
-    // live, they are 15, all there are, so the compilers spill the result pointer instead of
-    // keeping it in a register.
-    asm inline("xorl %k[a5], %k[a5]\n\t"  //
-        MULX_ADCX_ADOX(x0, a0, a1)        //
-        MULX_ADCX_ADOX(x1, a1, a2)        //
-        MULX_ADCX_ADOX(x2, a2, a3)        //
-        "mulxq %[x3], %[lo], %[hi]\n\t"   //
-        "adcxq %[lo], %[a3]\n\t"          //
-        "adcxq %[a5], %[hi]\n\t"          //
-        "adoxq %[hi], %[a4]\n\t"          //
-        "adoxq %[a5], %[a5]"
-        : [a0] "+&r"(a0), [a1] "+&r"(a1), [a2] "+&r"(a2), [a3] "+&r"(a3), [a4] "+r"(a4),
-        [a5] "=&r"(a5), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi), "+r"(regs.spare)
-        : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), "d"(yi)
-        : "cc");
 }
 
 // clang-format off
@@ -793,76 +765,7 @@ namespace p256_blocks
 // NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
 using adx::Regs;
 
-/// 2³²: q⋅2⁹⁶ is added as the product q⋅2³² shifted by a word.
-inline constexpr uint64_t K1 = uint64_t{1} << 32;
-inline constexpr uint64_t P1 = P256_FIELD_PRIME[1];
 inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
-
-/// Adds q⋅p to a0..a5 for q = a0 with the CF chain only; a0 becomes 0.
-/// For P-256, q⋅p = −q + q⋅2⁹⁶ + q⋅p3⋅2¹⁹² and −q cancels a0.
-[[gnu::always_inline]] inline void reduce_adcx(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, uint64_t& a5, Regs& regs) noexcept
-{
-    const uint64_t q = a0;
-    asm inline(
-        "xorl %k[a0], %k[a0]\n\t"
-        "mulxq %[k1], %[lo], %[hi]\n\t"
-        "adcxq %[lo], %[a1]\n\t"
-        "adcxq %[hi], %[a2]\n\t"
-        "mulxq %[p3], %[lo], %[hi]\n\t"
-        "adcxq %[lo], %[a3]\n\t"
-        "adcxq %[hi], %[a4]\n\t"
-        "adcxq %[a0], %[a5]"
-        : [a0] "=&r"(a0), [a1] "+&r"(a1), [a2] "+&r"(a2), [a3] "+r"(a3), [a4] "+r"(a4),
-        [a5] "+r"(a5), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
-        : [k1] "m"(K1), [p3] "m"(P3), "d"(q)
-        : "cc");
-}
-
-/// Adds q⋅p to a1..a5 as reduce_adcx(), with the ADD/ADC chain.
-[[gnu::always_inline]] inline void reduce_add(uint64_t q, uint64_t& a1, uint64_t& a2, uint64_t& a3,
-    uint64_t& a4, uint64_t& a5, Regs& regs) noexcept
-{
-    asm inline(
-        "mulxq %[k1], %[lo], %[hi]\n\t"
-        "addq %[lo], %[a1]\n\t"
-        "adcq %[hi], %[a2]\n\t"
-        "mulxq %[p3], %[lo], %[hi]\n\t"
-        "adcq %[lo], %[a3]\n\t"
-        "adcq %[hi], %[a4]\n\t"
-        "adcq $0, %[a5]"
-        : [a1] "+&r"(a1), [a2] "+&r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "+r"(a5),
-        [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
-        : [k1] "m"(K1), [p3] "m"(P3), "d"(q)
-        : "cc");
-}
-
-/// Subtracts p from r0..r3 unless it borrows, also from the carry word c. Requires r < 2²⁵⁶ + p.
-/// The result is less than p if r < 2p.
-[[gnu::always_inline]] inline void sub_p(
-    uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, uint64_t c, Regs& regs) noexcept
-{
-    uint64_t d2 = 0;
-    uint64_t d3 = 0;
-    asm inline(
-        "movq %[r0], %[d0]\n\t"
-        "subq $-1, %[d0]\n\t"
-        "movq %[r1], %[d1]\n\t"
-        "sbbq %[p1], %[d1]\n\t"
-        "movq %[r2], %[d2]\n\t"
-        "sbbq $0, %[d2]\n\t"
-        "movq %[r3], %[d3]\n\t"
-        "sbbq %[p3], %[d3]\n\t"
-        "sbbq $0, %[c]\n\t"
-        "cmovncq %[d0], %[r0]\n\t"
-        "cmovncq %[d1], %[r1]\n\t"
-        "cmovncq %[d2], %[r2]\n\t"
-        "cmovncq %[d3], %[r3]"
-        : [r0] "+r"(r0), [r1] "+r"(r1), [r2] "+r"(r2), [r3] "+r"(r3), [c] "+r"(c),
-        [d0] "+&r"(regs.lo), [d1] "+&r"(regs.hi), [d2] "=&r"(d2), [d3] "=&r"(d3)
-        : [p1] "m"(P1), [p3] "m"(P3)
-        : "cc");
-}
 
 /// Reduces the low half t0..t3 of the product T in one pass: sets e0..e3 (in e0, t0, t1, t2)
 /// to E = ⌊(T_lo + Q⋅2⁹⁶ + Q⋅p3⋅2¹⁹²) / 2²⁵⁶⌋ for the quotient Q with T + Q⋅p ≡ 0 mod 2²⁵⁶.
@@ -937,36 +840,9 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 
-/// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for any x, y below 2²⁵⁶: CIOS with ADCX
-/// reductions except the last one. The result is below 2²⁵⁶, and less than p if x < p.
-[[maybe_unused, gnu::always_inline]] inline intx::uint256 mul_cios(
-    const intx::uint256& x, const intx::uint256& y) noexcept
-{
-    // CIOS (Koç, Acar, Kaliski, IEEE Micro 1996). The rows rotate the accumulator: the word
-    // cleared by a reduction becomes the carry word of the next row.
-    Regs regs{x};
-    regs.start_spare();
-    uint64_t t0 = 0;
-    uint64_t t1 = 0;
-    uint64_t t2 = 0;
-    uint64_t t3 = 0;
-    uint64_t t4 = 0;
-    uint64_t t5 = 0;
-    adx::mul_row(t0, t1, t2, t3, t4, t5, regs, y[0]);
-    reduce_adcx(t0, t1, t2, t3, t4, t5, regs);
-    adx::mul_add_row(t1, t2, t3, t4, t5, t0, regs, y[1]);
-    reduce_adcx(t1, t2, t3, t4, t5, t0, regs);
-    adx::mul_add_row(t2, t3, t4, t5, t0, t1, regs, y[2]);
-    reduce_adcx(t2, t3, t4, t5, t0, t1, regs);
-    adx::mul_add_row(t3, t4, t5, t0, t1, t2, regs, y[3]);
-    reduce_add(t3, t4, t5, t0, t1, t2, regs);
-    sub_p(t4, t5, t0, t1, t2, regs);
-    return {t4, t5, t0, t1};
-}
-
 /// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for any x, y below 2²⁵⁶: SOS with one P-256
 /// specific reduction pass. The result is below 2²⁵⁶.
-[[maybe_unused, gnu::always_inline]] inline intx::uint256 mul_sos(
+[[gnu::always_inline]] inline intx::uint256 mul_sos(
     const intx::uint256& x, const intx::uint256& y) noexcept
 {
     // SOS (Koç, Acar, Kaliski, IEEE Micro 1996): the full product T = x⋅y first, then the
@@ -1012,10 +888,6 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 }
 }  // namespace p256_blocks
 
-/// Whether the P-256 kernel is built from the SOS blocks, else from the CIOS blocks.
-// SOS takes 20 MULX instead of 24, but in p256verify the two are within 3%.
-inline constexpr bool P256_SOS = true;
-
 /// The ModArith for the modulus M with the multiplication kernels inlined. Requires the BMI2 and
 /// ADX instructions, except in the constant evaluation.
 template <const intx::uint256& M>
@@ -1051,12 +923,7 @@ public:
         if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
             return pm_blocks::mul_sos(x, y, M, PM_C, M_INV);
         else if constexpr (M == P256_FIELD_PRIME)
-        {
-            if constexpr (P256_SOS)
-                return p256_blocks::mul_sos(x, y);
-            else
-                return p256_blocks::mul_cios(x, y);
-        }
+            return p256_blocks::mul_sos(x, y);
         else if constexpr (M[3] < (uint64_t{1} << 63))
             return adx_rows::mul_sparse<LAZY>(x, y, M, M_INV);
         else
