@@ -159,7 +159,7 @@ template <typename F>
 Fq12T<F> final_exp(const Fq12T<F>& v) noexcept
 {
     auto f = v;
-    auto f1 = f.conjugate();
+    const auto f1 = f.conjugate();
 
     f = f1 * f.inv();            // easy 1
     f = endomorphism<2>(f) * f;  // easy 2

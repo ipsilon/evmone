@@ -217,14 +217,14 @@ void udivrem_knuth(std::span<uint64_t> u, std::span<const uint64_t> dnot) noexce
             const auto overflow = qhat - addmul_row(u.subspan(j, k), dnot.first(k), qhat, qhat);
             bool borrow{};
             std::tie(u[j + k], borrow) = subc(rhat[0], overflow);
-            std::tie(u[j + k + 1], borrow) = subc(rhat[1], borrow);
+            std::tie(u[j + k + 1], borrow) = subc(rhat[1], uint64_t{0}, borrow);
 
             if (borrow) [[unlikely]]  // The quotient digit was 1 too large: add d back.
             {
                 bool carry = false;
                 for (size_t i = 0; i != k + 1; ++i)
                     std::tie(u[j + i], carry) = addc(u[j + i], ~dnot[i], carry);
-                u[j + k + 1] += d1 + carry;
+                u[j + k + 1] += d1 + uint64_t{carry};
             }
         }
 

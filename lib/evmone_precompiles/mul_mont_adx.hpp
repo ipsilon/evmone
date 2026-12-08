@@ -38,7 +38,7 @@ namespace evmone::crypto
 namespace adx_rows
 {
 // The asm scratch outputs are not const: clang-tidy does not see asm outputs as modifications.
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 // clang-format off
 
 /// Adds src[off]⋅rdx to the accumulator: the low half to dl on CF, the high half to dh on OF.
@@ -267,7 +267,7 @@ namespace adx_rows
     return {r0, r1, r2, r3};
 }
 
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
 #undef SUB_UNLESS_BORROW
 // The MULX_ADD macros stay defined for the modexp rows in mul_mont.cpp.
 
@@ -331,7 +331,7 @@ template <bool Lazy = false>
 /// independent of the modulus.
 namespace adx
 {
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 
 // A block takes at most 14 general-purpose registers, RDX and the bases of the memory operands
 // included: a function that keeps a frame pointer has no more. A function that realigns its
@@ -530,7 +530,7 @@ using Wide = std::array<uint64_t, 8>;
 
 #undef MUL_ADD_ROW_TOP
 #undef MULX_ADCX_ADOX
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
 
 /// Sets t to the product x⋅y, or with SQUARE to the square x⋅x: y is not read. regs holds x.
 template <bool SQUARE = false>
@@ -548,7 +548,7 @@ template <bool SQUARE = false>
 /// a pseudo-Mersenne reduction block.
 namespace pm_blocks
 {
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 /// Sets t0..t3 to E = (T_lo + Q⋅m) / 2²⁵⁶ ≤ m for the low half T_lo = t0..t3 of a product T and
 /// the quotient Q with T_lo + Q⋅m ≡ 0 mod 2²⁵⁶. Then (T + Q⋅m) / 2²⁵⁶ = T_hi + E.
 /// Requires m_inv = −m⁻¹ mod 2⁶⁴.
@@ -591,7 +591,7 @@ namespace pm_blocks
         : [c] "m"(c), [minv] "m"(m_inv)
         : "cc", "rdx");
 }
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
 
 /// Computes mul_mont_256_generic(x, y, m, m_inv) for the pseudo-Mersenne m, given c = −m[0]: SOS
 /// with one reduction pass.
@@ -620,7 +620,7 @@ namespace sparse_blocks
 {
 using adx::Wide;
 
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 // clang-format off
 /// Adds q⋅m[] for q = ti⋅m_inv to ti..t4 and the pending carry c to t4, then sets c to the carry
 /// out of t4. The high half of q⋅m[3] is below 2⁶² for m[3] < 2⁶², so it absorbs the CF carry
@@ -665,7 +665,7 @@ using adx::Wide;
         : "cc", "rdx");
 }
 #undef SPARSE_REDUCE_ROW
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
 
 /// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod m for m < 2²⁵⁴ and x < 2m: SOS (Koç, Acar,
 /// Kaliski, IEEE Micro 1996) with the squaring product. The result is below 2m.
@@ -685,7 +685,7 @@ using adx::Wide;
 inline constexpr intx::uint256 P256_FIELD_PRIME{
     0xffffffffffffffff, 0x00000000ffffffff, 0, 0xffffffff00000001};
 
-// NOLINTBEGIN(hicpp-no-assembler)
+// NOLINTBEGIN(portability-no-assembler)
 
 // clang-format off
 /// The asm text that adds (with "add", "adc") or subtracts (with "sub", "sbb") p⋅c for the mask c
@@ -769,12 +769,12 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
     return {d0, d1, d2, d3};
 }
 
-// NOLINTEND(hicpp-no-assembler)
+// NOLINTEND(portability-no-assembler)
 
 /// The P-256 field multiplication from the adx blocks and P-256 specific blocks.
 namespace p256_blocks
 {
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 using adx::Regs;
 
 inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
@@ -843,7 +843,7 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 }
 
 #undef P256_ADD_MASKED_P
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
 
 /// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for any x, y below 2²⁵⁶: SOS with one P-256
 /// specific reduction pass. The result is below 2²⁵⁶. With SQUARE, computes the square of x with

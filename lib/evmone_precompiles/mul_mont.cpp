@@ -52,7 +52,7 @@ template <size_t W>
     return *reinterpret_cast<const Words<W>*>(p);
 }
 
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 // clang-format off
 #define SET_ROW1 "mulxq (%[s]), %[a0], %[a1]"
 #define SET_ROW2 SET_ROW1 "\n\t"                                                      \
@@ -250,12 +250,12 @@ struct RegRow4
     }
 };
 
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
 #else
 // The aarch64 rows compute the low halves of the products, add them in a carry chain, then compute
 // the high halves into the same registers and add them in another chain one word up.
 
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 // clang-format off
 #define LO(i) "mul %[t" #i "], %[s" #i "], %[y]\n\t"
 #define HI(i) "umulh %[t" #i "], %[s" #i "], %[y]\n\t"
@@ -457,7 +457,7 @@ template <size_t W, size_t K, size_t H>
     }
 }
 
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
 #endif
 
 // The copies between the windows and the memory spell out the word indices: a loop over a
@@ -796,7 +796,7 @@ EVMONE_PRESERVE_NONE void sqr_n_amm_256_asm(
 }
 
 #ifdef __x86_64__
-// NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness,readability-non-const-parameter)
 // clang-format off
 
 // One word of x[] += y[]⋅m + c with m in rdx: the low half of the product and the high half of
@@ -870,7 +870,7 @@ uint64_t addmul_asm(uint64_t* x, const uint64_t* y, size_t n, uint64_t m, uint64
     return c;
 }
 
-// NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+// NOLINTEND(portability-no-assembler,misc-const-correctness,readability-non-const-parameter)
 
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
@@ -882,7 +882,8 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(
 constinit decltype(&mul_mont_256_generic) mul_mont_256 = mul_mont_256_adx;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_sparse_adx;
 #else
-extern const bool cpu_has_adx = []() noexcept {
+// NOLINTNEXTLINE(bugprone-throwing-static-initialization): __get_cpuid_count() does not throw.
+extern const bool cpu_has_adx = [] noexcept {
     // TODO(clang-19): __builtin_cpu_supports("adx") is available since Clang 19.
     unsigned eax = 0;
     unsigned ebx = 0;
@@ -898,7 +899,7 @@ constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_gen
 namespace
 {
 /// Selects the BMI2 and ADX kernels if the CPU has them.
-[[maybe_unused]] const bool adx_kernels_selected = []() noexcept {
+[[maybe_unused]] const bool adx_kernels_selected = [] noexcept {
     if (!cpu_has_adx)
         return false;
     mul_mont_256 = mul_mont_256_adx;
