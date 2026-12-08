@@ -6,6 +6,13 @@
 #include "modarith.hpp"
 
 #ifdef __x86_64__
+// Clang 21 does not define __SANITIZE_ADDRESS__.
+#ifdef __has_feature
+#if __has_feature(address_sanitizer)
+#define EVMONE_HAS_ADDRESS_SANITIZER
+#endif
+#endif
+
 namespace evmone::crypto
 {
 // The Montgomery multiplication for 4-word operands using MULX (BMI2) and ADCX/ADOX (ADX).
@@ -506,6 +513,10 @@ struct Regs
     uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, Regs& regs,
     const intx::uint256& x) noexcept
 {
+#if defined(__SANITIZE_ADDRESS__) || defined(EVMONE_HAS_ADDRESS_SANITIZER)
+    // AddressSanitizer leaves too few registers for the block below.
+    umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+#else
     // The cross products xi⋅xj, i < j, are summed in t1..t6 in three rows (t7 stays 0, the carry
     // chains end with CF = OF = 0 because the partial sums fit). Then the ADCX chain doubles
     // t1..t6 into t1..t7 while the ADOX chain adds the squares xi⋅xi: 10 MULX instead of 16.
@@ -571,6 +582,7 @@ struct Regs
         : [x0] "m"(x[0]), [x1] "m"(x[1]), [x2] "m"(x[2]), [x3] "m"(x[3])
         : "cc", "rdx");
     // clang-format on
+#endif
 }
 
 /// Adds b0..b3 to a0..a3, the carry goes to c as 0 or 2⁶⁴ − 1.
