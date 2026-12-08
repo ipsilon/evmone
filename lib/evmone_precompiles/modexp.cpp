@@ -503,34 +503,13 @@ void mask_pow2(std::span<uint64_t> x, unsigned k) noexcept
     x.back() &= ~uint64_t{0} >> (-k % 64);
 }
 
-/// Computes x[] * y[] mod 2^(64N).
-template <size_t N>
-[[gnu::always_inline]] inline std::array<uint64_t, N> mul_lo(
-    const std::array<uint64_t, N>& x, const std::array<uint64_t, N>& y) noexcept
+/// Computes x² mod 2^B.
+template <unsigned B>
+[[gnu::always_inline]] inline intx::uint<B> sqr_lo(const intx::uint<B>& x) noexcept
 {
-    std::array<uint64_t, N> r;  // NOLINT(*-pro-type-member-init)
-    uint64_t c = 0;
-#pragma GCC unroll 4
-    for (size_t j = 0; j != N; ++j)
-        std::tie(c, r[j]) = addmul(0, x[j], y[0], c);
-#pragma GCC unroll 4
-    for (size_t i = 1; i != N; ++i)
-    {
-        c = 0;
-#pragma GCC unroll 4
-        for (size_t j = 0; i + j != N; ++j)
-            std::tie(c, r[i + j]) = addmul(r[i + j], x[j], y[i], c);
-    }
-    return r;
-}
-
-/// Computes x[]^2 mod 2^(64N).
-template <size_t N>
-[[gnu::always_inline]] inline std::array<uint64_t, N> sqr_lo(
-    const std::array<uint64_t, N>& x) noexcept
-{
+    static constexpr auto N = intx::uint<B>::num_words;
     // The cross products x[i]⋅x[j] for i < j, doubled, then the squares x[i]².
-    std::array<uint64_t, N> r{};
+    intx::uint<B> r;
 #pragma GCC unroll 4
     for (size_t i = 0; i + 1 < N; ++i)
     {
@@ -564,13 +543,13 @@ void modexp_pow2_fixed(std::span<uint64_t> r, Exponent exp, size_t num_bits) noe
     const auto w = window_width(num_bits);
 
     // base^v for odd v at the index v / 2.
-    std::array<std::array<uint64_t, N>, MAX_PRECOMPUTED> table;  // NOLINT(*-pro-type-member-init)
-    std::ranges::copy(r, table[0].begin());
+    std::array<intx::uint<64 * N>, MAX_PRECOMPUTED> table;
+    table[0] = intx::uint<64 * N>{r};
     if (w > 1)
     {
         const auto base2 = sqr_lo(table[0]);
         for (size_t i = 1; i != size_t{1} << (w - 1); ++i)
-            table[i] = mul_lo(table[i - 1], base2);
+            table[i] = base2 * table[i - 1];
     }
 
     auto [v_top, pos] = exp.odd_window(num_bits - 1, w);
@@ -581,10 +560,10 @@ void modexp_pow2_fixed(std::span<uint64_t> r, Exponent exp, size_t num_bits) noe
         for (auto b = lo; b != pos; ++b)
             x = sqr_lo(x);
         if (v != 0)
-            x = mul_lo(x, table[v / 2]);
+            x *= table[v / 2];
         pos = lo;
     }
-    std::ranges::copy(x, r.begin());
+    std::ranges::copy(as_words(x), r.begin());
 }
 
 /// Computes r[] = base[]^exp % 2^k.
