@@ -537,132 +537,6 @@ constexpr auto G_MULTIPLES_ADX =
 // The implementations of the public functions for the curve C: Curve or CurveAdx.
 
 template <typename C>
-std::optional<typename C::Fp> field_sqrt(const typename C::Fp& x) noexcept;
-
-template <typename C>
-std::optional<typename C::Fp> calculate_y(const typename C::Fp& x, bool y_parity) noexcept
-{
-    static constexpr typename C::Fp B{7};
-
-    // Calculate y = √(x³ + 7).
-    const auto xxx = sqr(x) * x;
-    const auto opt_y = field_sqrt<C>(xxx + B);
-    if (!opt_y.has_value())
-        return std::nullopt;
-
-    // Negate if different parity requested.
-    const auto& y = *opt_y;
-    const auto candidate_parity = (y.value() & 1) != 0;
-    return (candidate_parity == y_parity) ? y : -y;
-}
-
-/// Recovers the public key on the curve C, given the odd multiples of G (see ecc::as_point()).
-template <typename C, typename T>
-std::optional<AffinePoint> secp256k1_ecdsa_recover(
-    const std::array<T, G_MULTIPLES.size()>& g_multiples, std::span<const uint8_t, 32> hash,
-    std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
-    RecoveryMode mode) noexcept
-{
-    // Follows "Elliptic Curve Digital Signature Algorithm - Public key recovery"
-    // https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm#Public_key_recovery
-
-    // 1. Validate r and s are within [1, n-1].
-    const auto opt_r = Curve::Fr::from_bytes(r_bytes);
-    if (!opt_r.has_value() || *opt_r == 0) [[unlikely]]
-        return std::nullopt;
-
-    const auto opt_s = mode == RecoveryMode::strict ?
-                           Curve::Fr::from_bytes<Curve::Fr::Range::half>(s_bytes) :
-                           Curve::Fr::from_bytes<Curve::Fr::Range::full>(s_bytes);
-    if (!opt_s.has_value() || *opt_s == 0) [[unlikely]]
-        return std::nullopt;
-
-    const auto& r = *opt_r;
-    const auto& s = *opt_s;
-
-    // 3. Hash of the message is already calculated in e.
-    // 4. Convert hash e to z field element by doing z = e % n.
-    //    https://www.rfc-editor.org/rfc/rfc6979#section-2.3.2
-    //    Converting to Montgomery form performs the e % n reduction.
-    const auto z = Curve::Fr{intx::be::unsafe::load<uint256>(hash.data())};
-
-    // 5. Calculate u1 and u2.
-    const auto r_inv = 1 / r;
-    const auto u1 = -z * r_inv;
-    const auto u2 = s * r_inv;
-    assert(u2 != 0);  // Because s != 0 and r_inv != 0.
-
-    // 2. Calculate y coordinate of R from r and v.
-    const auto r_mont = typename C::Fp{r.value()};
-    const auto y = calculate_y<C>(r_mont, parity);
-    if (!y.has_value())
-        return std::nullopt;
-
-    // 6. Calculate public key point Q = u1×G + u2×R.
-    const auto R = ecc::AffinePoint<C>{r_mont, *y};
-    const auto Q = msm(u1.value(), g_multiples, u2.value(), R);
-
-    // The public key mustn't be the point at infinity. This check is cheaper on a non-affine point.
-    if (Q == 0) [[unlikely]]
-        return std::nullopt;
-
-    return std::bit_cast<AffinePoint>(to_affine(Q));
-}
-}  // namespace
-
-// FIXME: Change to "uncompress_point".
-std::optional<Curve::Fp> calculate_y(const Curve::Fp& x, bool y_parity) noexcept
-{
-    return calculate_y<Curve>(x, y_parity);
-}
-
-evmc::address to_address(std::span<const uint8_t, 64> pubkey) noexcept
-{
-    const auto hashed = ethash::keccak256(pubkey.data(), pubkey.size());
-    evmc::address ret;
-    std::copy_n(&hashed.bytes[12], sizeof(ret), ret.bytes);
-    return ret;
-}
-
-evmc::address to_address(const AffinePoint& pt) noexcept
-{
-    uint8_t serialized[64];
-    pt.to_bytes(serialized);
-    return to_address(serialized);
-}
-
-std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> hash,
-    std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
-    RecoveryMode mode) noexcept
-{
-#ifdef __x86_64__
-    // Both curve types read the table of CurveAdx, so that the program has one table: with the
-    // table of Curve, GCC would copy each point converted in the faster code path to the stack.
-    if (cpu_has_adx)
-        return secp256k1_ecdsa_recover<CurveAdx>(
-            G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
-    return secp256k1_ecdsa_recover<Curve>(G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
-#else
-    return secp256k1_ecdsa_recover<Curve>(G_MULTIPLES, hash, r_bytes, s_bytes, parity, mode);
-#endif
-}
-
-std::optional<evmc::address> ecrecover(std::span<const uint8_t, 32> hash,
-    std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
-    RecoveryMode mode) noexcept
-{
-    return secp256k1_ecdsa_recover(hash, r_bytes, s_bytes, parity, mode)
-        .transform([](const auto& pubkey) { return to_address(pubkey); });
-}
-
-std::optional<Curve::Fp> field_sqrt(const Curve::Fp& x) noexcept
-{
-    return field_sqrt<Curve>(x);
-}
-
-namespace
-{
-template <typename C>
 std::optional<typename C::Fp> field_sqrt(const typename C::Fp& x) noexcept
 {
     // Computes modular exponentiation
@@ -807,5 +681,125 @@ std::optional<typename C::Fp> field_sqrt(const typename C::Fp& x) noexcept
 
     return z;
 }
+
+template <typename C>
+std::optional<typename C::Fp> calculate_y(const typename C::Fp& x, bool y_parity) noexcept
+{
+    static constexpr typename C::Fp B{7};
+
+    // Calculate y = √(x³ + 7).
+    const auto xxx = sqr(x) * x;
+    const auto opt_y = field_sqrt<C>(xxx + B);
+    if (!opt_y.has_value())
+        return std::nullopt;
+
+    // Negate if different parity requested.
+    const auto& y = *opt_y;
+    const auto candidate_parity = (y.value() & 1) != 0;
+    return (candidate_parity == y_parity) ? y : -y;
+}
+
+/// Recovers the public key on the curve C, given the odd multiples of G (see ecc::as_point()).
+template <typename C, typename T>
+std::optional<AffinePoint> secp256k1_ecdsa_recover(
+    const std::array<T, G_MULTIPLES.size()>& g_multiples, std::span<const uint8_t, 32> hash,
+    std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
+    RecoveryMode mode) noexcept
+{
+    // Follows "Elliptic Curve Digital Signature Algorithm - Public key recovery"
+    // https://en.wikipedia.org/wiki/Elliptic_Curve_Digital_Signature_Algorithm#Public_key_recovery
+
+    // 1. Validate r and s are within [1, n-1].
+    const auto opt_r = Curve::Fr::from_bytes(r_bytes);
+    if (!opt_r.has_value() || *opt_r == 0) [[unlikely]]
+        return std::nullopt;
+
+    const auto opt_s = mode == RecoveryMode::strict ?
+                           Curve::Fr::from_bytes<Curve::Fr::Range::half>(s_bytes) :
+                           Curve::Fr::from_bytes<Curve::Fr::Range::full>(s_bytes);
+    if (!opt_s.has_value() || *opt_s == 0) [[unlikely]]
+        return std::nullopt;
+
+    const auto& r = *opt_r;
+    const auto& s = *opt_s;
+
+    // 3. Hash of the message is already calculated in e.
+    // 4. Convert hash e to z field element by doing z = e % n.
+    //    https://www.rfc-editor.org/rfc/rfc6979#section-2.3.2
+    //    Converting to Montgomery form performs the e % n reduction.
+    const auto z = Curve::Fr{intx::be::unsafe::load<uint256>(hash.data())};
+
+    // 5. Calculate u1 and u2.
+    const auto r_inv = 1 / r;
+    const auto u1 = -z * r_inv;
+    const auto u2 = s * r_inv;
+    assert(u2 != 0);  // Because s != 0 and r_inv != 0.
+
+    // 2. Calculate y coordinate of R from r and v.
+    const auto r_mont = typename C::Fp{r.value()};
+    const auto y = calculate_y<C>(r_mont, parity);
+    if (!y.has_value())
+        return std::nullopt;
+
+    // 6. Calculate public key point Q = u1×G + u2×R.
+    const auto R = ecc::AffinePoint<C>{r_mont, *y};
+    const auto Q = msm(u1.value(), g_multiples, u2.value(), R);
+
+    // The public key mustn't be the point at infinity. This check is cheaper on a non-affine point.
+    if (Q == 0) [[unlikely]]
+        return std::nullopt;
+
+    return std::bit_cast<AffinePoint>(to_affine(Q));
+}
 }  // namespace
+
+// FIXME: Change to "uncompress_point".
+std::optional<Curve::Fp> calculate_y(const Curve::Fp& x, bool y_parity) noexcept
+{
+    return calculate_y<Curve>(x, y_parity);
+}
+
+evmc::address to_address(std::span<const uint8_t, 64> pubkey) noexcept
+{
+    const auto hashed = ethash::keccak256(pubkey.data(), pubkey.size());
+    evmc::address ret;
+    std::copy_n(&hashed.bytes[12], sizeof(ret), ret.bytes);
+    return ret;
+}
+
+evmc::address to_address(const AffinePoint& pt) noexcept
+{
+    uint8_t serialized[64];
+    pt.to_bytes(serialized);
+    return to_address(serialized);
+}
+
+std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> hash,
+    std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
+    RecoveryMode mode) noexcept
+{
+#ifdef __x86_64__
+    // Both curve types read the table of CurveAdx, so that the program has one table: with the
+    // table of Curve, GCC would copy each point converted in the faster code path to the stack.
+    if (cpu_has_adx)
+        return secp256k1_ecdsa_recover<CurveAdx>(
+            G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
+    return secp256k1_ecdsa_recover<Curve>(G_MULTIPLES_ADX, hash, r_bytes, s_bytes, parity, mode);
+#else
+    return secp256k1_ecdsa_recover<Curve>(G_MULTIPLES, hash, r_bytes, s_bytes, parity, mode);
+#endif
+}
+
+std::optional<evmc::address> ecrecover(std::span<const uint8_t, 32> hash,
+    std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
+    RecoveryMode mode) noexcept
+{
+    return secp256k1_ecdsa_recover(hash, r_bytes, s_bytes, parity, mode)
+        .transform([](const auto& pubkey) { return to_address(pubkey); });
+}
+
+std::optional<Curve::Fp> field_sqrt(const Curve::Fp& x) noexcept
+{
+    return field_sqrt<Curve>(x);
+}
 }  // namespace evmone::crypto::secp256k1
