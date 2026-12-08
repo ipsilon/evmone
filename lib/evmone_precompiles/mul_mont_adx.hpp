@@ -957,15 +957,21 @@ class ModArithAdx : public ModArith<intx::uint256>
     /// The c of a pseudo-Mersenne M = 2²⁵⁶ - c, for the kernels that read it from memory.
     static constexpr auto PM_C = -M[0];
 
+    /// Whether M is a pseudo-Mersenne 2²⁵⁶ - c, c < 2⁶⁴. The internal values are below M.
+    static constexpr bool PSEUDO_MERSENNE = (M[1] & M[2] & M[3]) == ~uint64_t{0};
+
+    /// Whether M is the P-256 field prime. The internal values are any values below 2²⁵⁶
+    /// congruent to the Montgomery form.
+    static constexpr bool P256 = M == P256_FIELD_PRIME;
+
     /// Whether the internal values are any values below 2M congruent to the Montgomery form.
     /// For M < 2²⁵⁴ the multiplication of such values gives such a value without the final
     /// subtraction.
     static constexpr bool LAZY = M[3] < (uint64_t{1} << 62);
 
-    static constexpr auto M2 = M + M;
+    static_assert(PSEUDO_MERSENNE || P256 || LAZY, "no kernel for the modulus");
 
-    static_assert((M[1] & M[2] & M[3]) == ~uint64_t{0} || M == P256_FIELD_PRIME || LAZY,
-        "no kernel for the modulus");
+    static constexpr auto M2 = M + M;
 
 public:
     constexpr explicit ModArithAdx(const intx::uint256& mod) noexcept : ModArith{mod}
@@ -995,9 +1001,9 @@ public:
 
         // The kernel is selected at compile time: GCC sizes up the code for inlining before it
         // folds a selection on the modulus value.
-        if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
+        if constexpr (PSEUDO_MERSENNE)
             return pm_blocks::mul_sos(x, y, M, PM_C, M_INV);
-        else if constexpr (M == P256_FIELD_PRIME)
+        else if constexpr (P256)
             return p256_blocks::mul_sos(x, y);
         else
             return adx_rows::mul_sparse<true>(x, y, M, M_INV);
@@ -1009,9 +1015,9 @@ public:
         if (std::is_constant_evaluated())
             return ModArith::mul(x, x);
 
-        if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
+        if constexpr (PSEUDO_MERSENNE)
             return pm_blocks::mul_sos<true>(x, x, M, PM_C, M_INV);
-        else if constexpr (M == P256_FIELD_PRIME)
+        else if constexpr (P256)
             return p256_blocks::mul_sos<true>(x, x);
         else
             return sparse_blocks::sqr_sos(x, M, M_INV);
@@ -1082,7 +1088,7 @@ public:
     {
         if constexpr (LAZY)
             return adx_rows::add(x, y, adx_rows::words(&M2[0]));
-        else if constexpr (M == P256_FIELD_PRIME)
+        else if constexpr (P256)
             return modadd_p256(x, y);
         else
             return adx_rows::modadd(x, y, adx_rows::words(&M[0]));
@@ -1094,7 +1100,7 @@ public:
     {
         if constexpr (LAZY)
             return modsub(x, y, M2);
-        else if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
+        else if constexpr (PSEUDO_MERSENNE)
             return adx_rows::modsub_pm(x, y, M[0]);
         else
             return modsub_p256(x, y);
@@ -1103,9 +1109,8 @@ public:
     /// Reduces a value in the internal form to [0, M).
     [[gnu::always_inline]] constexpr intx::uint256 reduce(const intx::uint256& x) const noexcept
     {
-        // The internal values are below 2M for LAZY and for P-256 (as 2²⁵⁶ < 2M), and below M
-        // otherwise.
-        if constexpr (LAZY || M == P256_FIELD_PRIME)
+        // One subtraction reduces the internal values below 2M, for P-256 as 2²⁵⁶ < 2M.
+        if constexpr (LAZY || P256)
         {
             // GCC vectorizes the selection in C with 16-byte loads which miss the store forwarding.
             auto r0 = x[0];
