@@ -99,47 +99,6 @@ constexpr Fq12T<F> endomorphism(const Fq12T<F>& f) noexcept
     };
 }
 
-/// Applies `sqr` to `a` N times.
-template <int N, typename T, typename SqrFn>
-constexpr T n_sqr(const T& a, SqrFn sqr) noexcept
-{
-    static_assert(N > 0);
-    auto r = sqr(a);
-    for (int i = 1; i < N; ++i)
-        r = sqr(r);
-
-    return r;
-}
-
-/// Raises `a` to the power of X, with `sqr` squaring a value, `mul` multiplying two of them and
-/// `inv` inverting one. The method is the window NAF method of the width 4: Algorithm 3.36 from
-/// D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography", Springer 2004.
-template <typename T, typename SqrFn, typename MulFn, typename InvFn>
-constexpr T pow_by_X(const T& a, SqrFn sqr, MulFn mul, InvFn inv) noexcept
-{
-    // The width-4 NAF of X is 1, 0, 0, 0, 0, 0, 5, then the digits −3, 3, 5, −5, −3, 1, 5, 7, −7,
-    // 5, −1, 1, each after 4 to 7 zeros. Unlike in the method, the leading 69 is a^8 squared
-    // 3 times, times a^5, which trades 3 squarings for a multiplication. In all: 60 squarings,
-    // 17 multiplications and 5 inversions.
-    const auto a2 = sqr(a);
-    const auto a3 = mul(a, a2);
-    const auto a5 = mul(a2, a3);
-    const auto a7 = mul(a2, a5);
-    auto r = mul(n_sqr<3>(mul(a, a7), sqr), a5);
-    r = mul(n_sqr<5>(r, sqr), inv(a3));
-    r = mul(n_sqr<4>(r, sqr), a3);
-    r = mul(n_sqr<5>(r, sqr), a5);
-    r = mul(n_sqr<4>(r, sqr), inv(a5));
-    r = mul(n_sqr<4>(r, sqr), inv(a3));
-    r = mul(n_sqr<4>(r, sqr), a);
-    r = mul(n_sqr<5>(r, sqr), a5);
-    r = mul(n_sqr<5>(r, sqr), a7);
-    r = mul(n_sqr<4>(r, sqr), inv(a7));
-    r = mul(n_sqr<7>(r, sqr), a5);
-    r = mul(n_sqr<5>(r, sqr), inv(a));
-    return mul(n_sqr<4>(r, sqr), a);
-}
-
 /// The coefficients of a line of the Miller loop. Its value at a point (x, y) of the curve is
 /// the sparse 𝔽q¹² element (t0·y, 0, 0) + (t1·x, t2, 0)·w, up to a factor in 𝔽q² that the final
 /// exponentiation removes.
@@ -304,15 +263,46 @@ constexpr Fq12T<F> cyclotomic_square(const Fq12T<F>& c) noexcept
     return {Fq6T<F>{c00, c01, c02}, Fq6T<F>{c10, c11, c12}};
 }
 
-/// Computes `a^X` where `X` is the curve seed parameter
-/// and `a` is from cyclotomic subgroup of Fq^12.
+/// Applies cyclotomic_square() to `a` N times.
+template <int N, typename F>
+constexpr Fq12T<F> cyclotomic_square_n(const Fq12T<F>& a) noexcept
+{
+    static_assert(N > 0);
+    auto r = cyclotomic_square(a);
+    for (int i = 1; i < N; ++i)
+        r = cyclotomic_square(r);
+
+    return r;
+}
+
+/// Computes `a^X` where `X` is the curve seed parameter and `a` is from the cyclotomic subgroup
+/// of Fq^12, in which the inverse is the conjugate. The method is the window NAF method of the
+/// width 4: Algorithm 3.36 from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve
+/// Cryptography", Springer 2004.
 template <typename F>
 constexpr Fq12T<F> cyclotomic_pow_to_X(const Fq12T<F>& a) noexcept
 {
-    return pow_by_X(
-        a, [](const auto& f) { return cyclotomic_square(f); },
-        [](const auto& f, const auto& g) { return f * g; },
-        [](const auto& f) { return f.conjugate(); });
+    // The width-4 NAF of X is 1, 0, 0, 0, 0, 0, 5, then the digits −3, 3, 5, −5, −3, 1, 5, 7, −7,
+    // 5, −1, 1, each after 4 to 7 zeros. Unlike in the method, the leading 69 is a^8 squared
+    // 3 times, times a^5, which trades 3 squarings for a multiplication. In all: 60 squarings,
+    // 17 multiplications and 5 inversions.
+    const auto a2 = cyclotomic_square(a);
+    const auto a3 = a * a2;
+    const auto a5 = a2 * a3;
+    const auto a7 = a2 * a5;
+    auto r = cyclotomic_square_n<3>(a * a7) * a5;
+    r = cyclotomic_square_n<5>(r) * a3.conjugate();
+    r = cyclotomic_square_n<4>(r) * a3;
+    r = cyclotomic_square_n<5>(r) * a5;
+    r = cyclotomic_square_n<4>(r) * a5.conjugate();
+    r = cyclotomic_square_n<4>(r) * a3.conjugate();
+    r = cyclotomic_square_n<4>(r) * a;
+    r = cyclotomic_square_n<5>(r) * a5;
+    r = cyclotomic_square_n<5>(r) * a7;
+    r = cyclotomic_square_n<4>(r) * a7.conjugate();
+    r = cyclotomic_square_n<7>(r) * a5;
+    r = cyclotomic_square_n<5>(r) * a.conjugate();
+    return cyclotomic_square_n<4>(r) * a;
 }
 
 }  // namespace evmone::crypto::bn254
