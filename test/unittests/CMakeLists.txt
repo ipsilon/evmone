@@ -115,11 +115,15 @@ gtest_discover_tests(
     ENVIRONMENT LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/unittests-%p.profraw
 )
 
-# The Montgomery kernels need rbp as the 15th general-purpose register, as in evmone_precompiles.
+# Build the tests of the Montgomery kernels as evmone_precompiles: without the frame pointer, so
+# that the kernels have rbp as the 15th general-purpose register, and with optimizations also in
+# Debug builds, without which GCC finds no registers for them. The precompiled header, built
+# without optimizations, does not fit then.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX_FLAGS} " MATCHES " -pg ")
     set_source_files_properties(
         modarith_test.cpp PROPERTIES
-        COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fomit-frame-pointer>
+        COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fomit-frame-pointer>;$<$<AND:$<CONFIG:Debug>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:-O1>"
+        SKIP_PRECOMPILE_HEADERS ON
     )
 endif()
 

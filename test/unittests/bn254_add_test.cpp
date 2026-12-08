@@ -128,5 +128,9 @@ TEST(crypto, bn254_add)
 
         const auto r = add_affine(*p, *q);
         EXPECT_EQ(r, e);
+
+        uint8_t out[64]{};
+        ASSERT_TRUE(evmone::crypto::bn254::add(out, std::span<const uint8_t, 128>{input}));
+        EXPECT_EQ(bytes(out, std::size(out)), expected_output) << t.input_hex;
     }
 }

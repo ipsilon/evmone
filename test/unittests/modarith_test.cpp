@@ -36,11 +36,58 @@ struct ModA : ModArith<UintT>
 {
     using uint = UintT;
     ModA() : ModArith<UintT>{Mod} {}
+
+#ifdef __x86_64__
+    static constexpr bool P256 = static_cast<const void*>(&Mod) == &SECP256R1_MOD;
+#else
+    static constexpr bool P256 = false;
+#endif
+
+    /// Whether x is in the range of the internal values: any value for the P-256 kernels.
+    static bool is_internal(const UintT& x) noexcept { return P256 || x < Mod; }
+
+    /// Returns a value of the internal range other than x congruent to x, if there is one.
+    static UintT other_internal(const UintT& x) noexcept { return P256 && x < ~Mod ? x + Mod : x; }
 };
 
-template <typename>
+#ifdef __x86_64__
+template <const uint256& Mod>
+struct ModAdx : ModArithAdx<Mod>
+{
+    using uint = uint256;
+    static constexpr bool NEEDS_ADX = true;
+    static constexpr bool LAZY = Mod[3] < (uint64_t{1} << 62);
+    static constexpr bool P256 = &Mod == &SECP256R1_MOD;
+
+    ModAdx() : ModArithAdx<Mod>{Mod} {}
+
+    /// Whether x is in the range of the internal values: below 2⋅Mod for the lazy fields and any
+    /// value for P-256.
+    static bool is_internal(const uint256& x) noexcept
+    {
+        return LAZY ? x < 2 * Mod : (P256 || x < Mod);
+    }
+
+    /// Returns a value of the internal range other than x congruent to x, if there is one.
+    static uint256 other_internal(const uint256& x) noexcept
+    {
+        return x < Mod && (LAZY || (P256 && x < ~Mod)) ? x + Mod : x;
+    }
+};
+#endif
+
+template <typename Mod>
 class modarith_test : public testing::Test
-{};
+{
+protected:
+    void SetUp() override
+    {
+#ifdef __x86_64__
+        if (requires { Mod::NEEDS_ADX; } && !cpu_has_adx)
+            GTEST_SKIP() << "no BMI2 and ADX instructions";
+#endif
+    }
+};
 
 template <typename Mod>
 auto get_test_values(const Mod& m) noexcept
@@ -105,7 +152,12 @@ auto random_value(const Mod& m, std::mt19937_64& rng, size_t k) noexcept
 using test_types =
     testing::Types<ModA<uint256, P23>, ModA<uint256, BN254Mod>, ModA<uint256, BN254_ORDER>,
         ModA<uint256, Secp256k1Mod>, ModA<uint256, SECP256K1_ORDER>, ModA<uint256, SECP256R1_MOD>,
-        ModA<uint256, SECP256R1_ORDER>, ModA<uint256, M256>, ModA<uint384, BLS12384Mod>>;
+        ModA<uint256, SECP256R1_ORDER>, ModA<uint256, M256>, ModA<uint384, BLS12384Mod>
+#ifdef __x86_64__
+        ,
+        ModAdx<BN254Mod>, ModAdx<Secp256k1Mod>, ModAdx<SECP256R1_MOD>
+#endif
+        >;
 TYPED_TEST_SUITE(modarith_test, test_types);
 
 TYPED_TEST(modarith_test, to_from_internal)
@@ -178,7 +230,7 @@ TYPED_TEST(modarith_test, sub)
             EXPECT_EQ(d1, expected);
 
             // Conversion to Montgomery form is not necessary for subtraction to work.
-            const auto d2 = m.sub(x, y);
+            const auto d2 = m.reduce(m.sub(x, y));
             EXPECT_EQ(d2, expected);
         }
     }
@@ -214,11 +266,11 @@ TYPED_TEST(modarith_test, mul_random)
         const auto x = random_value(m, rng, i);
         const auto y = random_value(m, rng, i / Uint::num_words);
         const auto pm = m.mul(m.to_internal(x), m.to_internal(y));
-        EXPECT_LT(pm, m.mod());
+        EXPECT_TRUE(TypeParam::is_internal(pm));
         EXPECT_EQ(m.from_internal(pm), udivrem(umul(x, y), m.mod()).rem);
         // On x86-64 ModArith<uint256>::mul() has the BMI2 and ADX kernels.
-        EXPECT_EQ(pm, mul_mont_generic(m.to_internal(x), m.to_internal(y), m.mod(),
-                          compute_mont_mod_inv(m.mod())));
+        EXPECT_EQ(m.reduce(pm), mul_mont_generic(m.to_internal(x), m.to_internal(y), m.mod(),
+                                    compute_mont_mod_inv(m.mod())));
     }
 }
 
@@ -234,11 +286,44 @@ TYPED_TEST(modarith_test, sqr_random)
     {
         const auto xi = m.to_internal(x);
         const auto sq = m.sqr(xi);
-        EXPECT_LT(sq, m.mod());
-        EXPECT_EQ(sq, m.mul(xi, xi)) << hex(x);
+        EXPECT_TRUE(TypeParam::is_internal(sq));
+        EXPECT_EQ(m.reduce(sq), m.reduce(m.mul(xi, xi))) << hex(x);
         // The internal forms of x < mod cover [0, mod) too: square them directly.
         const auto sx = m.sqr(x);
-        EXPECT_EQ(sx, mul_mont_generic(x, x, m.mod(), compute_mont_mod_inv(m.mod()))) << hex(x);
+        EXPECT_EQ(m.reduce(sx), mul_mont_generic(x, x, m.mod(), compute_mont_mod_inv(m.mod())))
+            << hex(x);
+    }
+}
+
+TYPED_TEST(modarith_test, other_internal_values)
+{
+    // The operations take any value of the internal range: replace the inputs with other
+    // values congruent to them, where the internal range has them.
+    const TypeParam m;
+    std::mt19937_64 rng{4};  // NOLINT(cert-msc51-cpp)
+    auto values = get_test_values(m);
+    for (size_t i = 0; i < 100; ++i)
+    {
+        const auto x = m.to_internal(random_value(m, rng, i));
+        const auto y = m.to_internal(random_value(m, rng, i + 1));
+        const auto xo = TypeParam::other_internal(x);
+        const auto yo = TypeParam::other_internal(y);
+        ASSERT_TRUE(TypeParam::is_internal(xo));
+        ASSERT_EQ(m.reduce(xo), x);
+        EXPECT_EQ(m.from_internal(xo), m.from_internal(x));
+        EXPECT_EQ(m.reduce(m.add(xo, yo)), m.reduce(m.add(x, y)));
+        EXPECT_EQ(m.reduce(m.sub(xo, yo)), m.reduce(m.sub(x, y)));
+        EXPECT_EQ(m.reduce(m.sub(xo, y)), m.reduce(m.sub(x, yo)));
+        EXPECT_EQ(m.reduce(m.mul(xo, yo)), m.reduce(m.mul(x, y)));
+        EXPECT_EQ(m.reduce(m.sqr(xo)), m.reduce(m.sqr(x)));
+        EXPECT_EQ(m.inv(xo), m.inv(x));
+    }
+    for (const auto& v : values)
+    {
+        const auto x = m.to_internal(v);
+        const auto xo = TypeParam::other_internal(x);
+        EXPECT_EQ(m.reduce(m.mul(xo, xo)), m.reduce(m.mul(x, x)));
+        EXPECT_EQ(m.reduce(m.sqr(xo)), m.reduce(m.sqr(x)));
     }
 }
 
