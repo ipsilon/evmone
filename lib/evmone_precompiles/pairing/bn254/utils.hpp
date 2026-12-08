@@ -48,8 +48,8 @@ inline constexpr std::array<std::array<Fq2T<F>, 5>, 3> FROBENIUS_COEFFS = {{
 template <typename F>
 constexpr bool is_on_twisted_curve(const ecc::AffinePoint<E2T<F>>& p) noexcept
 {
-    const auto x3 = p.x * p.x * p.x;
-    const auto y2 = p.y * p.y;
+    const auto x3 = sqr(p.x) * p.x;
+    const auto y2 = sqr(p.y);
 
     return y2 == x3 + E2T<F>::B;
 }
@@ -136,15 +136,15 @@ constexpr Line<F> dbl_with_line(ProjPoint<F>& T) noexcept
     const auto& [x, y, z] = T;
 
     const auto xy = x * y;
-    const auto b = y * y;
-    const auto c = z * z;
+    const auto b = sqr(y);
+    const auto c = sqr(z);
     const auto e = E2T<F>::B * (c + c + c);  // 3b'z²
     const auto f = e + e + e;                // 9b'z²
     const auto y_plus_z = y + z;
-    const auto h = y_plus_z * y_plus_z - (b + c);  // 2yz
-    const auto j = x * x;
+    const auto h = sqr(y_plus_z) - (b + c);  // 2yz
+    const auto j = sqr(x);
     const auto g = b + f;
-    const auto ee = e * e;
+    const auto ee = sqr(e);
     const auto ee2 = ee + ee;
     const auto ee4 = ee2 + ee2;
     const auto bh = b * h;
@@ -152,7 +152,7 @@ constexpr Line<F> dbl_with_line(ProjPoint<F>& T) noexcept
 
     // The paper's 2T is scaled by 4 to avoid its halvings of x·y and y² + 9b'z².
     const Line<F> line{-h, j + j + j, e - b};
-    T = {(xy + xy) * (b - f), g * g - (ee4 + ee4 + ee4), bh2 + bh2};
+    T = {(xy + xy) * (b - f), sqr(g) - (ee4 + ee4 + ee4), bh2 + bh2};
     return line;
 }
 
@@ -175,8 +175,8 @@ constexpr Line<F> add_with_line(ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>&
 
     const Line<F> line{lambda, -theta, theta * x2 - lambda * y2};
 
-    const auto c = theta * theta;
-    const auto d = lambda * lambda;
+    const auto c = sqr(theta);
+    const auto d = sqr(lambda);
     const auto e = lambda * d;  // λ³
     const auto g = x1 * d;
     const auto h = e + z1 * c - (g + g);
@@ -187,7 +187,7 @@ constexpr Line<F> add_with_line(ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>&
 
 /// Computes f^2 for f in Fq12. For more ref https://eprint.iacr.org/2010/354.pdf Algorithm 22
 template <typename F>
-[[nodiscard]] constexpr Fq12T<F> square(const Fq12T<F>& f) noexcept
+[[nodiscard]] constexpr Fq12T<F> sqr(const Fq12T<F>& f) noexcept
 {
     // (a0 + a1·w)² = (a0² + γ·a1²) + 2·a0·a1·w, where γ = w² = v,
     // and a0² + γ·a1² = (a0 − a1)·(a0 − γ·a1) + a0·a1 + γ·a0·a1.
@@ -207,12 +207,11 @@ constexpr std::pair<Fq2T<F>, Fq2T<F>> fq4_square(const std::pair<Fq2T<F>, Fq2T<F
 {
     const auto& [a0, a1] = a;
 
-    const auto t0 = a0 * a0;
-    const auto t1 = a1 * a1;
+    const auto t0 = sqr(a0);
+    const auto t1 = sqr(a1);
 
     const auto c0 = t1 * ksi + t0;
-    auto c1 = a0 + a1;
-    c1 = c1 * c1 - t0 - t1;
+    const auto c1 = sqr(a0 + a1) - t0 - t1;
 
     return {c0, c1};
 }

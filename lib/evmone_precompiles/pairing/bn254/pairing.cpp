@@ -123,7 +123,7 @@ std::optional<Fq12T<F>> multi_miller_loop(
     {
         // The f <- f^2 * line recurrence is multiplicative over the pairs, so a single
         // accumulator serves them all: one squaring per iteration instead of one per pair.
-        f = square(f);
+        f = sqr(f);
 
         for (auto& [x, y, q, T] : ps)
         {

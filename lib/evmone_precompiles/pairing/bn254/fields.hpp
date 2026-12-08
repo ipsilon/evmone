@@ -133,8 +133,8 @@ Fq2T<F> inverse(const Fq2T<F>& f) noexcept
 {
     const auto& [a0, a1] = f;
 
-    auto t0 = a0 * a0;
-    auto t1 = a1 * a1;
+    auto t0 = sqr(a0);
+    auto t1 = sqr(a1);
 
     t0 = t0 + t1;
     t1 = t0.inv();
@@ -151,9 +151,9 @@ Fq6T<F> inverse(const Fq6T<F>& f) noexcept
 {
     const auto& [a0, a1, a2] = f;
 
-    const auto t0 = a0 * a0;
-    const auto t1 = a1 * a1;
-    const auto t2 = a2 * a2;
+    const auto t0 = sqr(a0);
+    const auto t1 = sqr(a1);
+    const auto t2 = sqr(a2);
 
     const auto t3 = a0 * a1;
     const auto t4 = a0 * a2;
