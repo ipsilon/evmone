@@ -221,7 +221,7 @@ std::optional<bool> check_pairs(std::span<const std::pair<AffinePoint, ExtPoint>
 
 #ifdef __x86_64__
 /// The base field with the multiplication kernel inlined. Requires the BMI2 and ADX instructions.
-using FqAdx = ecc::FieldElement<Curve::FpSpec, ModArithAdx<Curve::FpSpec::ORDER>>;
+using FqAdx = WithAdx<Curve>::Fp;
 #endif
 }  // namespace
 

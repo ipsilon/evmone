@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "ecc.hpp"
 #include "modarith.hpp"
 
 #ifdef __x86_64__
@@ -1132,6 +1133,16 @@ public:
         else
             return ModArith::inv(x);
     }
+};
+
+/// The curve C with the field multiplication kernels inlined. Requires the BMI2 and ADX
+/// instructions. Derive the curve type of a source file from it in an anonymous namespace: the
+/// curve functions instantiated for WithAdx<C> itself have vague linkage, and the compilers inline
+/// much less of them.
+template <typename C>
+struct WithAdx : C
+{
+    using Fp = ecc::FieldElement<typename C::FpSpec, ModArithAdx<C::FpSpec::ORDER>>;
 };
 }  // namespace evmone::crypto
 #endif

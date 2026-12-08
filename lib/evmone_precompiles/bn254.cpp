@@ -20,11 +20,8 @@ bool validate(const AffinePoint& pt) noexcept
 namespace
 {
 #ifdef __x86_64__
-/// The curve with the field multiplication kernel inlined. Requires the BMI2 and ADX instructions.
-struct CurveAdx : Curve
-{
-    using Fp = ecc::FieldElement<FpSpec, ModArithAdx<FpSpec::ORDER>>;
-};
+struct CurveAdx : WithAdx<Curve>
+{};
 #endif
 
 /// Computes [c]P with the field arithmetic of the curve C: Curve or CurveAdx.

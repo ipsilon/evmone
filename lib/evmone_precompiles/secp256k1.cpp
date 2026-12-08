@@ -526,11 +526,8 @@ constexpr std::array<AffinePoint, 256> G_MULTIPLES{{
 }};
 
 #ifdef __x86_64__
-/// The curve with the field multiplication kernel inlined. Requires the BMI2 and ADX instructions.
-struct CurveAdx : Curve
-{
-    using Fp = ecc::FieldElement<FpSpec, ModArithAdx<FpSpec::ORDER>>;
-};
+struct CurveAdx : WithAdx<Curve>
+{};
 
 /// The G_MULTIPLES of CurveAdx.
 constexpr auto G_MULTIPLES_ADX =
