@@ -4,6 +4,7 @@
 #pragma once
 
 #include <evmc/evmc.hpp>
+#include <evmone/evmone.hpp>
 
 namespace evmone::state
 {
@@ -31,10 +32,9 @@ enum class PrecompileId : uint8_t
 };
 
 /// Checks if the address @p addr is considered a precompiled contract in the revision @p rev.
-bool is_precompile(evmc_revision rev, const evmc::address& addr) noexcept;
+bool is_precompile(Revision rev, const evmc::address& addr) noexcept;
 
 /// Executes the message to a precompiled contract (msg.code_address must be a precompile).
 /// The output of the result is in @p output, which grows as needed.
-evmc::Result call_precompile(
-    evmc_revision rev, const evmc_message& msg, evmc::bytes& output) noexcept;
+evmc::Result call_precompile(Revision rev, const evmc_message& msg, evmc::bytes& output) noexcept;
 }  // namespace evmone::state

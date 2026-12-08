@@ -52,7 +52,7 @@ void state_transition::TearDown()
 {
     // Validation:
 
-    if (rev < EVMC_LONDON)
+    if (rev < Revision::LONDON)
     {
         ASSERT_EQ(block.base_fee, 0);
         ASSERT_EQ(tx.type, state::Transaction::Type::legacy);
@@ -75,7 +75,7 @@ void state_transition::TearDown()
     if (trace)
         trace_capture.emplace();
 
-    // After EVMC_PRAGUE, get_blob_params will not work like that without a blob schedule.
+    // After Prague, get_blob_params will not work like that without a blob schedule.
     // TODO: add a blob schedule to use with state_transition tests, should they be added.
     const auto res = test::transition(state, block, block_hashes, tx, rev, selected_vm, *vm_ctx,
         block.gas_limit, block.gas_limit,

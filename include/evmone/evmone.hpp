@@ -4,6 +4,7 @@
 #pragma once
 
 #include <evmc/utils.h>
+#include <cstdint>
 #include <memory>
 
 namespace evmone
@@ -141,6 +142,9 @@ enum class Revision : uint32_t
 
     /// The features not scheduled for a fork yet.
     EXPERIMENTAL = 15,
+
+    /// The last revision.
+    MAX = EXPERIMENTAL,
 };
 
 class VMContext;

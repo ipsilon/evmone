@@ -31,7 +31,7 @@ namespace
 /// Validates block-level validity unrelated to individual transactions.
 ///
 /// Returns an empty error_code if the block is valid, otherwise the specific validation error.
-std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
+std::error_code validate_block(Revision rev, state::BlobParams blob_params,
     const TestBlock& test_block, const BlockHeader* parent_header, bool parent_has_ommers) noexcept
 {
     using namespace state;
@@ -71,7 +71,7 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
             test_block.block_info.timestamp, test_block.block_info.number, rev))
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
-    if (rev >= EVMC_PARIS && !test_block.block_info.ommers.empty())
+    if (rev >= Revision::PARIS && !test_block.block_info.ommers.empty())
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
     for (const auto& ommer : test_block.block_info.ommers)
@@ -85,7 +85,7 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
     if (test_block.block_info.extra_data.size() > 32)
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
-    if (rev >= EVMC_LONDON)
+    if (rev >= Revision::LONDON)
     {
         const auto calculated_base_fee = calc_base_fee(
             parent_header->gas_limit, parent_header->gas_used, parent_header->base_fee_per_gas);
@@ -93,7 +93,7 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
             return make_error_code(INVALID_BASEFEE_PER_GAS);
     }
 
-    if (rev >= EVMC_CANCUN)
+    if (rev >= Revision::CANCUN)
     {
         // `excess_blob_gas` and `blob_gas_used` mandatory after Cancun and invalid before.
         if (!test_block.block_info.excess_blob_gas.has_value() ||
@@ -106,8 +106,7 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
         const auto parent_blob_base_fee =
             compute_blob_gas_price(blob_params, parent_header->excess_blob_gas.value_or(0));
         if (*test_block.block_info.excess_blob_gas !=
-            calc_excess_blob_gas(to_revision(rev), blob_params,
-                parent_header->blob_gas_used.value_or(0),
+            calc_excess_blob_gas(rev, blob_params, parent_header->blob_gas_used.value_or(0),
                 parent_header->excess_blob_gas.value_or(0), parent_header->base_fee_per_gas,
                 parent_blob_base_fee))
             return make_error_code(INCORRECT_EXCESS_BLOB_GAS);
@@ -120,22 +119,22 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
     }
 
     // `slot_number` is mandatory from Amsterdam and invalid before (EIP-7843).
-    if (test_block.block_info.slot_number.has_value() != (rev >= EVMC_AMSTERDAM))
+    if (test_block.block_info.slot_number.has_value() != (rev >= Revision::AMSTERDAM))
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
     // Block is invalid if some of the withdrawal fields failed to be parsed.
     if (!test_block.withdrawals_parse_success)
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
-    if (rev >= EVMC_OSAKA && test_block.rlp.size() > MAX_RLP_BLOCK_SIZE)
+    if (rev >= Revision::OSAKA && test_block.rlp.size() > MAX_RLP_BLOCK_SIZE)
         return make_error_code(RLP_BLOCK_LIMIT_EXCEEDED);
 
     // The block access list hash is required from Amsterdam (EIP-7928). Before, the field is not
     // in the header the block hash commits to.
     const auto has_bal_hash = test_block.expected_block_header.block_access_list_hash.has_value();
-    if (rev >= EVMC_AMSTERDAM && !has_bal_hash)
+    if (rev >= Revision::AMSTERDAM && !has_bal_hash)
         return make_error_code(INVALID_BAL_HASH);
-    if (rev < EVMC_AMSTERDAM && has_bal_hash)
+    if (rev < Revision::AMSTERDAM && has_bal_hash)
         return make_error_code(INVALID_BLOCK_HASH);
 
     return {};
@@ -185,13 +184,13 @@ void check_transactions_round_trip(bytes_view block_rlp, TestReport& report)
     }
 }
 
-std::optional<uint64_t> mining_reward(evmc_revision rev) noexcept
+std::optional<uint64_t> mining_reward(Revision rev) noexcept
 {
-    if (rev < EVMC_BYZANTIUM)
+    if (rev < Revision::BYZANTIUM)
         return 5'000000000'000000000;
-    if (rev < EVMC_PETERSBURG)
+    if (rev < Revision::PETERSBURG)
         return 3'000000000'000000000;
-    if (rev < EVMC_PARIS)
+    if (rev < Revision::PARIS)
         return 2'000000000'000000000;
     return std::nullopt;
 }
@@ -240,7 +239,7 @@ void run_blockchain_test(
     report.check_eq(
         "genesis receipts root", test.genesis_block_header.receipts_root, state::EMPTY_MPT_HASH);
     report.check_eq("genesis withdrawals root", test.genesis_block_header.withdrawal_root,
-        rev_schedule.get_revision(test.genesis_block_header.timestamp) >= EVMC_SHANGHAI ?
+        rev_schedule.get_revision(test.genesis_block_header.timestamp) >= Revision::SHANGHAI ?
             state::EMPTY_MPT_HASH :
             bytes32{});
     report.check_eq("genesis logs bloom", bytes_view{test.genesis_block_header.logs_bloom},
@@ -342,7 +341,7 @@ void run_blockchain_test(
                 static_cast<int64_t>(bi.blob_gas_used.value_or(0)));
             report.check_eq("state root", state_root, test_block.expected_block_header.state_root);
 
-            if (rev >= EVMC_SHANGHAI)
+            if (rev >= Revision::SHANGHAI)
             {
                 report.check_eq("withdrawals root",
                     state::mpt_hash(test_block.block_info.withdrawals),
@@ -353,7 +352,7 @@ void run_blockchain_test(
                 test_block.expected_block_header.transactions_root);
             report.check_eq("receipts root", state::mpt_hash(res.receipts),
                 test_block.expected_block_header.receipts_root);
-            if (rev >= EVMC_PRAGUE)
+            if (rev >= Revision::PRAGUE)
             {
                 report.check_eq("requests hash", calculate_requests_hash(res.requests),
                     test_block.expected_block_header.requests_hash);
@@ -361,7 +360,7 @@ void run_blockchain_test(
             report.check_eq("gas used", res.gas_used, test_block.expected_block_header.gas_used);
             report.check_eq("logs bloom", bytes_view{res.bloom},
                 bytes_view{test_block.expected_block_header.logs_bloom});
-            if (rev >= EVMC_AMSTERDAM)
+            if (rev >= Revision::AMSTERDAM)
             {
                 report.check_eq("block access list hash", res.block_access_list.hash(),
                     *test_block.expected_block_header.block_access_list_hash);
@@ -457,8 +456,8 @@ void run_blockchain_test(
                 continue;
             }
 
-            if (rev >= EVMC_SHANGHAI && state::mpt_hash(test_block.block_info.withdrawals) !=
-                                            test_block.expected_block_header.withdrawal_root)
+            if (rev >= Revision::SHANGHAI && state::mpt_hash(test_block.block_info.withdrawals) !=
+                                                 test_block.expected_block_header.withdrawal_root)
             {
                 expect_fixture_names("BlockException.INVALID_WITHDRAWALS_ROOT");
                 continue;
@@ -474,8 +473,8 @@ void run_blockchain_test(
                 expect_fixture_names("BlockException.INVALID_RECEIPTS_ROOT");
                 continue;
             }
-            if (rev >= EVMC_PRAGUE && calculate_requests_hash(res.requests) !=
-                                          test_block.expected_block_header.requests_hash)
+            if (rev >= Revision::PRAGUE && calculate_requests_hash(res.requests) !=
+                                               test_block.expected_block_header.requests_hash)
             {
                 expect_fixture_names("BlockException.INVALID_REQUESTS");
                 continue;
@@ -492,7 +491,7 @@ void run_blockchain_test(
                 expect_fixture_names("BlockException.INVALID_LOG_BLOOM");
                 continue;
             }
-            if (rev >= EVMC_AMSTERDAM)
+            if (rev >= Revision::AMSTERDAM)
             {
                 if (res.block_access_list.exceeds_gas_limit(static_cast<uint64_t>(bi.gas_limit)))
                 {

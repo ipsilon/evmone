@@ -90,7 +90,7 @@ protected:
     };
 
 
-    evmc_revision rev = EVMC_SHANGHAI;
+    Revision rev = Revision::SHANGHAI;
     uint64_t block_reward = 0;
     BlockInfo block{
         .number = 1,  // Some EVMs don't like blocks with number 0.

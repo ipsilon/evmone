@@ -64,7 +64,7 @@ struct StateTransitionTest
             std::optional<bytes> txbytes;
         };
 
-        evmc_revision rev;
+        Revision rev;
         std::vector<Expectation> expectations;
         state::BlockInfo block;
     };
@@ -106,7 +106,7 @@ template <>
 bytes from_json<bytes>(const json::json& j);
 
 state::BlockInfo from_json_with_rev(
-    const json::json& j, evmc_revision rev, state::BlobParams blob_params);
+    const json::json& j, Revision rev, state::BlobParams blob_params);
 
 template <>
 TestBlockHashes from_json<TestBlockHashes>(const json::json& j);
@@ -158,7 +158,7 @@ json::json to_json(const state::StateDiff& diff);
 
 /// Export the state test to JSON format.
 json::json to_state_test(std::string_view test_name, const state::BlockInfo& block,
-    state::Transaction& tx, const TestState& pre, evmc_revision rev,
+    state::Transaction& tx, const TestState& pre, Revision rev,
     const std::variant<state::TransactionReceipt, std::error_code>& res, const TestState& post);
 
 std::vector<StateTransitionTest> load_state_tests(std::istream& input);
@@ -168,7 +168,7 @@ StateTransitionTest make_state_test(const std::string& name, const json::json& j
 
 /// Validates the invariants of the Ethereum state (e.g. no zero-value storage entries).
 /// Throws std::invalid_argument exception.
-void validate_state(const TestState& state, evmc_revision rev);
+void validate_state(const TestState& state, Revision rev);
 
 /// What run_state_test() reports besides the failures, and where.
 struct StateTestOptions

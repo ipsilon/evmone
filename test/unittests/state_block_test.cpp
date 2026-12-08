@@ -6,6 +6,7 @@
 #include <test/state/state.hpp>
 #include <test/utils/blob_schedule.hpp>
 
+using namespace evmone;
 using namespace evmone::state;
 using namespace evmone::test;
 using namespace intx::literals;
@@ -14,7 +15,7 @@ TEST(state_block, blob_gas_price)
 {
     static constexpr uint64_t TARGET_BLOB_GAS_PER_BLOCK_CANCUN = 0x60000;
 
-    const auto blob_params = get_blob_params(EVMC_CANCUN);
+    const auto blob_params = get_blob_params(Revision::CANCUN);
     EXPECT_EQ(compute_blob_gas_price(blob_params, 0), 1);
     EXPECT_EQ(compute_blob_gas_price(blob_params, 1), 1);
     EXPECT_EQ(compute_blob_gas_price(blob_params, TARGET_BLOB_GAS_PER_BLOCK_CANCUN), 1);
@@ -33,7 +34,7 @@ TEST(state_block, blob_gas_price_prague)
 {
     static constexpr uint64_t TARGET_BLOB_GAS_PER_BLOCK_PRAGUE = 0xc0000;
 
-    const auto blob_params = get_blob_params(EVMC_PRAGUE);
+    const auto blob_params = get_blob_params(Revision::PRAGUE);
     EXPECT_EQ(compute_blob_gas_price(blob_params, 0), 1);
     EXPECT_EQ(compute_blob_gas_price(blob_params, 1), 1);
     EXPECT_EQ(compute_blob_gas_price(blob_params, TARGET_BLOB_GAS_PER_BLOCK_PRAGUE), 1);

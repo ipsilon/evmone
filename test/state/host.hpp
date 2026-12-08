@@ -14,7 +14,7 @@ using evmc::uint256be;
 
 class Host : public evmc::Host
 {
-    evmc_revision m_rev;
+    Revision m_rev;
     evmc::VM& m_vm;
     VMContext& m_vm_ctx;
     State& m_state;
@@ -24,7 +24,7 @@ class Host : public evmc::Host
     std::vector<Log> m_logs;
 
 public:
-    Host(evmc_revision rev, evmc::VM& vm, VMContext& vm_ctx, State& state, const BlockInfo& block,
+    Host(Revision rev, evmc::VM& vm, VMContext& vm_ctx, State& state, const BlockInfo& block,
         const BlockHashes& block_hashes, const Transaction& tx) noexcept
       : m_rev{rev},
         m_vm{vm},

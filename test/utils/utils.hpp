@@ -5,8 +5,18 @@
 
 #include <evmc/evmc.hpp>
 #include <evmc/hex.hpp>
+#include <evmone/evmone.hpp>
 #include <intx/intx.hpp>
 #include <algorithm>
+
+namespace evmone
+{
+/// Returns the name of @p rev.
+std::string_view to_string(Revision rev) noexcept;
+
+/// Writes the name of @p rev to @p os.
+std::ostream& operator<<(std::ostream& os, Revision rev);
+}  // namespace evmone
 
 namespace evmone::test
 {
@@ -20,23 +30,23 @@ using evmc::hex;
 struct RevisionSchedule
 {
     /// The revision of the first block.
-    evmc_revision genesis_rev = EVMC_FRONTIER;
+    Revision genesis_rev = Revision::FRONTIER;
 
     /// The final revision to transition to.
-    evmc_revision final_rev = genesis_rev;
+    Revision final_rev = genesis_rev;
 
     /// The timestamp of the transition to the final revision.
     int64_t transition_time = 0;
 
     /// Returns the specific revision for the given timestamp.
-    [[nodiscard]] evmc_revision get_revision(int64_t timestamp) const noexcept
+    [[nodiscard]] Revision get_revision(int64_t timestamp) const noexcept
     {
         return timestamp >= transition_time ? final_rev : genesis_rev;
     }
 };
 
 /// Translates tests fork name to EVM revision
-evmc_revision to_rev(std::string_view s);
+Revision to_rev(std::string_view s);
 
 /// Translates tests fork name to the EVM revision schedule.
 RevisionSchedule to_rev_schedule(std::string_view s);

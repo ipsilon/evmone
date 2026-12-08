@@ -207,7 +207,7 @@ int main(int argc, const char* const* argv) noexcept
 
         std::string code_arg;
         int64_t gas = 1000000;
-        auto rev = EVMC_LATEST_STABLE_REVISION;
+        auto rev = evmone::Revision::OSAKA;
         std::string input_arg;
         auto create = false;
         auto bench = false;
@@ -233,7 +233,7 @@ int main(int argc, const char* const* argv) noexcept
             .add_option_function<std::string>(
                 "--rev", [&rev](const std::string& name) { rev = evmone::test::to_rev(name); },
                 "EVM revision name")
-            ->default_str(evmc::to_string(rev));
+            ->default_str(std::string{evmone::to_string(rev)});
         run_cmd.add_option("--input", input_arg, "Input bytes")->check(HexOrFile);
         run_cmd.add_flag("--create", create,
             "Create new contract out of the code and then execute this contract with the input");

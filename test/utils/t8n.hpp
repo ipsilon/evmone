@@ -14,7 +14,7 @@ namespace evmone::tooling
 /// Arguments for t8n(). Streams are non-owning; the caller manages lifetime.
 struct T8NArgs
 {
-    evmc_revision rev = {};
+    Revision rev = {};
     uint64_t chain_id = 1;
     std::optional<uint64_t> block_reward;
     bool pre_state_only = false;
