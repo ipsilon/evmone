@@ -381,8 +381,14 @@ constexpr unsigned window_width(size_t exp_bits) noexcept
     return MAX_WINDOW_WIDTH;
 }
 
+/// The number of scratch words of modexp_odd() for the modulus of n words and the base of b words.
+constexpr size_t modexp_odd_scratch_size(size_t n, size_t b) noexcept
+{
+    return (MAX_PRECOMPUTED + 3) * n + 3 * b + 2;
+}
+
 /// Computes result[] = base[]^exp % mod[] for odd mod[] (mod[0] % 2 != 0).
-/// Scratch space required: (MAX_PRECOMPUTED + 3)*mod.size() + 3*base.size() + 2 words.
+/// Scratch space required: modexp_odd_scratch_size(mod.size(), base.size()) words.
 void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Exponent exp,
     std::span<const uint64_t> mod, std::span<uint64_t> scratch) noexcept
 {
@@ -402,7 +408,7 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     //       | rem_scratch[2*n + 2*base.size() + 2].
     // u and rem_scratch are dead after the to-Montgomery conversion; u's first n words are
     // then reused as the exponentiation double-buffer.
-    assert(scratch.size() >= (MAX_PRECOMPUTED + 3) * n + 3 * base.size() + 2);
+    assert(scratch.size() >= modexp_odd_scratch_size(n, base.size()));
     const auto u = scratch.subspan(0, n + base.size());
     const auto table = scratch.subspan(n + base.size(), MAX_PRECOMPUTED * n);
     const auto base_mont = table.first(n);
@@ -696,11 +702,11 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
 
     // Bump allocator for all working memory (values + scratch).
     // Stack buffer covers inputs up to the EIP-7823 limit (1024 bytes).
-    // Capacity: values[b+2m] + op scratch[(MAX_PRECOMPUTED+3)m+3b+2] + CRT[m+2]
-    //           = 4b + (MAX_PRECOMPUTED+6)m + 4 words.
+    // Capacity: values[b+2m] + op scratch of modexp_odd() + CRT[m+2] words.
     // The worst case is an even modulus with 1 trailing zero bit (odd_size=m, pow2_size=1).
     static constexpr size_t MAX_SIZE = 1024 / sizeof(uint64_t);  // EIP-7823
-    static constexpr size_t STACK_CAPACITY = 4 * MAX_SIZE + (6 + MAX_PRECOMPUTED) * MAX_SIZE + 4;
+    static constexpr size_t STACK_CAPACITY =
+        3 * MAX_SIZE + modexp_odd_scratch_size(MAX_SIZE, MAX_SIZE) + MAX_SIZE + 2;
     alignas(uint64_t) std::byte stack_buf[STACK_CAPACITY * sizeof(uint64_t)];
     std::pmr::monotonic_buffer_resource pool{stack_buf, sizeof(stack_buf)};
     std::pmr::polymorphic_allocator<uint64_t> alloc{&pool};
@@ -745,7 +751,7 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
 
         // Allocate operation scratch (dead after each call, reused sequentially).
         const size_t odd_scratch =
-            !odd_is_trivial ? (MAX_PRECOMPUTED + 3) * odd_size + 3 * base.size() + 2 : 0;
+            !odd_is_trivial ? modexp_odd_scratch_size(odd_size, base.size()) : 0;
         const size_t pow2_scratch = !pow2_is_trivial ? pow2_size : 0;
         const size_t inv_scratch = need_crt ? 2 * pow2_size : 0;
         const size_t op_scratch_size = std::max({odd_scratch, pow2_scratch, inv_scratch});
