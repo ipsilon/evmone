@@ -49,16 +49,16 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
     if (!ecc::is_on_curve(Q))
         return false;
 
-    static constexpr ModArith n{C::ORDER};
+    using Fr = C::Fr;
 
     // 3. Let z be the Lₙ leftmost bits of e = HASH(m).
     static_assert(C::ORDER > 1_u256 << 255);
-    const auto z = intx::be::load<uint256>(h.bytes);
+    const Fr z{intx::be::load<uint256>(h.bytes)};
 
     // 4. Calculate u₁ = zs⁻¹ mod n and u₂ = rs⁻¹ mod n.
-    const auto s_inv = n.inv(n.to_internal(s));
-    const auto u1 = n.from_internal(n.mul(n.to_internal(z), s_inv));
-    const auto u2 = n.from_internal(n.mul(n.to_internal(r), s_inv));
+    const auto s_inv = Fr{s}.inv();
+    const auto u1 = (z * s_inv).value();
+    const auto u2 = (Fr{r} * s_inv).value();
 
     // 5. Calculate the curve point R = (x₁, y₁) = u₁×G + u₂×Q.
     const auto R = msm(u1, g_multiples<C>(), u2, Q);

@@ -14,10 +14,6 @@ struct Curve
 {
     using uint_type = uint256;
 
-    /// The secp256r1 curve group order (N).
-    static constexpr auto ORDER =
-        0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551_u256;
-
     struct FpSpec
     {
         /// The field prime number (P).
@@ -26,7 +22,16 @@ struct Curve
     };
     using Fp = ecc::FieldElement<FpSpec>;
 
+    struct FrSpec
+    {
+        /// The secp256r1 curve group order (N).
+        static constexpr auto ORDER =
+            0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551_u256;
+    };
+    using Fr = ecc::FieldElement<FrSpec>;
+
     static constexpr auto& FIELD_PRIME = Fp::ORDER;
+    static constexpr auto& ORDER = Fr::ORDER;
 
     static constexpr auto A = Fp::ORDER - 3;
 
