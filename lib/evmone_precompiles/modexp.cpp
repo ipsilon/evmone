@@ -268,28 +268,11 @@ void rem(std::span<uint64_t> r, std::span<const uint64_t> u, std::span<const uin
     auto un = scratch.subspan(0, u.size() + 1);
     const auto dn = scratch.subspan(u.size() + 1, d.size());
 
-    // Normalize: left-shift both u and d so that the MSB of d's top word is set.
+    // Normalize: left-shift both u and d so that the MSB of d's top word is set. The extra top
+    // word of un receives the bits shifted out of u.
     const auto shift = static_cast<unsigned>(std::countl_zero(d.back()));
-
-    un.back() = 0;  // Only the extra top word needs zeroing; the rest is set by normalization.
-
-    if (shift != 0)
-    {
-        for (size_t i = d.size() - 1; i != 0; --i)
-            dn[i] = (d[i] << shift) | (d[i - 1] >> (64 - shift));
-        dn[0] = d[0] << shift;
-
-        // Normalize numerator into un.
-        un[u.size()] = u.back() >> (64 - shift);
-        for (size_t i = u.size() - 1; i != 0; --i)
-            un[i] = (u[i] << shift) | (u[i - 1] >> (64 - shift));
-        un[0] = u[0] << shift;
-    }
-    else
-    {
-        std::ranges::copy(d, dn.begin());
-        std::ranges::copy(u, un.begin());
-    }
+    intx::shl(dn, d, shift);
+    intx::shl(un, u, shift);
 
     // Shrink off the extra top word if it is not significant for the normalized numerator.
     if (un.back() == 0 && un[un.size() - 2] < dn.back())
@@ -302,8 +285,7 @@ void rem(std::span<uint64_t> r, std::span<const uint64_t> u, std::span<const uin
         w = ~w;
     udivrem_knuth(un, dn);
 
-    assert(shift < 64);  // Normalization shift is sub-word.
-    shr(r.first(dn.size()), un.first(dn.size()), shift);
+    intx::shr(r.first(dn.size()), un.first(dn.size()), shift);
     std::ranges::fill(r.subspan(dn.size()), uint64_t{0});
 }
 
