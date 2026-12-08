@@ -144,8 +144,9 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(const intx::uint256& x,
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_sparse;
 #endif
 
-/// Reduces the value s + carry⋅2^(64N) of the N words of s below mod by subtracting mod if it is
-/// at least mod, word by word, I being the word indices. Requires the value below 2⋅mod.
+/// Subtracts mod from the value s + carry⋅2^(64N) of the N words of s if it is at least mod, word
+/// by word, I being the word indices. Requires the value below mod + 2^(64N). The result is below
+/// 2^(64N), and below mod if the value is below 2⋅mod.
 template <typename UintT, typename Words, size_t... I>
 [[gnu::always_inline]] constexpr UintT final_sub(
     const Words& s, bool carry, const UintT& mod, std::index_sequence<I...>) noexcept
@@ -160,7 +161,7 @@ template <typename UintT, typename Words, size_t... I>
     return UintT{(d[I] ^ ((s[I] ^ d[I]) & mask))...};
 }
 
-/// Reduces the value t + carry⋅R below mod for R = 2^(64⋅N) of N-word UintT, as final_sub() above.
+/// Subtracts mod from the value t + carry⋅R for R = 2^(64⋅N) of N-word UintT, as final_sub() above.
 template <typename UintT>
 [[gnu::always_inline]] constexpr UintT final_sub(
     const UintT& t, bool carry, const UintT& mod) noexcept
@@ -762,8 +763,9 @@ public:
 /// (x0 + x1⋅u)⋅(y0 + y1⋅u) for u² = −1, of values in the internal form of the arithmetic fp, with
 /// one Montgomery reduction per coefficient. The method is Algorithm 2 with Option 2 from
 /// D. F. Aranha et al., "Faster Explicit Formulas for Computing Pairings over Ordinary Curves",
-/// ePrint 2010/526. Requires the modulus M < 2²⁵⁴ and the values below 2M. The results may alias
-/// the arguments.
+/// ePrint 2010/526. Requires the modulus M < 2²⁵⁴ and the values in the internal range of fp:
+/// below M, or below 2M for a lazy arithmetic. The results are in the same range and may alias the
+/// arguments.
 template <typename A>
 [[gnu::always_inline]] constexpr void mul_complex(const A& fp, intx::uint256& r0, intx::uint256& r1,
     const intx::uint256& x0, const intx::uint256& x1, const intx::uint256& y0,

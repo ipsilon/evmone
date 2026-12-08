@@ -155,7 +155,8 @@ namespace adx_rows
     "cmovncq %[d2], %[r2]\n\t"                \
     "cmovncq %[d3], %[r3]"
 
-/// Reduces r0..r3 with the carry word c to below m. Requires r < 2m.
+/// Subtracts m from r0..r3 with the carry word c if that does not borrow. Requires r < 2²⁵⁶ + m.
+/// The result is below 2²⁵⁶, and below m for r < 2m.
 [[gnu::always_inline]] inline void final_sub(uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3,
     uint64_t c, const intx::uint256& m) noexcept
 {
@@ -297,8 +298,8 @@ namespace adx_rows
     return {t4, t5, t0, t1};
 }
 
-/// Computes mul_mont_256_generic() for m < 2²⁵⁵. With Lazy, skips the final subtraction: for x and
-/// y below 2m and m < 2²⁵⁴ the result is below 2m.
+/// Computes mul_mont_256_generic() for m < 2²⁵⁵ and x ≤ 2²⁵⁶ − m. With Lazy, skips the final
+/// subtraction: for x and y below 2m and m < 2²⁵⁴ the result is below 2m.
 template <bool Lazy = false>
 [[gnu::always_inline]] inline intx::uint256 mul_sparse(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
@@ -647,8 +648,8 @@ using adx::Wide;
 // clang-format on
 
 /// Sets the high half of t to (T + Q⋅m) / 2²⁵⁶ for the product T = t and the Q with
-/// T + Q⋅m ≡ 0 mod 2²⁵⁶, by four reduction rows. Requires T < m⋅2²⁵⁶, m < 2²⁵⁴ and
-/// m_inv = −m⁻¹ mod 2⁶⁴. The result is below 2m.
+/// T + Q⋅m ≡ 0 mod 2²⁵⁶, by four reduction rows. Requires T < 2m⋅2²⁵⁶, m < 2²⁵⁴ and
+/// m_inv = −m⁻¹ mod 2⁶⁴. The result is below 2m for T < m⋅2²⁵⁶, otherwise below 3m.
 [[gnu::always_inline]] inline void reduce(
     Wide& t, const intx::uint256& m, const uint64_t& m_inv) noexcept
 {
@@ -706,7 +707,8 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
     const intx::uint256& x, const intx::uint256& y) noexcept
 {
     // For the carry of x + y, s = x + y − 2²⁵⁶ is congruent to s − p. Subtracting p does not
-    // borrow only if s ≥ p: then subtracting p again gives s − 2p + 2²⁵⁶ in [0, 2²⁵⁶ − p).
+    // borrow only if s ≥ p: then subtracting p again gives s − 2p + 2²⁵⁶ in [2²⁵⁶ − p,
+    // 2(2²⁵⁶ − p)), so below 2²⁵⁶.
     uint64_t s0 = x[0];
     uint64_t s1 = x[1];
     uint64_t s2 = x[2];
