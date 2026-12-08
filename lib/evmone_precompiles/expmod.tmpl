@@ -1,7 +1,8 @@
 {{- $exponent := "" -}}
 {{- range $exponent = $.Chain }}{{ end -}}
 
-uint256 expmod_(const ModArith<uint256>& m, const uint256& x) noexcept
+template <typename C>
+typename C::Fp expmod_(const typename C::Fp& x) noexcept
 {
     // Computes modular exponentiation
     // x^{{ printf "%#x" $exponent }}
@@ -15,29 +16,29 @@ uint256 expmod_(const ModArith<uint256>& m, const uint256& x) noexcept
     {{- end }}
 
     // Allocate Temporaries.
-    uint256 z;
+    typename C::Fp z;
     {{- range .Program.Temporaries }}
-    uint256 {{ . }};
+    typename C::Fp {{ . }};
     {{- end }}
 
     {{ range $i := .Program.Instructions }}
     // {{ printf "Step %d: %s = x^%#x" $i.Output.Index $i.Output (index $.Chain $i.Output.Index) }}
     {{- with add $i.Op }}
-    {{ $i.Output }} = m.mul({{ .X }}, {{ .Y }});
+    {{ $i.Output }} = {{ .X }} * {{ .Y }};
     {{ end -}}
 
     {{- with double $i.Op }}
-    {{ $i.Output }} = m.sqr({{ .X }});
+    {{ $i.Output }} = sqr({{ .X }});
     {{ end -}}
 
     {{- with shift $i.Op -}}
     {{- $first := 0 -}}
     {{- if ne $i.Output.Identifier .X.Identifier }}
-    {{ $i.Output }} = m.sqr({{ .X }});
+    {{ $i.Output }} = sqr({{ .X }});
     {{- $first = 1 -}}
     {{- end }}
     for (int i = {{ $first }}; i < {{ .S }}; ++i)
-        {{ $i.Output }} = m.sqr({{ $i.Output }});
+        {{ $i.Output }} = sqr({{ $i.Output }});
     {{ end -}}
     {{- end }}
     return z;
