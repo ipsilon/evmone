@@ -614,8 +614,8 @@ template <bool SQUARE = false>
 }
 }  // namespace pm_blocks
 
-/// The squaring for m < 2²⁵⁴ from the adx blocks and a reduction block, and the 512-bit values of
-/// ModArithAdx::mul_complex().
+/// The squaring and the Montgomery reduction of the products for m < 2²⁵⁴, from the adx blocks
+/// and a reduction block.
 namespace sparse_blocks
 {
 using adx::Wide;
@@ -678,39 +678,6 @@ using adx::Wide;
     adx::product<true>(t, regs, x, x);
     reduce(t, m, m_inv);
     return {t[4], t[5], t[6], t[7]};
-}
-
-/// Sets t to the product x⋅y.
-[[gnu::always_inline]] inline void umul(
-    Wide& t, const intx::uint256& x, const intx::uint256& y) noexcept
-{
-    adx::Regs regs{x};
-    adx::product(t, regs, x, y);
-}
-
-/// The word indices of Wide.
-inline constexpr std::make_index_sequence<8> WIDE_WORDS{};
-
-// add() and sub() fold over the word indices: GCC scalarizes the arrays before it unrolls loops
-// over them.
-
-/// Computes r = x + y mod 2⁵¹² word by word, I being the word indices.
-template <size_t... I>
-[[gnu::always_inline]] inline void add(
-    Wide& r, const Wide& x, const Wide& y, std::index_sequence<I...>) noexcept
-{
-    bool carry = false;
-    ((std::tie(r[I], carry) = intx::addc(x[I], y[I], carry)), ...);
-}
-
-/// Computes r = x − y mod 2⁵¹² word by word, I being the word indices. Returns the borrow.
-template <size_t... I>
-[[gnu::always_inline]] inline bool sub(
-    Wide& r, const Wide& x, const Wide& y, std::index_sequence<I...>) noexcept
-{
-    bool borrow = false;
-    ((std::tie(r[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
-    return borrow;
 }
 }  // namespace sparse_blocks
 
@@ -978,47 +945,21 @@ public:
             return sparse_blocks::sqr_sos(x, M, M_INV);
     }
 
-    /// Computes r0 = x0⋅y0 − x1⋅y1 and r1 = x0⋅y1 + x1⋅y0, the coefficients of the product
-    /// (x0 + x1⋅u)⋅(y0 + y1⋅u) for u² = −1, of values in the internal form, with one Montgomery
-    /// reduction per coefficient. The method is Algorithm 2 with Option 2 from D. F. Aranha et al.,
-    /// "Faster Explicit Formulas for Computing Pairings over Ordinary Curves", ePrint 2010/526,
-    /// followed by the reductions. The results may alias the arguments.
-    [[gnu::always_inline]] void mul_complex(intx::uint256& r0, intx::uint256& r1,
-        const intx::uint256& x0, const intx::uint256& x1, const intx::uint256& y0,
-        const intx::uint256& y1) const noexcept
+    /// Sets t to the product x⋅y, see ModArith::umul().
+    [[gnu::always_inline]] static void umul(
+        Wide& t, const intx::uint256& x, const intx::uint256& y) noexcept
         requires LAZY
     {
-        using sparse_blocks::Wide;
-        using sparse_blocks::WIDE_WORDS;
-        Wide a{};
-        sparse_blocks::umul(a, x0, y0);
-        Wide b{};
-        sparse_blocks::umul(b, x1, y1);
+        adx::Regs regs{x};
+        adx::product(t, regs, x, y);
+    }
 
-        // Unlike in the method, the values are below 2M, not M. Still, a − b is in (−4M², 4M²),
-        // and adding M⋅2²⁵⁶ if negative (Option 2) keeps it below M⋅2²⁵⁶, as 4M < 2²⁵⁶.
-        Wide d{};
-        const auto mask = uint64_t{0} - sparse_blocks::sub(d, a, b, WIDE_WORDS);
-        sparse_blocks::add(
-            d, d, {0, 0, 0, 0, M[0] & mask, M[1] & mask, M[2] & mask, M[3] & mask}, WIDE_WORDS);
-        sparse_blocks::reduce(d, M, M_INV);
-
-        // The sums below 4M fit without a reduction. Then (x0 + x1)⋅(y0 + y1) − a − b =
-        // x0⋅y1 + x1⋅y0 is below 8M² < 2M⋅2²⁵⁶, so its reduction is below 3M: unlike in the method,
-        // one subtraction of M follows, to bring it below 2M.
-        Wide s{};
-        sparse_blocks::add(s, a, b, WIDE_WORDS);
-        const auto x01 = x0 + x1;
-        Wide e{};
-        sparse_blocks::umul(e, x01, y0 + y1);
-        sparse_blocks::sub(e, e, s, WIDE_WORDS);
-        sparse_blocks::reduce(e, M, M_INV);
-        adx_rows::final_sub(e[4], e[5], e[6], e[7], M);
-
-        // The results are output parameters: GCC 15 copies a returned pair with 16-byte loads,
-        // which miss the store forwarding from the 8-byte stores of its words.
-        r0 = {d[4], d[5], d[6], d[7]};
-        r1 = {e[4], e[5], e[6], e[7]};
+    /// Sets the high half of t to the Montgomery reduction t⋅2⁻²⁵⁶ mod M, see ModArith::redc().
+    /// Requires t < 2M⋅2²⁵⁶: the result is below 2M for t < M⋅2²⁵⁶, otherwise below 3M.
+    [[gnu::always_inline]] void redc(Wide& t) const noexcept
+        requires LAZY
+    {
+        sparse_blocks::reduce(t, M, M_INV);
     }
 
     /// Computes 9x + y of values in the internal form.
@@ -1061,7 +1002,7 @@ public:
             return modsub_p256(x, y);
     }
 
-    /// Reduces a value in the internal form to [0, M).
+    /// Reduces a value in the internal form to [0, M), and a value below 3M to below 2M.
     [[gnu::always_inline]] constexpr intx::uint256 reduce(const intx::uint256& x) const noexcept
     {
         // One subtraction reduces the internal values below 2M, for P-256 as 2²⁵⁶ < 2M.

@@ -462,6 +462,33 @@ TEST(modarith, modmuladd9)
     }
 }
 
+TEST(modarith, bn254_mul_complex)
+{
+    const ModA<uint256, BN254Mod> m;
+    std::vector<uint256> values{0, 1, BN254Mod - 1};
+    std::mt19937_64 rng{5};  // NOLINT(cert-msc51-cpp)
+    for (size_t i = 0; i < 5; ++i)
+        values.push_back(random_value(m, rng, i));
+
+    for (const auto& x0 : values)
+    {
+        for (const auto& x1 : values)
+        {
+            for (const auto& y0 : values)
+            {
+                for (const auto& y1 : values)
+                {
+                    uint256 c0;
+                    uint256 c1;
+                    mul_complex(m, c0, c1, x0, x1, y0, y1);
+                    EXPECT_EQ(c0, m.sub(m.mul(x0, y0), m.mul(x1, y1)));
+                    EXPECT_EQ(c1, m.add(m.mul(x0, y1), m.mul(x1, y0)));
+                }
+            }
+        }
+    }
+}
+
 #ifdef __x86_64__
 TEST(modarith, p256_adx_almost_reduced)
 {
@@ -516,7 +543,7 @@ TEST(modarith, bn254_adx_mul_complex)
                 {
                     uint256 c0;
                     uint256 c1;
-                    m.mul_complex(c0, c1, x0, x1, y0, y1);
+                    mul_complex(m, c0, c1, x0, x1, y0, y1);
                     EXPECT_LT(c0, M2);
                     EXPECT_LT(c1, M2);
                     const auto rx0 = x0 % BN254Mod;

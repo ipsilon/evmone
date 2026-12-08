@@ -140,24 +140,14 @@ public:
     }
 
     /// Computes c0 = a0⋅b0 − a1⋅b1 and c1 = a0⋅b1 + a1⋅b0, the coefficients of the product
-    /// (a0 + a1⋅u)⋅(b0 + b1⋅u) for u² = −1. The results may alias the arguments.
+    /// (a0 + a1⋅u)⋅(b0 + b1⋅u) for u² = −1, see crypto::mul_complex(). The results may alias the
+    /// arguments.
     [[gnu::always_inline]] friend constexpr void mul_complex(FieldElement& c0, FieldElement& c1,
         const FieldElement& a0, const FieldElement& a1, const FieldElement& b0,
         const FieldElement& b1) noexcept
     {
-        if constexpr (requires(uint_type& r) { Fp.mul_complex(r, r, r, r, r, r); })
-            Fp.mul_complex(c0.value_, c1.value_, a0.value_, a1.value_, b0.value_, b1.value_);
-        else
-        {
-            // Karatsuba: the product is (t0 − t1) + ((a0 + a1)⋅(b0 + b1) − t0 − t1)⋅u, trading one
-            // of the schoolbook's 4 multiplications for 3 additions.
-            // TODO: Lazy reduction as in ModArithAdx needs wide mul and redc in ModArith.
-            const auto t0 = a0 * b0;
-            const auto t1 = a1 * b1;
-            const auto t2 = (a0 + a1) * (b0 + b1);
-            c0 = t0 - t1;
-            c1 = t2 - t0 - t1;
-        }
+        static_assert(ORDER < intx::uint256{1} << 254);
+        crypto::mul_complex(Fp, c0.value_, c1.value_, a0.value_, a1.value_, b0.value_, b1.value_);
     }
 
     [[gnu::always_inline]] friend constexpr auto operator+(

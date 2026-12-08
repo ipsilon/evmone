@@ -276,6 +276,30 @@ template <typename UintT, size_t... I>
     return UintT{d[I]...};
 }
 
+/// Computes r = x + y mod 2^(64N) for the N-word arrays, I being the word indices.
+template <size_t N, size_t... I>
+[[gnu::always_inline]] constexpr void add(std::array<uint64_t, N>& r,
+    const std::array<uint64_t, N>& x, const std::array<uint64_t, N>& y,
+    std::index_sequence<I...>) noexcept
+{
+    // Word by word, not a loop: GCC scalarizes the arrays before it unrolls loops over them.
+    bool carry = false;
+    ((std::tie(r[I], carry) = intx::addc(x[I], y[I], carry)), ...);
+}
+
+/// Computes r = x − y mod 2^(64N) for the N-word arrays, I being the word indices. Returns the
+/// borrow.
+template <size_t N, size_t... I>
+[[gnu::always_inline]] constexpr bool sub(std::array<uint64_t, N>& r,
+    const std::array<uint64_t, N>& x, const std::array<uint64_t, N>& y,
+    std::index_sequence<I...>) noexcept
+{
+    // Word by word, as add().
+    bool borrow = false;
+    ((std::tie(r[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
+    return borrow;
+}
+
 /// Performs a modular subtraction. Requires x < mod and y < mod.
 template <typename UintT>
 [[gnu::always_inline]] constexpr UintT modsub(
@@ -669,6 +693,41 @@ public:
         return mul(x, x);
     }
 
+    /// A product of two values: the 2N words, the lowest first.
+    using Wide = std::array<uint64_t, 2 * UintT::num_words>;
+
+    /// Sets t to the product x⋅y.
+    [[gnu::always_inline]] static constexpr void umul(
+        Wide& t, const UintT& x, const UintT& y) noexcept
+    {
+        constexpr auto S = UintT::num_words;
+        const std::span<const uint64_t, S> xs{&x[0], S};
+        const std::span<uint64_t, 2 * S> ts{t};
+        t[S] = crypto::mul(ts.first(S), xs, y[0]);
+        for (size_t i = 1; i != S; ++i)
+            t[S + i] = addmul(ts.subspan(i, S), ts.subspan(i, S), xs, y[i]);
+    }
+
+    /// Sets the high half of t to the Montgomery reduction t⋅R⁻¹ mod mod: for the product t of
+    /// values in the internal form, the internal form of their product. Requires t < mod⋅R.
+    /// Clobbers the low half of t.
+    [[gnu::always_inline]] constexpr void redc(Wide& t) const noexcept
+    {
+        constexpr auto S = UintT::num_words;
+        const std::span<const uint64_t, S> ms{&mod_[0], S};
+        const std::span<uint64_t, 2 * S> ts{t};
+        bool carry = false;
+        for (size_t i = 0; i != S; ++i)
+        {
+            const auto c = addmul(ts.subspan(i, S), ts.subspan(i, S), ms, t[i] * mod_inv_);
+            std::tie(t[S + i], carry) = intx::addc(t[S + i], c, carry);
+        }
+
+        // The sum (t + q⋅mod) / R is below 2⋅mod.
+        const auto r = final_sub(ts.template last<S>(), carry, mod_, std::make_index_sequence<S>{});
+        std::copy_n(&r[0], S, &t[S]);
+    }
+
     /// Performs a modular addition.
 #ifdef __x86_64__
     [[gnu::always_inline]]
@@ -698,4 +757,49 @@ public:
         return modinv_scaled(x, r_squared_, mod_);
     }
 };
+
+/// Computes r0 = x0⋅y0 − x1⋅y1 and r1 = x0⋅y1 + x1⋅y0, the coefficients of the product
+/// (x0 + x1⋅u)⋅(y0 + y1⋅u) for u² = −1, of values in the internal form of the arithmetic fp, with
+/// one Montgomery reduction per coefficient. The method is Algorithm 2 with Option 2 from
+/// D. F. Aranha et al., "Faster Explicit Formulas for Computing Pairings over Ordinary Curves",
+/// ePrint 2010/526. Requires the modulus M < 2²⁵⁴ and the values below 2M. The results may alias
+/// the arguments.
+template <typename A>
+[[gnu::always_inline]] constexpr void mul_complex(const A& fp, intx::uint256& r0, intx::uint256& r1,
+    const intx::uint256& x0, const intx::uint256& x1, const intx::uint256& y0,
+    const intx::uint256& y1) noexcept
+{
+    using Wide = A::Wide;
+    constexpr auto WORDS = std::make_index_sequence<8>{};
+    const auto& m = fp.mod();
+    assert(m < intx::uint256{1} << 254);
+
+    Wide a{};
+    fp.umul(a, x0, y0);
+    Wide b{};
+    fp.umul(b, x1, y1);
+
+    // Unlike in the method, the values may be below 2M, not M. Still, a − b is in (−4M², 4M²), and
+    // adding M⋅2²⁵⁶ if negative (Option 2) keeps it below M⋅2²⁵⁶, as 4M < 2²⁵⁶.
+    Wide d{};
+    const auto mask = uint64_t{0} - sub(d, a, b, WORDS);
+    add(d, d, {0, 0, 0, 0, m[0] & mask, m[1] & mask, m[2] & mask, m[3] & mask}, WORDS);
+    fp.redc(d);
+
+    // The sums below 4M fit without a reduction. Then (x0 + x1)⋅(y0 + y1) − a − b = x0⋅y1 + x1⋅y0
+    // is below 8M² < 2M⋅2²⁵⁶, so its reduction is below 3M: unlike in the method, reduce() follows,
+    // to bring it below 2M. With the values below M, it is below 2M² < M⋅2²⁵⁶ and its reduction
+    // below M.
+    Wide s{};
+    add(s, a, b, WORDS);
+    Wide e{};
+    fp.umul(e, x0 + x1, y0 + y1);
+    sub(e, e, s, WORDS);
+    fp.redc(e);
+
+    // The results are output parameters: GCC 15 copies a returned pair with 16-byte loads, which
+    // miss the store forwarding from the 8-byte stores of its words.
+    r0 = {d[4], d[5], d[6], d[7]};
+    r1 = fp.reduce({e[4], e[5], e[6], e[7]});
+}
 }  // namespace evmone::crypto
