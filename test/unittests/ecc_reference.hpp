@@ -8,6 +8,18 @@
 // Simple implementations of elliptic curve operations, to check the library against.
 namespace evmone::crypto::ecc
 {
+/// Elliptic curve point addition in Jacobian coordinates.
+///
+/// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve.
+/// This procedure handles all inputs (e.g. doubling or points at infinity).
+template <typename Curve>
+constexpr JacobianPoint<Curve> add(
+    const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
+{
+    const auto z2z2 = sqr(q.z);
+    return add(p, q, z2z2, q.z * z2z2);
+}
+
 /// Elliptic curve point addition in affine coordinates.
 ///
 /// Computes P ⊕ Q for two points in affine coordinates on the elliptic curve.

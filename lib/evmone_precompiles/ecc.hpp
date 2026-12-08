@@ -355,18 +355,6 @@ constexpr JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const Jacobian
     return res;
 }
 
-/// Elliptic curve point addition in Jacobian coordinates.
-///
-/// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve.
-/// This procedure handles all inputs (e.g. doubling or points at infinity).
-template <typename Curve>
-constexpr JacobianPoint<Curve> add(
-    const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
-{
-    const auto z2z2 = sqr(q.z);
-    return add(p, q, z2z2, q.z * z2z2);
-}
-
 /// Mixed addition of elliptic curve points.
 ///
 /// Computes P ⊕ Q for a point P in Jacobian coordinates and a point Q in affine coordinates.
@@ -483,40 +471,6 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
     }
 }
 
-/// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates.
-///
-/// Requires the order of P to be greater than 2N−1. The multiples are computed in Jacobian
-/// coordinates and converted to affine coordinates with a single inversion by Montgomery's
-/// simultaneous inversion trick: P. L. Montgomery, "Speeding the Pollard and elliptic curve methods
-/// of factorization", Mathematics of Computation 48 (1987), §10.3.1.
-template <typename Curve, size_t N>
-std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curve>& p) noexcept
-{
-    std::array<JacobianPoint<Curve>, N> m;
-    m[0] = JacobianPoint<Curve>{p};
-    const auto p2 = dbl(m[0]);
-    for (size_t i = 1; i < N; ++i)
-        m[i] = add(m[i - 1], p2);
-
-    // The products z₀⋅z₁⋅…⋅zᵢ.
-    std::array<typename Curve::Fp, N> zs;
-    zs[0] = m[0].z;
-    for (size_t i = 1; i < N; ++i)
-        zs[i] = zs[i - 1] * m[i].z;
-
-    std::array<AffinePoint<Curve>, N> r;
-    r[0] = p;
-    auto zs_inv = 1 / zs[N - 1];
-    for (size_t i = N - 1; i != 0; --i)
-    {
-        const auto z_inv = zs_inv * zs[i - 1];
-        zs_inv = zs_inv * m[i].z;
-        const auto zz_inv = sqr(z_inv);
-        r[i] = {m[i].x * zz_inv, m[i].y * (zz_inv * z_inv)};
-    }
-    return r;
-}
-
 /// The odd multiples P, 3P, 5P, …, (2N−1)P of a point P, computed by odd_multiples_co_z().
 template <typename Curve, size_t N>
 struct CoZOddMultiples
@@ -594,17 +548,16 @@ constexpr CoZOddMultiples<Curve, N> odd_multiples_co_z(const AffinePoint<Curve>&
 
 /// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates as points
 /// (Xᵢ, Yᵢ, Z) in Jacobian coordinates with a common Z. Returns the (Xᵢ, Yᵢ) and Z.
+/// Requires the order of P to be greater than 2N−1.
 ///
 /// On a curve y² = x³ + b, the (Xᵢ, Yᵢ) are affine points of the curve y² = x³ + b⋅Z⁶, their image
 /// under the isomorphism (x, y) ↦ (x⋅Z², y⋅Z³). The formulas in Jacobian coordinates do not depend
 /// on b, so a computation with them as affine points gives the point (X, Y, Z′) of that curve,
-/// which is the point (X, Y, Z′⋅Z) of the curve y² = x³ + b. Unlike odd_multiples(), this takes no
-/// inversion. Requires the order of P to be greater than 2N−1.
+/// which is the point (X, Y, Z′⋅Z) of the curve y² = x³ + b.
 template <typename Curve, size_t N>
 constexpr std::pair<std::array<AffinePoint<Curve>, N>, typename Curve::Fp> odd_multiples_common_z(
     const AffinePoint<Curve>& p) noexcept
 {
-    static_assert(Curve::A == 0);
     auto [m, z0, zr] = odd_multiples_co_z<Curve, N>(p);
 
     // Bring each m[i] to Z(m[N−1]) with the ratio s = zr[i+1]⋯zr[N−1]: (X⋅s², Y⋅s³).
@@ -617,6 +570,25 @@ constexpr std::pair<std::array<AffinePoint<Curve>, N>, typename Curve::Fp> odd_m
             s = s * zr[i];
     }
     return {m, z0 * s};
+}
+
+/// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates.
+/// Requires the order of P to be greater than 2N−1.
+///
+/// The multiples with a common Z (see odd_multiples_common_z()) take a single inversion.
+template <typename Curve, size_t N>
+std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curve>& p) noexcept
+{
+    auto [m, z] = odd_multiples_common_z<Curve, N>(p);
+    const auto z_inv = 1 / z;
+    const auto zz_inv = sqr(z_inv);
+    const auto zzz_inv = zz_inv * z_inv;
+    for (auto& [x, y] : m)
+    {
+        x = x * zz_inv;
+        y = y * zzz_inv;
+    }
+    return m;
 }
 
 /// The type of the digits of the width-W NAF (see wnaf()): the smallest signed type that holds
@@ -904,6 +876,7 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
     const AffinePoint<Curve>& q) noexcept
 {
+    static_assert(Curve::A == 0);
     static constexpr int WP = std::bit_width(N) + 1;
     static_assert(N == size_t{1} << (WP - 2));
     static constexpr int WQ = 5;
