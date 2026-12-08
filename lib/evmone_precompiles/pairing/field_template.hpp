@@ -30,6 +30,13 @@ struct ExtFieldElem
       : ExtFieldElem{std::in_place, op, std::make_index_sequence<DEGREE>{}}
     {}
 
+    /// Converts the element e of the same field with another arithmetic of the base field, see
+    /// FieldElement.
+    template <typename C>
+    constexpr explicit ExtFieldElem(const ExtFieldElem<C>& e) noexcept
+      : ExtFieldElem{std::in_place, [&](size_t i) { return ValueT{e[i]}; }}
+    {}
+
     /// Create an element from its coefficients, e.g. Fq2{a0, a1}.
     template <typename... Ts>
         requires(sizeof...(Ts) == DEGREE && (std::same_as<Ts, ValueT> && ...))

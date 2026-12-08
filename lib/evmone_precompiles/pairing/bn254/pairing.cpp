@@ -94,13 +94,28 @@ template <typename F>
 std::optional<Fq12T<F>> multi_miller_loop(
     std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
 {
-    // The running point of every pair; starting at Q applies the omitted leading digit 1.
+    /// The pair of P = (x, y) and Q with the arithmetic of F, and the running point T.
+    struct Pair
+    {
+        F x;
+        F y;
+        ecc::AffinePoint<E2T<F>> q;
+        ProjPoint<F> T;
+    };
+
+    // The pairs without a point at infinity: a pair with one contributes 1. Starting T at Q applies
+    // the omitted leading digit 1.
     // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
     //   (EIP-7825). Before Osaka, the number of pairs is limited only by the block gas limit.
-    std::vector<ProjPoint<F>> Ts;
-    Ts.reserve(pairs.size());
-    for (const auto& [_, Q] : pairs)
-        Ts.emplace_back(std::bit_cast<ecc::AffinePoint<E2T<F>>>(Q));
+    std::vector<Pair> ps;
+    ps.reserve(pairs.size());
+    for (const auto& [P, Q] : pairs)
+    {
+        if (P == 0 || Q == 0)
+            continue;
+        const ecc::AffinePoint<E2T<F>> q{Q};
+        ps.push_back({F{P.x}, F{P.y}, q, ProjPoint<F>{q}});
+    }
 
     auto f = Fq12T<F>::one();
 
@@ -110,34 +125,16 @@ std::optional<Fq12T<F>> multi_miller_loop(
         // accumulator serves them all: one squaring per iteration instead of one per pair.
         f = square(f);
 
-        for (size_t j = 0; j != pairs.size(); ++j)
+        for (auto& [x, y, q, T] : ps)
         {
-            const auto& [P, Q] = pairs[j];
-            if (P == 0 || Q == 0)  // A pair with a point at infinity contributes 1.
-                continue;
-
-            // The points with the arithmetic of F.
-            const auto x = std::bit_cast<F>(P.x);
-            const auto y = std::bit_cast<F>(P.y);
-            const auto q = std::bit_cast<ecc::AffinePoint<E2T<F>>>(Q);
-
-            auto& T = Ts[j];
             mul_by_line(f, dbl_with_line(T), x, y);
             if (digit != 0)
                 mul_by_line(f, add_with_line(T, digit > 0 ? q : -q), x, y);
         }
     }
 
-    for (size_t j = 0; j != pairs.size(); ++j)
+    for (auto& [x, y, q, T] : ps)
     {
-        const auto& [P, Q] = pairs[j];
-        if (P == 0 || Q == 0)
-            continue;
-
-        const auto x = std::bit_cast<F>(P.x);
-        const auto y = std::bit_cast<F>(P.y);
-        const auto q = std::bit_cast<ecc::AffinePoint<E2T<F>>>(Q);
-
         // Frobenius endomorphism for point Q from twisted curve over Fq2 field.
         // It's essentially untwist -> frobenius -> twist chain of transformation.
         const auto Q1 = endomorphism<1>(q);
@@ -146,7 +143,6 @@ std::optional<Fq12T<F>> multi_miller_loop(
         // negation according to miller loop spec.
         const auto nQ2 = -endomorphism<2>(q);
 
-        auto& T = Ts[j];
         mul_by_line(f, add_with_line(T, Q1), x, y);
         mul_by_line(f, add_with_line(T, nQ2), x, y);
         if (!check_g2_relation(T, q))
@@ -208,7 +204,7 @@ std::optional<bool> check_pairs(std::span<const std::pair<AffinePoint, ExtPoint>
         // The Miller loop checks the subgroup, except for P = 0, which skips the loop.
         // is_in_g2() checks it then.
         // TODO: Fold q != 0 check into curve/subgroup checks.
-        const auto q_f = std::bit_cast<ecc::AffinePoint<E2T<F>>>(q);
+        const ecc::AffinePoint<E2T<F>> q_f{q};
         if (q != 0 && (!is_on_twisted_curve(q_f) || (p == 0 && !is_in_g2<F>(q_f))))
             return std::nullopt;
     }
