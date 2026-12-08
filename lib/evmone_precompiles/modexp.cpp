@@ -363,6 +363,16 @@ public:
         const auto tz = static_cast<size_t>(std::countr_zero(v));  // v != 0: bit hi is set.
         return {v >> tz, lo + tz};
     }
+
+    /// Returns the window of odd_window() at the highest set bit below pos, or {0, 0} if there is
+    /// none. Requires pos > 0.
+    [[nodiscard]] std::pair<size_t, size_t> next_window(size_t pos, unsigned w) const noexcept
+    {
+        auto hi = pos - 1;
+        while (hi != 0 && !(*this)[hi])
+            --hi;
+        return (*this)[hi] ? odd_window(hi, w) : std::pair<size_t, size_t>{};
+    }
 };
 
 /// Maximum window width of the sliding-window exponentiation.
@@ -451,10 +461,7 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     {
         // Square for each bit down to the next window and its bits, then multiply by its value.
         // Without a set bit left, only square. For 4 words the squarings are a single call.
-        auto hi = pos - 1;
-        while (hi != 0 && !exp[hi])
-            --hi;
-        const auto [v, lo] = exp[hi] ? exp.odd_window(hi, w) : std::pair<size_t, size_t>{};
+        const auto [v, lo] = exp.next_window(pos, w);
         if (n == 4)
             sqr_n_amm_256(r_cur.data(), r_cur.data(), pos - lo, mod.data(), mod_inv);
         else
@@ -570,10 +577,7 @@ void modexp_pow2_fixed(std::span<uint64_t> r, Exponent exp, size_t num_bits) noe
     auto x = table[v_top / 2];
     while (pos != 0)
     {
-        auto hi = pos - 1;
-        while (hi != 0 && !exp[hi])
-            --hi;
-        const auto [v, lo] = exp[hi] ? exp.odd_window(hi, w) : std::pair<size_t, size_t>{};
+        const auto [v, lo] = exp.next_window(pos, w);
         for (auto b = lo; b != pos; ++b)
             x = sqr_lo(x);
         if (v != 0)
