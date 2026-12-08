@@ -43,8 +43,8 @@ struct Curve
     static constexpr auto LAMBDA =
         0x5363ad4cc05c30e0a5261c028812645a122e22ea20816678df02967c1b23bd72_u256;
     /// β
-    static constexpr Fp BETA{
-        0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501ee_u256};
+    static constexpr auto BETA =
+        0x7ae96a2b657c07106e64479eac3434e99cf0497512f58995c1396c28719501ee_u256;
     /// x₁
     static constexpr auto X1 = 0x3086d221a7d46bcde86c90e49284eb15_u256;
     /// -y₁

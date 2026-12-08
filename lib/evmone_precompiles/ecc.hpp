@@ -39,6 +39,9 @@ class FieldElement
 
     uint_type value_;
 
+    template <FieldSpec, typename>
+    friend class FieldElement;
+
     /// Initializes the value directly with the result of op() in the internal ModArith form.
     template <typename Op>
     [[gnu::always_inline]] constexpr FieldElement(std::in_place_t, Op op) noexcept : value_{op()}
@@ -59,6 +62,13 @@ public:
     FieldElement() = default;
 
     constexpr explicit FieldElement(uint_type v) : value_{Fp.to_internal(v)} {}
+
+    /// Converts the element x of the same field with another arithmetic: reduces its value with
+    /// that arithmetic to the Montgomery form in [0, ORDER), which every arithmetic takes.
+    template <typename A>
+    constexpr explicit FieldElement(const FieldElement<Spec, A>& x) noexcept
+      : value_{FieldElement<Spec, A>::Fp.reduce(x.value_)}
+    {}
 
     constexpr uint_type value() const noexcept { return Fp.from_internal(value_); }
 
@@ -188,6 +198,11 @@ struct AffinePoint
 
     AffinePoint() = default;
     constexpr AffinePoint(const FE& x_, const FE& y_) noexcept : x{x_}, y{y_} {}
+
+    /// Converts the point p of the curve type C with another arithmetic of the same field.
+    template <typename C>
+    constexpr explicit AffinePoint(const AffinePoint<C>& p) noexcept : x{p.x}, y{p.y}
+    {}
 
     /// Create the point from literal values. Only available when Curve defines uint_type.
     template <typename C = Curve>
@@ -896,7 +911,7 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     using FE = Curve::Fp;
     assert(q != 0);
     const auto [q_multiples, z] = odd_multiples_common_z<Curve, NQ>(q);
-    static constexpr auto BETA = std::bit_cast<FE>(Curve::BETA);
+    static constexpr FE BETA{Curve::BETA};
     std::array<AffinePoint<Curve>, NQ> q_endo_multiples;
     for (size_t i = 0; i < NQ; ++i)
         q_endo_multiples[i] = {BETA * q_multiples[i].x, q_multiples[i].y};

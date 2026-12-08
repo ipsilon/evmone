@@ -42,8 +42,8 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
     // negated if the signs differ, for k₂, with the common Z coordinate z. The endomorphism
     // commutes with the isomorphism of odd_multiples_common_z().
     static constexpr size_t N = 8;
-    static constexpr auto BETA = std::bit_cast<typename C::Fp>(Curve::BETA);
-    const auto [x, y] = std::bit_cast<ecc::AffinePoint<C>>(pt);
+    static constexpr typename C::Fp BETA{Curve::BETA};
+    const auto [x, y] = ecc::AffinePoint<C>{pt};
     const auto [p_multiples, z] = ecc::odd_multiples_common_z<C, N>({x, k1.sign ? -y : y});
     std::array<ecc::AffinePoint<C>, N> q_multiples;
     for (size_t i = 0; i < N; ++i)
@@ -53,11 +53,7 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
     }
     auto pr = msm(k1.value, p_multiples, k2.value, q_multiples);
     pr.z = pr.z * z;
-    const auto r = ecc::to_affine(pr);
-    if constexpr (std::is_same_v<C, Curve>)
-        return r;
-    else  // The values of CurveAdx may be not reduced, see ModArithAdx::LAZY.
-        return {Fq{r.x.value()}, Fq{r.y.value()}};
+    return AffinePoint{ecc::to_affine(pr)};
 }
 }  // namespace
 

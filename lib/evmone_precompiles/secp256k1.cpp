@@ -238,7 +238,7 @@ std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> 
     if (Q == 0) [[unlikely]]
         return std::nullopt;
 
-    return std::bit_cast<AffinePoint>(to_affine(Q));
+    return AffinePoint{to_affine(Q)};
 }
 }  // namespace
 
