@@ -523,18 +523,36 @@ TEST_P(expmod, large_inputs)
     expect_last_byte(run({0x02}, make_val(256, 0x00, 0x03), {0x06}), 2);
 }
 
+namespace
+{
+/// The integer type of the kernel tests: their widest values have 40 words.
+using Uint = intx::uint<64 * 40>;
+
+/// Returns the value of the words v, the lowest first.
+Uint to_uint(const std::vector<uint64_t>& v)
+{
+    Uint u;
+    std::ranges::copy(v, &u[0]);
+    return u;
+}
+
+/// Sets m to a random odd modulus of mostly all-ones words, with a nonzero top word, and returns
+/// −m⁻¹ mod 2⁶⁴.
+uint64_t random_modulus(std::span<uint64_t> m, std::mt19937_64& rng)
+{
+    std::ranges::generate(m, [&rng] { return saturated_word(rng); });
+    m.front() |= 1;
+    if (m.back() == 0)
+        m.back() = 1;
+    return -evmone::crypto::modinv_pow2(m.front());
+}
+}  // namespace
+
 TEST(expmod, mul_amm_saturated_words)
 {
     // The almost Montgomery multiplication for every n mod 4 and up to 4 chunks of 4 words, with
     // mostly all-ones words: random words almost never take its rarer carries. mul_amm() is the
     // assembly on AArch64, and on x86-64 if the CPU has the BMI2 and ADX instructions.
-    using Uint = intx::uint<64 * 32>;
-    const auto to_uint = [](const std::vector<uint64_t>& v) {
-        Uint u;
-        for (size_t i = 0; i < v.size(); ++i)
-            u[i] = v[i];
-        return u;
-    };
     std::mt19937_64 rng{1};  // NOLINT(cert-msc51-cpp)
     const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 1; n <= 16; ++n)
@@ -546,13 +564,9 @@ TEST(expmod, mul_amm_saturated_words)
         std::vector<uint64_t> r_generic(n);
         for (int i = 0; i < 1000; ++i)
         {
-            std::ranges::generate(m, word);
-            m[0] |= 1;
-            if (m[n - 1] == 0)
-                m[n - 1] = 1;
+            const auto mod_inv = random_modulus(m, rng);
             std::ranges::generate(x, word);
             std::ranges::generate(y, word);
-            const auto mod_inv = -evmone::crypto::modinv_pow2(m[0]);
             evmone::crypto::mul_amm(r.data(), x.data(), y.data(), m.data(), mod_inv, n);
             evmone::crypto::mul_amm_generic(
                 r_generic.data(), x.data(), y.data(), m.data(), mod_inv, n);
@@ -570,13 +584,6 @@ TEST(expmod, redc_saturated_words)
     // The Montgomery reduction for every n mod 4 and up to 5 chunks of 4 words, with mostly
     // all-ones words. redc() is the assembly on AArch64, and on x86-64 if the CPU has the BMI2
     // and ADX instructions.
-    using Uint = intx::uint<64 * 40>;
-    const auto to_uint = [](const std::vector<uint64_t>& v) {
-        Uint u;
-        for (size_t i = 0; i < v.size(); ++i)
-            u[i] = v[i];
-        return u;
-    };
     std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
     const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 1; n <= 20; ++n)
@@ -587,12 +594,8 @@ TEST(expmod, redc_saturated_words)
         one[0] = 1;
         for (int i = 0; i < 1000; ++i)
         {
-            std::ranges::generate(m, word);
-            m[0] |= 1;
-            if (m[n - 1] == 0)
-                m[n - 1] = 1;
+            const auto mod_inv = random_modulus(m, rng);
             std::ranges::generate(x, word);
-            const auto mod_inv = -evmone::crypto::modinv_pow2(m[0]);
 
             auto r = x;
             auto r_generic = x;
@@ -617,13 +620,6 @@ TEST(expmod, addmul_row_saturated_words)
 {
     // x[] += y[] * m + c for n up to 20 words, mostly all-ones words, also with c == m.
     // addmul_row() is the assembly on x86-64 if the CPU has the BMI2 and ADX instructions.
-    using Uint = intx::uint<64 * 32>;
-    const auto to_uint = [](const std::vector<uint64_t>& v) {
-        Uint u;
-        for (size_t i = 0; i < v.size(); ++i)
-            u[i] = v[i];
-        return u;
-    };
     std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
     const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 0; n <= 20; ++n)
@@ -657,12 +653,8 @@ TEST(expmod, sqr_n_amm_256)
     std::array<uint64_t, 4> x{};
     for (size_t i = 0; i < 4000; ++i)
     {
-        std::ranges::generate(m, word);
-        m[0] |= 1;
-        if (m[3] == 0)
-            m[3] = 1;
+        const auto mod_inv = random_modulus(m, rng);
         std::ranges::generate(x, word);
-        const auto mod_inv = -evmone::crypto::modinv_pow2(m[0]);
         const auto k = i % 8;
         auto expected = x;
         for (size_t j = 0; j < k; ++j)
