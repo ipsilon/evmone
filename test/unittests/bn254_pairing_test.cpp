@@ -124,14 +124,14 @@ TEST(crypto, bn254_pairing_invalid_input)
     {
         // Point P (G1) not on curve
         auto input = valid_input;
-        input[0].first.x += Curve::Fp{1};
+        input[0].first.x = input[0].first.x + Curve::Fp{1};
         EXPECT_EQ(pairing_check(input), std::nullopt);
     }
 
     {
         // Point Q (G2) not on curve
         auto input = valid_input;
-        input[0].second.x[0] += Fq{1};
+        input[0].second.x[0] = input[0].second.x[0] + Fq{1};
         EXPECT_EQ(pairing_check(input), std::nullopt);
     }
 

@@ -2,6 +2,7 @@
 // Copyright 2025 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include "ecc_reference.hpp"
 #include <evmone_precompiles/secp256r1.hpp>
 #include <gtest/gtest.h>
 

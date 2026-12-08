@@ -2,6 +2,7 @@
 // Copyright 2023 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include "ecc_reference.hpp"
 #include "evmone_precompiles/bn254.hpp"
 #include <gtest/gtest.h>
 #include <test/utils/utils.hpp>

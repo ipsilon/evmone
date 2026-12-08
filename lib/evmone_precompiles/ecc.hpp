@@ -87,11 +87,6 @@ public:
     }
 
 
-    constexpr explicit operator bool() const noexcept
-    {
-        return static_cast<bool>(Fp.reduce(value_));
-    }
-
     friend constexpr bool operator==(const FieldElement& a, const FieldElement& b) noexcept
     {
         return Fp.reduce(a.value_) == Fp.reduce(b.value_);
@@ -149,12 +144,6 @@ public:
         const FieldElement& a, const FieldElement& b) noexcept
     {
         return wrap(Fp.add(a.value_, b.value_));
-    }
-
-    [[gnu::always_inline]] FieldElement& operator+=(const FieldElement& b) noexcept
-    {
-        value_ = Fp.add(value_, b.value_);
-        return *this;
     }
 
     [[gnu::always_inline]] friend constexpr auto operator-(
@@ -252,17 +241,6 @@ struct JacobianPoint
 
     friend constexpr bool operator==(const JacobianPoint& p, zero_t) noexcept { return p.z == 0; }
 
-    friend constexpr bool operator==(const JacobianPoint& p, const JacobianPoint& q) noexcept
-    {
-        const auto& [x1, y1, z1] = p;
-        const auto& [x2, y2, z2] = q;
-        const auto z1z1 = sqr(z1);
-        const auto z1z1z1 = z1z1 * z1;
-        const auto z2z2 = sqr(z2);
-        const auto z2z2z2 = z2z2 * z2;
-        return x1 * z2z2 == x2 * z1z1 && y1 * z2z2z2 == y2 * z1z1z1;
-    }
-
     friend constexpr JacobianPoint operator-(const JacobianPoint& p) noexcept
     {
         return {p.x, -p.y, p.z};
@@ -278,48 +256,6 @@ AffinePoint<Curve> to_affine(const JacobianPoint<Curve>& p) noexcept
     const auto zz_inv = sqr(z_inv);
     const auto zzz_inv = zz_inv * z_inv;
     return {p.x * zz_inv, p.y * zzz_inv};
-}
-
-/// Elliptic curve point addition in affine coordinates.
-///
-/// Computes P ⊕ Q for two points in affine coordinates on the elliptic curve.
-/// This procedure handles all inputs (e.g. doubling or points at infinity).
-/// The produced result is also in affine coordinates. Therefore, this is useful only for one-off
-/// additions, as otherwise multiple additions would be inefficient due to repeated inversions.
-template <typename Curve>
-AffinePoint<Curve> add_affine(const AffinePoint<Curve>& p, const AffinePoint<Curve>& q) noexcept
-{
-    if (p == 0)
-        return q;
-    if (q == 0)
-        return p;
-
-    const auto& [x1, y1] = p;
-    const auto& [x2, y2] = q;
-
-    // Use classic formula for point addition.
-    // https://en.wikipedia.org/wiki/Elliptic_curve_point_multiplication#Point_operations
-
-    auto dx = x2 - x1;
-    auto dy = y2 - y1;
-    if (dx == 0)
-    {
-        if (dy != 0)    // For opposite points
-            return {};  // return the point at infinity.
-
-        // For coincident points find the slope of the tangent line.
-        const auto xx = sqr(x1);
-        dy = xx + xx + xx;
-        if constexpr (Curve::A != 0)
-            dy += typename Curve::Fp{Curve::A};
-        dx = y1 + y1;
-        assert(dx != 0);  // 2-torsion (y=0): unreachable for prime-order curves.
-    }
-    const auto slope = dy / dx;
-
-    const auto xr = sqr(slope) - x1 - x2;
-    const auto yr = slope * (x1 - xr) - y1;
-    return {xr, yr};
 }
 
 /// Elliptic curve point addition in Jacobian coordinates, given Z2² and Z2³ of Q.
@@ -513,77 +449,6 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
     }
 }
 
-/// Computes scalar multiplication [c]P.
-/// Not constant-time: execution time depends on the scalar value.
-/// Safe for EVM precompiles (public calldata), not for secret key operations.
-template <typename Curve>
-JacobianPoint<Curve> mul(const AffinePoint<Curve>& p, typename Curve::uint_type c) noexcept
-{
-    // Reduce the scalar by the curve group order.
-    // This allows using more efficient add algorithm in the loop because doubling cannot happen.
-    while (true)
-    {
-        const auto [reduced_c, less_than] = subc(c, Curve::ORDER);
-        if (less_than) [[likely]]
-            break;
-        // TODO: Untested and untestable via precompile call (for secp256r1).
-        c = reduced_c;
-    }
-
-    JacobianPoint<Curve> r;
-    for (size_t i = bit_width(c); i != 0; --i)
-    {
-        r = ecc::dbl(r);
-        if (bit_test(c, i - 1))
-            r = ecc::add(r, p);
-    }
-    return r;
-}
-
-/// Computes multi-scalar multiplication of u×P ⊕ v×Q.
-///
-/// Not constant-time. See mul() for details.
-/// The implementation uses the "Straus-Shamir trick": https://eprint.iacr.org/2003/257.pdf#page=7.
-template <typename Curve>
-JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const AffinePoint<Curve>& p,
-    const typename Curve::uint_type& v, const AffinePoint<Curve>& q)
-{
-    const auto bit_width = intx::bit_width(u | v);
-    if (bit_width == 0)
-        return {};
-
-    // Precompute affine P + Q. Works correctly if P == Q.
-    const auto h = add_affine(p, q);
-
-    // Create lookup table for points. The index 0 is unused.
-    // TODO: Put 0 at index 0 and use it in the loop to avoid the branch.
-    const AffinePoint<Curve>* const points[]{nullptr, &p, &q, &h};
-
-    // Every point operation constructs its result in the other of two buffers. Assigning the result
-    // to the input would copy the point with 16-byte loads which miss the store forwarding.
-    JacobianPoint<Curve> buffers[2];
-    auto* r = &buffers[0];
-    auto* next = &buffers[1];
-    const auto update = [&](const auto& op) {
-        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
-        std::swap(r, next);
-    };
-
-    for (auto i = bit_width; i != 0; --i)
-    {
-        update([](const auto& a) { return dbl(a); });
-
-        const auto u_bit = bit_test(u, i - 1);
-        const auto v_bit = bit_test(v, i - 1);
-        const auto idx = 2 * size_t{v_bit} + size_t{u_bit};
-        if (idx == 0)
-            continue;
-        update([&](const auto& a) { return add(a, *points[idx]); });
-    }
-
-    return *r;
-}
-
 /// Computes the odd multiples P, 3P, 5P, …, (2N−1)P of a point P in affine coordinates.
 ///
 /// Requires the order of P to be greater than 2N−1. The multiples are computed in Jacobian
@@ -772,7 +637,7 @@ constexpr decltype(auto) as_point(const T& p) noexcept
 /// (see odd_multiples()) as the points T (see as_point()). Requires Q not to be the point at
 /// infinity.
 ///
-/// Not constant-time. See mul() for details.
+/// Not constant-time: the execution time depends on the scalars.
 /// The implementation is the interleaving method with the width-w NAFs of u and v: Algorithm 3.51
 /// from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography",
 /// Springer 2004. The width for u follows from N; the width for v is 6, with the odd multiples of Q
@@ -853,7 +718,7 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const std::array<T,
 /// Computes multi-scalar multiplication of u×P ⊕ v×Q, given the odd multiples P, 3P, …, (2N−1)P
 /// and Q, 3Q, …, (2N−1)Q (see odd_multiples()).
 ///
-/// Not constant-time. See mul() for details.
+/// Not constant-time: the execution time depends on the scalars.
 /// The implementation is the interleaving method of the msm() above, with the widths for u and v
 /// following from N.
 template <typename Curve, size_t N>
@@ -1025,7 +890,7 @@ constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(const SignedScalar<
 /// φ: (x, y) ↦ (βx, y), given the odd multiples P, 3P, …, (2N−1)P as the points T (see
 /// as_point()). Requires Q not to be the point at infinity.
 ///
-/// Not constant-time. See mul() for details.
+/// Not constant-time: the execution time depends on the scalars.
 /// The scalars are decomposed into k₁ + k₂⋅λ (see decompose()), so that the interleaving method of
 /// the msm() runs over half of the bits for P, φ(P), Q and φ(Q). It runs on the curve of the odd
 /// multiples of Q with a common Z (see odd_multiples_common_z()).
