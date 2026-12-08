@@ -215,6 +215,7 @@ namespace adx_rows
 [[gnu::always_inline]] inline intx::uint256 modadd(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m) noexcept
 {
+    assert(x < m && y < m);
     auto r0 = x[0];
     auto r1 = x[1];
     auto r2 = x[2];
@@ -306,6 +307,7 @@ template <bool Lazy = false>
 {
     assert(m[0] * m_inv == ~uint64_t{0});
     assert(m[3] < (uint64_t{1} << 63));
+    assert(x <= -m);
 
     // The rows rotate the accumulator: the word dropped by a reduction becomes the next top word.
     uint64_t t0 = 0;
@@ -664,6 +666,7 @@ using adx::Wide;
         [c] "+&r"(c)
         : [m] "r"(&m), "m"(m), [minv] "m"(m_inv)
         : "cc", "rdx");
+    assert(c == 0);
 }
 #undef SPARSE_REDUCE_ROW
 // NOLINTEND(portability-no-assembler,misc-const-correctness)
@@ -920,6 +923,12 @@ public:
     [[gnu::always_inline]] constexpr intx::uint256 mul(
         const intx::uint256& x, const intx::uint256& y) const noexcept
     {
+        // The values are in the internal range, except y in to_internal(), where x = R² mod M.
+        if constexpr (LAZY)
+            assert(x < M2 && (y < M2 || x < M));
+        else if constexpr (PSEUDO_MERSENNE)
+            assert(x < M);
+
         if (std::is_constant_evaluated())
             return ModArith::mul(x, y);
 
@@ -936,6 +945,11 @@ public:
     /// Performs a modular squaring of a value in the internal form.
     [[gnu::always_inline]] constexpr intx::uint256 sqr(const intx::uint256& x) const noexcept
     {
+        if constexpr (LAZY)
+            assert(x < M2);
+        else if constexpr (PSEUDO_MERSENNE)
+            assert(x < M);
+
         if (std::is_constant_evaluated())
             return ModArith::mul(x, x);
 
@@ -961,6 +975,7 @@ public:
     [[gnu::always_inline]] void redc(Wide& t) const noexcept
         requires LAZY
     {
+        assert((intx::uint256{t[4], t[5], t[6], t[7]} < M2));
         sparse_blocks::reduce(t, M, M_INV);
     }
 
@@ -985,7 +1000,10 @@ public:
         const intx::uint256& x, const intx::uint256& y) const noexcept
     {
         if constexpr (LAZY)
+        {
+            assert(x < M2 && y < M2);
             return adx_rows::add(x, y, M2);
+        }
         else if constexpr (P256)
             return modadd_p256(x, y);
         else
@@ -999,7 +1017,10 @@ public:
         if constexpr (LAZY)
             return modsub(x, y, M2);
         else if constexpr (PSEUDO_MERSENNE)
+        {
+            assert(x < M && y < M);
             return adx_rows::modsub_pm(x, y, M[0]);
+        }
         else
             return modsub_p256(x, y);
     }
@@ -1010,6 +1031,8 @@ public:
         // One subtraction reduces the internal values below 2M, for P-256 as 2²⁵⁶ < 2M.
         if constexpr (LAZY || P256)
         {
+            if constexpr (LAZY)
+                assert(x < M2 + M);
             // GCC vectorizes the selection in C with 16-byte loads which miss the store forwarding.
             auto r0 = x[0];
             auto r1 = x[1];
@@ -1019,7 +1042,10 @@ public:
             return {r0, r1, r2, r3};
         }
         else
+        {
+            assert(x < M);
             return x;
+        }
     }
 
     /// Computes the modular inverse of a value in the internal form, see ModArith::inv().
