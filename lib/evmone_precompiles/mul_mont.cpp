@@ -49,7 +49,7 @@ EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_p256_adx(
     assert(m_inv == 1);
     (void)m;
     (void)m_inv;
-    return p256_blocks::sqr_sos(x);
+    return p256_blocks::mul_sos<true>(x, x);
 }
 
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_sparse_adx(

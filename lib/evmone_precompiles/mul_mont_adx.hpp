@@ -656,6 +656,8 @@ namespace pm_blocks
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 
 /// Computes adx_rows::mul_pm(x, y, m, m_inv), given c = −m[0]: SOS with one reduction pass.
+/// With SQUARE, computes the square of x with the squaring product: y is not read.
+template <bool SQUARE = false>
 [[gnu::always_inline]] inline intx::uint256 mul_sos(const intx::uint256& x, const intx::uint256& y,
     const intx::uint256& m, const uint64_t& c, const uint64_t& m_inv) noexcept
 {
@@ -671,28 +673,10 @@ namespace pm_blocks
     uint64_t t5 = 0;
     uint64_t t6 = 0;
     uint64_t t7 = 0;
-    adx::umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, y);
-    reduce(t0, t1, t2, t3, c, m_inv);
-    uint64_t cw = 0;
-    adx::add(t4, t5, t6, t7, cw, t0, t1, t2, t3);
-    adx_rows::final_sub(t4, t5, t6, t7, cw, adx_rows::words(&m[0]));
-    return {t4, t5, t6, t7};
-}
-
-/// Computes mul_sos(x, x) with the squaring product.
-[[gnu::always_inline]] inline intx::uint256 sqr_sos(const intx::uint256& x, const intx::uint256& m,
-    const uint64_t& c, const uint64_t& m_inv) noexcept
-{
-    adx::Regs regs{x};
-    uint64_t t0 = 0;
-    uint64_t t1 = 0;
-    uint64_t t2 = 0;
-    uint64_t t3 = 0;
-    uint64_t t4 = 0;
-    uint64_t t5 = 0;
-    uint64_t t6 = 0;
-    uint64_t t7 = 0;
-    adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    if constexpr (SQUARE)
+        adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    else
+        adx::umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, y);
     reduce(t0, t1, t2, t3, c, m_inv);
     uint64_t cw = 0;
     adx::add(t4, t5, t6, t7, cw, t0, t1, t2, t3);
@@ -854,7 +838,9 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 
 /// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for any x, y below 2²⁵⁶: SOS with one P-256
-/// specific reduction pass. The result is below 2²⁵⁶.
+/// specific reduction pass. The result is below 2²⁵⁶. With SQUARE, computes the square of x with
+/// the squaring product: y is not read.
+template <bool SQUARE = false>
 [[gnu::always_inline]] inline intx::uint256 mul_sos(
     const intx::uint256& x, const intx::uint256& y) noexcept
 {
@@ -870,28 +856,10 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
     uint64_t t5 = 0;
     uint64_t t6 = 0;
     uint64_t t7 = 0;
-    adx::umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, y);
-    uint64_t e0 = 0;
-    reduce_sos(t0, t1, t2, t3, e0, regs);
-    uint64_t c = 0;
-    adx::add(t4, t5, t6, t7, c, e0, t0, t1, t2);
-    sub_p_if_carry(t4, t5, t6, t7, c, regs);
-    return {t4, t5, t6, t7};
-}
-
-/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod p as mul_sos(x, x), with the squaring product.
-[[gnu::always_inline]] inline intx::uint256 sqr_sos(const intx::uint256& x) noexcept
-{
-    Regs regs{x};
-    uint64_t t0 = 0;
-    uint64_t t1 = 0;
-    uint64_t t2 = 0;
-    uint64_t t3 = 0;
-    uint64_t t4 = 0;
-    uint64_t t5 = 0;
-    uint64_t t6 = 0;
-    uint64_t t7 = 0;
-    adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    if constexpr (SQUARE)
+        adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    else
+        adx::umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, y);
     uint64_t e0 = 0;
     reduce_sos(t0, t1, t2, t3, e0, regs);
     uint64_t c = 0;
@@ -951,9 +919,9 @@ public:
             return ModArith::mul(x, x);
 
         if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
-            return pm_blocks::sqr_sos(x, M, PM_C, M_INV);
+            return pm_blocks::mul_sos<true>(x, x, M, PM_C, M_INV);
         else if constexpr (M == P256_FIELD_PRIME)
-            return p256_blocks::sqr_sos(x);
+            return p256_blocks::mul_sos<true>(x, x);
         else
             return sparse_blocks::sqr_sos(x, M, M_INV);
     }
