@@ -466,7 +466,7 @@ TEST_P(expmod, remainder_of_saturated_words)
         for (int i = 0; i < 500; ++i)
         {
             std::vector<uint64_t> mod(n);
-            std::vector<uint64_t> base(1 + rng() % (2 * n));
+            std::vector<uint64_t> base(1 + static_cast<size_t>(rng() % (2 * n)));
             std::ranges::generate(mod, word);
             mod[0] |= 1;
             std::ranges::generate(base, word);
