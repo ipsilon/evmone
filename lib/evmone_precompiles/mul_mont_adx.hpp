@@ -748,6 +748,20 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
 
 // NOLINTBEGIN(hicpp-no-assembler)
 
+// clang-format off
+/// The asm text that adds (with "add", "adc") or subtracts (with "sub", "sbb") p⋅c for the mask c
+/// to or from the words r0..r3. The words of p⋅c are c, c mod 2³², 0 and −(c mod 2³²): t and t3
+/// get the second and the last.
+#define P256_ADD_MASKED_P(add, adc) \
+    "movl %k[c], %k[t]\n\t"         \
+    "movq %[t], %[t3]\n\t"          \
+    "negq %[t3]\n\t"                \
+    add "q %[c], %[r0]\n\t"         \
+    adc "q %[t], %[r1]\n\t"         \
+    adc "q $0, %[r2]\n\t"           \
+    adc "q %[t3], %[r3]"
+// clang-format on
+
 /// Computes x + y mod P256_FIELD_PRIME for any x, y below 2²⁵⁶. The result is below 2²⁵⁶.
 [[gnu::always_inline]] inline intx::uint256 modadd_p256(
     const intx::uint256& x, const intx::uint256& y) noexcept
@@ -762,20 +776,13 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
     uint64_t t = 0;
     uint64_t t3 = 0;
     bool again = false;
-    asm("addq %[y0], %[s0]\n\t"
-        "adcq %[y1], %[s1]\n\t"
-        "adcq %[y2], %[s2]\n\t"
-        "adcq %[y3], %[s3]\n\t"
-        "sbbq %[m], %[m]\n\t"
-        "movl %k[m], %k[t]\n\t"
-        "movq %[t], %[t3]\n\t"
-        "negq %[t3]\n\t"
-        "subq %[m], %[s0]\n\t"
-        "sbbq %[t], %[s1]\n\t"
-        "sbbq $0, %[s2]\n\t"
-        "sbbq %[t3], %[s3]\n\t"
-        "adcq $0, %[m]"
-        : [s0] "+&r"(s0), [s1] "+&r"(s1), [s2] "+&r"(s2), [s3] "+&r"(s3), [m] "=&r"(m),
+    asm("addq %[y0], %[r0]\n\t"
+        "adcq %[y1], %[r1]\n\t"
+        "adcq %[y2], %[r2]\n\t"
+        "adcq %[y3], %[r3]\n\t"
+        "sbbq %[c], %[c]\n\t" P256_ADD_MASKED_P("sub", "sbb") "\n\t"
+        "adcq $0, %[c]"
+        : [r0] "+&r"(s0), [r1] "+&r"(s1), [r2] "+&r"(s2), [r3] "+&r"(s3), [c] "=&r"(m),
         [t] "=&r"(t), [t3] "=&r"(t3), "=@ccnz"(again)
         : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]));
     if (again) [[unlikely]]
@@ -803,20 +810,13 @@ inline constexpr intx::uint256 P256_FIELD_PRIME{
     uint64_t t = 0;
     uint64_t t3 = 0;
     bool again = false;
-    asm("subq %[y0], %[d0]\n\t"
-        "sbbq %[y1], %[d1]\n\t"
-        "sbbq %[y2], %[d2]\n\t"
-        "sbbq %[y3], %[d3]\n\t"
-        "sbbq %[m], %[m]\n\t"
-        "movl %k[m], %k[t]\n\t"
-        "movq %[t], %[t3]\n\t"
-        "negq %[t3]\n\t"
-        "addq %[m], %[d0]\n\t"
-        "adcq %[t], %[d1]\n\t"
-        "adcq $0, %[d2]\n\t"
-        "adcq %[t3], %[d3]\n\t"
-        "adcq $0, %[m]"
-        : [d0] "+&r"(d0), [d1] "+&r"(d1), [d2] "+&r"(d2), [d3] "+&r"(d3), [m] "=&r"(m),
+    asm("subq %[y0], %[r0]\n\t"
+        "sbbq %[y1], %[r1]\n\t"
+        "sbbq %[y2], %[r2]\n\t"
+        "sbbq %[y3], %[r3]\n\t"
+        "sbbq %[c], %[c]\n\t" P256_ADD_MASKED_P("add", "adc") "\n\t"
+        "adcq $0, %[c]"
+        : [r0] "+&r"(d0), [r1] "+&r"(d1), [r2] "+&r"(d2), [r3] "+&r"(d3), [c] "=&r"(m),
         [t] "=&r"(t), [t3] "=&r"(t3), "=@ccnz"(again)
         : [y0] "r"(y[0]), [y1] "r"(y[1]), [y2] "r"(y[2]), [y3] "r"(y[3]));
     if (again) [[unlikely]]
@@ -896,21 +896,14 @@ inline constexpr uint64_t P3 = P256_FIELD_PRIME[3];
 [[gnu::always_inline]] inline void sub_p_if_carry(
     uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, uint64_t c, Regs& regs) noexcept
 {
-    // p⋅c for the mask c: the words c, c mod 2³², 0 and −(c mod 2³²).
-    asm inline(
-        "movl %k[c], %k[t]\n\t"
-        "movq %[t], %[t3]\n\t"
-        "negq %[t3]\n\t"
-        "subq %[c], %[r0]\n\t"
-        "sbbq %[t], %[r1]\n\t"
-        "sbbq $0, %[r2]\n\t"
-        "sbbq %[t3], %[r3]"
+    asm inline(P256_ADD_MASKED_P("sub", "sbb")
         : [r0] "+r"(r0), [r1] "+r"(r1), [r2] "+r"(r2), [r3] "+r"(r3), [t] "+&r"(regs.lo),
         [t3] "+&r"(regs.hi)
         : [c] "r"(c)
         : "cc");
 }
 
+#undef P256_ADD_MASKED_P
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 
 /// Computes the Montgomery product x⋅y⋅2⁻²⁵⁶ mod p for any x, y below 2²⁵⁶: SOS with one P-256
