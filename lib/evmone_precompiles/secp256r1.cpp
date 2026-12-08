@@ -557,14 +557,13 @@ bool verify(const std::array<T, G_MULTIPLES.size()>& g_multiples, const ethash::
     if (r == 0 || r >= C::ORDER || s == 0 || s >= C::ORDER)
         return false;
 
-    // Check that Q is not equal to the identity element O, and its coordinates are otherwise valid.
+    // Check that the coordinates of Q are valid.
     if (qx >= C::FIELD_PRIME || qy >= C::FIELD_PRIME)
         return false;
     const ecc::AffinePoint<C> Q{typename C::Fp{qx}, typename C::Fp{qy}};
-    if (Q == 0)  // TODO: Redundant, (0, 0) fails is_on_curve() because b ≠ 0.
-        return false;
 
-    // Check that Q lies on the curve.
+    // Check that Q lies on the curve. This also checks that Q is not the identity element O,
+    // (0, 0), because b ≠ 0.
     if (!is_on_curve(Q))
         return false;
 
