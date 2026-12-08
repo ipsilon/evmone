@@ -149,26 +149,6 @@ template <size_t W = 4>
         : "cc");
 }
 
-/// Adds q⋅m[] to the accumulator a0..a5 for the pseudo-Mersenne m = 2²⁵⁶ - c, c < 2⁶⁴.
-/// Then q⋅m = q⋅2²⁵⁶ - q⋅c and the low word of q⋅c is a0, so a0 is not updated.
-[[gnu::always_inline]] inline void reduce_row_pm(uint64_t& a1, uint64_t& a2, uint64_t& a3,
-    uint64_t& a4, uint64_t& a5, uint64_t c, uint64_t q) noexcept
-{
-    uint64_t h = 0;
-    asm inline(
-        "mulxq %[c], %[h], %[h]\n\t"  // The high word of q⋅c.
-        "addq %%rdx, %[a4]\n\t"
-        "adcq $0, %[a5]\n\t"
-        "subq %[h], %[a1]\n\t"
-        "sbbq $0, %[a2]\n\t"
-        "sbbq $0, %[a3]\n\t"
-        "sbbq $0, %[a4]\n\t"
-        "sbbq $0, %[a5]"
-        : [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "+r"(a5), [h] "=&r"(h)
-        : [c] "r"(c), "d"(q)
-        : "cc");
-}
-
 /// Subtracts m from r0..r3 unless it borrows (also from the carry word c if present).
 /// The borrow means r is below m.
 #define SUB_UNLESS_BORROW(carry_word_sub)     \
@@ -301,74 +281,32 @@ template <size_t W = 4>
 #undef SUB_UNLESS_BORROW
 // The MULX_ADD macros stay defined for the modexp rows in mul_mont.cpp.
 
-/// The CIOS rows: returns the result below 2m (or below R + m) in r0..r3 and the carry word c.
-/// The reduce(a0, a1, a2, a3, a4, a5) adds q⋅m[] for q = a0⋅m_inv to the accumulator.
-template <typename ReduceFn>
-[[gnu::always_inline]] inline void mont_rows(uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3,
-    uint64_t& c, const Words<>& x, const uint64_t* y, ReduceFn reduce) noexcept
+/// Computes mul_mont_256_generic() for any m.
+[[gnu::always_inline]] inline intx::uint256 mul(
+    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {
-    // The rows rotate the accumulator: the word dropped by a reduction becomes the next carry word.
+    assert(m[0] * m_inv == ~uint64_t{0});
+    const auto& xw = words(&x[0]);
+    const auto& mw = words(&m[0]);
+
+    // CIOS. The rows rotate the accumulator: the word dropped by a reduction becomes the next
+    // carry word. The result is below 2m (or below R + m) with the carry word.
     uint64_t t0 = 0;
     uint64_t t1 = 0;
     uint64_t t2 = 0;
     uint64_t t3 = 0;
     uint64_t t4 = 0;
     uint64_t t5 = 0;
-    first_row(t0, t1, t2, t3, t4, x, y[0]);
-    reduce(t0, t1, t2, t3, t4, t5);
-    product_row(t1, t2, t3, t4, t5, t0, x, y[1]);
-    reduce(t1, t2, t3, t4, t5, t0);
-    product_row(t2, t3, t4, t5, t0, t1, x, y[2]);
-    reduce(t2, t3, t4, t5, t0, t1);
-    product_row(t3, t4, t5, t0, t1, t2, x, y[3]);
-    reduce(t3, t4, t5, t0, t1, t2);
-    r0 = t4;
-    r1 = t5;
-    r2 = t0;
-    r3 = t1;
-    c = t2;
-}
-
-/// The generic reduction for mont_rows().
-[[gnu::always_inline]] inline auto generic_reduce(const Words<>& m, uint64_t m_inv) noexcept
-{
-    assert(m[0] * m_inv == ~uint64_t{0});
-    return [&m, m_inv](uint64_t& a0, uint64_t& a1, uint64_t& a2, uint64_t& a3, uint64_t& a4,
-               uint64_t& a5) noexcept { reduce_row(a0, a1, a2, a3, a4, a5, m, a0 * m_inv); };
-}
-
-/// Computes mul_mont_256_generic() for any m.
-[[gnu::always_inline]] inline intx::uint256 mul(
-    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    uint64_t r0 = 0;
-    uint64_t r1 = 0;
-    uint64_t r2 = 0;
-    uint64_t r3 = 0;
-    uint64_t c = 0;
-    mont_rows(r0, r1, r2, r3, c, words(&x[0]), &y[0], generic_reduce(words(&m[0]), m_inv));
-    final_sub(r0, r1, r2, r3, c, words(&m[0]));
-    return {r0, r1, r2, r3};
-}
-
-/// Computes mul_mont_256_generic() for the pseudo-Mersenne m = 2²⁵⁶ - c, c < 2⁶⁴.
-[[gnu::always_inline]] inline intx::uint256 mul_pm(
-    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    assert(m[0] * m_inv == ~uint64_t{0});
-    assert((m[1] & m[2] & m[3]) == ~uint64_t{0});
-    const auto c = -m[0];  // m = 2²⁵⁶ - c.
-
-    uint64_t r0 = 0;
-    uint64_t r1 = 0;
-    uint64_t r2 = 0;
-    uint64_t r3 = 0;
-    uint64_t cw = 0;
-    mont_rows(r0, r1, r2, r3, cw, words(&x[0]), &y[0],
-        [c, m_inv](uint64_t& a0, uint64_t& a1, uint64_t& a2, uint64_t& a3, uint64_t& a4,
-            uint64_t& a5) noexcept { reduce_row_pm(a1, a2, a3, a4, a5, c, a0 * m_inv); });
-    final_sub(r0, r1, r2, r3, cw, words(&m[0]));
-    return {r0, r1, r2, r3};
+    first_row(t0, t1, t2, t3, t4, xw, y[0]);
+    reduce_row(t0, t1, t2, t3, t4, t5, mw, t0 * m_inv);
+    product_row(t1, t2, t3, t4, t5, t0, xw, y[1]);
+    reduce_row(t1, t2, t3, t4, t5, t0, mw, t1 * m_inv);
+    product_row(t2, t3, t4, t5, t0, t1, xw, y[2]);
+    reduce_row(t2, t3, t4, t5, t0, t1, mw, t2 * m_inv);
+    product_row(t3, t4, t5, t0, t1, t2, xw, y[3]);
+    reduce_row(t3, t4, t5, t0, t1, t2, mw, t3 * m_inv);
+    final_sub(t4, t5, t0, t1, t2, mw);
+    return {t4, t5, t0, t1};
 }
 
 /// Computes mul_mont_256_generic() for m < 2²⁵⁵. With Lazy, skips the final subtraction: for x and
@@ -655,7 +593,8 @@ namespace pm_blocks
 }
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
 
-/// Computes adx_rows::mul_pm(x, y, m, m_inv), given c = −m[0]: SOS with one reduction pass.
+/// Computes mul_mont_256_generic(x, y, m, m_inv) for the pseudo-Mersenne m, given c = −m[0]: SOS
+/// with one reduction pass.
 /// With SQUARE, computes the square of x with the squaring product: y is not read.
 template <bool SQUARE = false>
 [[gnu::always_inline]] inline intx::uint256 mul_sos(const intx::uint256& x, const intx::uint256& y,
@@ -923,6 +862,8 @@ class ModArithAdx : public ModArith<intx::uint256>
 {
     static constexpr auto M_INV = compute_mont_mod_inv(M);
 
+    static constexpr auto R_SQUARED = compute_r_squared(M);
+
     /// The c of a pseudo-Mersenne M = 2²⁵⁶ - c, for the kernels that read it from memory.
     static constexpr auto PM_C = -M[0];
 
@@ -942,6 +883,19 @@ public:
         assert(mod == M);
     }
 
+    /// Converts a value to the internal form, see ModArith::to_internal().
+    constexpr intx::uint256 to_internal(const intx::uint256& x) const noexcept
+    {
+        // R² % M goes first, as in ModArith::to_internal().
+        return mul(R_SQUARED, x);
+    }
+
+    /// Converts a value in the internal form back to the value in [0, M).
+    constexpr intx::uint256 from_internal(const intx::uint256& x) const noexcept
+    {
+        return reduce(mul(x, 1));
+    }
+
     /// Performs a modular multiplication of values in the internal form.
     [[gnu::always_inline]] constexpr intx::uint256 mul(
         const intx::uint256& x, const intx::uint256& y) const noexcept
@@ -949,8 +903,8 @@ public:
         if (std::is_constant_evaluated())
             return ModArith::mul(x, y);
 
-        // The kernels as selected in ModArith::mul(), at compile time: GCC sizes up the code for
-        // inlining before it folds a selection on the modulus value.
+        // The kernel is selected at compile time: GCC sizes up the code for inlining before it
+        // folds a selection on the modulus value.
         if constexpr ((M[1] & M[2] & M[3]) == ~uint64_t{0})
             return pm_blocks::mul_sos(x, y, M, PM_C, M_INV);
         else if constexpr (M == P256_FIELD_PRIME)

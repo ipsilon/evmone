@@ -86,8 +86,7 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(const intx::uint256& x,
     const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept;
 
 // The kernels below compute mul_mont_256_generic() with the BMI2 and ADX instructions if the CPU
-// has them: the program start sets them, they run mul_mont_256_generic() until then. The P-256
-// kernels may return a different value below 2²⁵⁶ congruent mod m.
+// has them: the program start sets them, they run mul_mont_256_generic() until then.
 
 /// The Montgomery multiplication kernel for any m.
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256;
@@ -95,23 +94,9 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(const intx::uint256& x,
 /// The Montgomery multiplication kernel for m < 2²⁵⁵. Requires x ≤ 2²⁵⁶ − m.
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_sparse;
 
-/// The Montgomery multiplication kernel for the pseudo-Mersenne m = 2²⁵⁶ - c, c < 2⁶⁴.
-[[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_pm;
-
 /// The P-256 field prime 2²⁵⁶ - 2²²⁴ + 2¹⁹² + 2⁹⁶ - 1.
 inline constexpr intx::uint256 P256_FIELD_PRIME{
     0xffffffffffffffff, 0x00000000ffffffff, 0, 0xffffffff00000001};
-
-/// The Montgomery multiplication kernel for m = P256_FIELD_PRIME.
-[[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_p256;
-
-/// Computes the Montgomery square x⋅x⋅2⁻²⁵⁶ mod m with portable code, a value below 2²⁵⁶.
-/// Requires odd m and m⋅m_inv ≡ -1 (mod 2⁶⁴). The result is less than m if x < m.
-EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
-    const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept;
-
-/// The Montgomery squaring kernel for m = P256_FIELD_PRIME.
-[[gnu::visibility("hidden")]] extern decltype(&sqr_mont_256_generic) sqr_mont_256_p256;
 
 // NOLINTBEGIN(hicpp-no-assembler)
 
@@ -657,6 +642,7 @@ class ModArith
     /// The modulus inversion, i.e. the number N' such that mod⋅N' = 2⁶⁴-1.
     const uint64_t mod_inv_;
 
+protected:
     /// Compute R² % mod.
     static constexpr UintT compute_r_squared(const UintT& mod) noexcept
     {
@@ -716,10 +702,6 @@ public:
         {
             if (!std::is_constant_evaluated())
             {
-                if ((mod_[1] & mod_[2] & mod_[3]) == ~uint64_t{0})
-                    return mul_mont_256_pm(x, y, mod_, mod_inv_);
-                if (mod_ == P256_FIELD_PRIME)
-                    return mul_mont_256_p256(x, y, mod_, mod_inv_);
                 if (mod_[3] < (uint64_t{1} << 63))
                 {
                     assert(x <= -mod_);
@@ -739,13 +721,6 @@ public:
 #endif
     constexpr UintT sqr(const UintT& x) const noexcept
     {
-#ifdef __x86_64__
-        if constexpr (std::is_same_v<UintT, intx::uint256>)
-        {
-            if (!std::is_constant_evaluated() && mod_ == P256_FIELD_PRIME)
-                return sqr_mont_256_p256(x, mod_, mod_inv_);
-        }
-#endif
         return mul(x, x);
     }
 

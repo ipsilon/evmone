@@ -71,7 +71,9 @@ struct ModAdx : ModArithAdx<Mod>
     /// Returns a value of the internal range other than x congruent to x, if there is one.
     static uint256 other_internal(const uint256& x) noexcept
     {
-        return x < Mod && (LAZY || (P256 && x < ~Mod)) ? x + Mod : x;
+        if (x >= Mod)
+            return x - Mod;
+        return LAZY || (P256 && x < ~Mod) ? x + Mod : x;
     }
 };
 #endif
@@ -297,7 +299,8 @@ TYPED_TEST(modarith_test, sqr_random)
     std::vector<Uint> xs{0, 1, 2, m.mod() - 1, m.mod() - 2, m.mod() / 2, m.mod() / 2 + 1};
     for (size_t i = 0; i < 2000; ++i)
         xs.push_back(random_value(m, rng, i));
-    for (const auto& x : xs)
+    // x is a copy: with x in the vector, GCC 16 at -O1 finds no registers for sqr(x).
+    for (const auto x : xs)
     {
         const auto xi = m.to_internal(x);
         const auto sq = m.sqr(xi);
@@ -324,7 +327,7 @@ TYPED_TEST(modarith_test, other_internal_values)
         const auto xo = TypeParam::other_internal(x);
         const auto yo = TypeParam::other_internal(y);
         ASSERT_TRUE(TypeParam::is_internal(xo));
-        ASSERT_EQ(m.reduce(xo), x);
+        ASSERT_EQ(m.reduce(xo), m.reduce(x));
         EXPECT_EQ(m.from_internal(xo), m.from_internal(x));
         EXPECT_EQ(m.reduce(m.add(xo, yo)), m.reduce(m.add(x, y)));
         EXPECT_EQ(m.reduce(m.sub(xo, yo)), m.reduce(m.sub(x, y)));
@@ -481,9 +484,6 @@ TEST(modarith, p256_almost_reduced)
         EXPECT_EQ(m.reduce(x), reduce(x));
         EXPECT_EQ(m.from_internal(x), m.from_internal(reduce(x)));
         EXPECT_EQ(m.inv(x), m.inv(reduce(x)));
-        // The kernels of the CPUs without BMI2 and ADX.
-        EXPECT_EQ(m.reduce(sqr_mont_256_generic(x, SECP256R1_MOD, m_inv)),
-            m.reduce(m.mul(reduce(x), reduce(x))));
         for (const auto& y : values)
         {
             // M256 + M256 and 0 - M256 need a second correction.
@@ -492,6 +492,7 @@ TEST(modarith, p256_almost_reduced)
             EXPECT_EQ(m.reduce(m.add(x, y)), udivrem(uint320{xr} + yr, SECP256R1_MOD).rem);
             EXPECT_EQ(m.reduce(m.sub(x, y)), xr >= yr ? xr - yr : xr + SECP256R1_MOD - yr);
             EXPECT_EQ(m.reduce(m.mul(x, y)), m.reduce(m.mul(xr, yr)));
+            // The kernel of the CPUs without BMI2 and ADX.
             EXPECT_EQ(m.reduce(mul_mont_256_generic(x, y, SECP256R1_MOD, m_inv)),
                 m.reduce(m.mul(xr, yr)));
         }

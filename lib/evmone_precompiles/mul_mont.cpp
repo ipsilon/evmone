@@ -26,32 +26,6 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_adx(
     return adx_rows::mul(x, y, m, m_inv);
 }
 
-EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_pm_adx(
-    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    return adx_rows::mul_pm(x, y, m, m_inv);
-}
-
-EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_p256_adx(
-    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    assert(m == P256_FIELD_PRIME);
-    assert(m_inv == 1);
-    (void)m;
-    (void)m_inv;
-    return p256_blocks::mul_sos(x, y);
-}
-
-EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_p256_adx(
-    const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    assert(m == P256_FIELD_PRIME);
-    assert(m_inv == 1);
-    (void)m;
-    (void)m_inv;
-    return p256_blocks::mul_sos<true>(x, x);
-}
-
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_sparse_adx(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {
@@ -988,18 +962,9 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(
     return mul_mont_generic(x, y, m, m_inv);
 }
 
-EVMONE_PRESERVE_NONE intx::uint256 sqr_mont_256_generic(
-    const intx::uint256& x, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    return mul_mont_generic(x, x, m, m_inv);
-}
-
 #if defined(__BMI2__) && defined(__ADX__)
 constinit decltype(&mul_mont_256_generic) mul_mont_256 = mul_mont_256_adx;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_sparse_adx;
-constinit decltype(&mul_mont_256_generic) mul_mont_256_pm = mul_mont_256_pm_adx;
-constinit decltype(&mul_mont_256_generic) mul_mont_256_p256 = mul_mont_256_p256_adx;
-constinit decltype(&sqr_mont_256_generic) sqr_mont_256_p256 = sqr_mont_256_p256_adx;
 #else
 extern const bool cpu_has_adx = []() noexcept {
     // TODO(clang-19): __builtin_cpu_supports("adx") is available since Clang 19.
@@ -1013,9 +978,6 @@ extern const bool cpu_has_adx = []() noexcept {
 
 constinit decltype(&mul_mont_256_generic) mul_mont_256 = mul_mont_256_generic;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_generic;
-constinit decltype(&mul_mont_256_generic) mul_mont_256_pm = mul_mont_256_generic;
-constinit decltype(&mul_mont_256_generic) mul_mont_256_p256 = mul_mont_256_generic;
-constinit decltype(&sqr_mont_256_generic) sqr_mont_256_p256 = sqr_mont_256_generic;
 
 namespace
 {
@@ -1025,9 +987,6 @@ namespace
         return false;
     mul_mont_256 = mul_mont_256_adx;
     mul_mont_256_sparse = mul_mont_256_sparse_adx;
-    mul_mont_256_pm = mul_mont_256_pm_adx;
-    mul_mont_256_p256 = mul_mont_256_p256_adx;
-    sqr_mont_256_p256 = sqr_mont_256_p256_adx;
     return true;
 }();
 }  // namespace
