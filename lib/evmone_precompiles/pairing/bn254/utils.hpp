@@ -59,68 +59,42 @@ constexpr bool is_on_twisted_curve(const ecc::AffinePoint<E2T<F>>& p) noexcept
 // and
 // https://eprint.iacr.org/2010/354.pdf 3.2 Frobenius Operator
 
-/// Computes Frobenius endomorphism of point `p` in affine coordinates from twisted curve
-/// over Fq^2 extended field.
-/// This specialisation computes Frobenius and Frobenius^3
+/// Applies the Frobenius map of 𝔽q² to a: the conjugate for an odd P, a for an even one.
+template <int P, typename F>
+constexpr decltype(auto) frobenius(const Fq2T<F>& a) noexcept
+{
+    if constexpr (P % 2 != 0)
+        return a.conjugate();
+    else
+        return (a);
+}
+
+/// Computes the P-th power of the Frobenius endomorphism of the point `p` in affine coordinates
+/// from the twisted curve over the Fq^2 extended field.
 template <int P, typename F>
 constexpr ecc::AffinePoint<E2T<F>> endomorphism(const ecc::AffinePoint<E2T<F>>& p) noexcept
-    requires(P == 1 || P == 3)
+    requires(P >= 1 && P <= 3)
 {
-    return {
-        p.x.conjugate() * FROBENIUS_COEFFS<F>[P - 1][1],
-        p.y.conjugate() * FROBENIUS_COEFFS<F>[P - 1][2],
-    };
+    const auto& c = FROBENIUS_COEFFS<F>[P - 1];
+    return {frobenius<P, F>(p.x) * c[1], frobenius<P, F>(p.y) * c[2]};
 }
 
-/// Computes Frobenius endomorphism of point `p` in affine coordinates from twisted curve
-/// over Fq^2 extended field.
-/// This specialisation computes Frobenius^2
-template <int P, typename F>
-constexpr ecc::AffinePoint<E2T<F>> endomorphism(const ecc::AffinePoint<E2T<F>>& p) noexcept
-    requires(P == 2)
-{
-    return {
-        p.x * FROBENIUS_COEFFS<F>[1][1],
-        p.y * FROBENIUS_COEFFS<F>[1][2],
-    };
-}
-
-/// Computes Frobenius endomorphism for Fq12 field member values
-/// This specialisation computes Frobenius and Frobenius^3
+/// Computes the P-th power of the Frobenius endomorphism of the Fq12 element `f`.
 template <int P, typename F>
 constexpr Fq12T<F> endomorphism(const Fq12T<F>& f) noexcept
-    requires(P == 1 || P == 3)
+    requires(P >= 1 && P <= 3)
 {
+    const auto& c = FROBENIUS_COEFFS<F>[P - 1];
     return {
         Fq6T<F>{
-            f[0][0].conjugate(),
-            f[0][1].conjugate() * FROBENIUS_COEFFS<F>[P - 1][1],
-            f[0][2].conjugate() * FROBENIUS_COEFFS<F>[P - 1][3],
+            frobenius<P, F>(f[0][0]),
+            frobenius<P, F>(f[0][1]) * c[1],
+            frobenius<P, F>(f[0][2]) * c[3],
         },
         Fq6T<F>{
-            f[1][0].conjugate() * FROBENIUS_COEFFS<F>[P - 1][0],
-            f[1][1].conjugate() * FROBENIUS_COEFFS<F>[P - 1][2],
-            f[1][2].conjugate() * FROBENIUS_COEFFS<F>[P - 1][4],
-        },
-    };
-}
-
-/// Computes Frobenius operator for Fq12 field member values
-/// This specialization computes Frobenius^2
-template <int P, typename F>
-constexpr Fq12T<F> endomorphism(const Fq12T<F>& f) noexcept
-    requires(P == 2)
-{
-    return {
-        Fq6T<F>{
-            f[0][0],
-            f[0][1] * FROBENIUS_COEFFS<F>[1][1],
-            f[0][2] * FROBENIUS_COEFFS<F>[1][3],
-        },
-        Fq6T<F>{
-            f[1][0] * FROBENIUS_COEFFS<F>[1][0],
-            f[1][1] * FROBENIUS_COEFFS<F>[1][2],
-            f[1][2] * FROBENIUS_COEFFS<F>[1][4],
+            frobenius<P, F>(f[1][0]) * c[0],
+            frobenius<P, F>(f[1][1]) * c[2],
+            frobenius<P, F>(f[1][2]) * c[4],
         },
     };
 }
