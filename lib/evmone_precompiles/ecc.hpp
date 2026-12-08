@@ -634,6 +634,7 @@ template <int W, typename UIntT>
 constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
 {
     static_assert(W >= 2 && W <= 16);
+    assert(k < UIntT{0} - (uint64_t{1} << (W - 1)));
     std::array<WnafDigit<W>, UIntT::num_bits + 1> digits{};
     for (size_t i = 0; k != 0; i += W, k >>= W)
     {
@@ -716,7 +717,8 @@ JacobianPoint<Curve> interleave(const Terms&... terms) noexcept
 }
 
 /// Computes multi-scalar multiplication of u×P ⊕ v×Q, given the odd multiples P, 3P, …, (2N−1)P
-/// (see odd_multiples()). Requires Q not to be the point at infinity.
+/// (see odd_multiples()). Requires u and v below the group order and Q not to be the point at
+/// infinity.
 ///
 /// Not constant-time: the execution time depends on the scalars.
 /// The implementation is interleave() with the width-w NAFs of u and v. The width for u follows
