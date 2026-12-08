@@ -42,7 +42,15 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_sparse_adx(
 // single chunk of a single block, all in registers.
 
 #ifdef __x86_64__
-using adx_rows::words;
+/// The words of a W-word operand, for asm memory operands.
+template <size_t W>
+using Words = uint64_t[W];
+
+template <size_t W>
+[[gnu::always_inline]] inline const Words<W>& words(const uint64_t* p) noexcept
+{
+    return *reinterpret_cast<const Words<W>*>(p);
+}
 
 // NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
 // clang-format off

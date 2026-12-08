@@ -67,19 +67,9 @@ namespace adx_rows
 
 // clang-format on
 
-/// The words of a W-word operand, for asm memory operands.
-template <size_t W = 4>
-using Words = uint64_t[W];
-
-template <size_t W = 4>
-[[gnu::always_inline]] inline const Words<W>& words(const uint64_t* p) noexcept
-{
-    return *reinterpret_cast<const Words<W>*>(p);
-}
-
 /// Sets the accumulator a0..a4 to x[]⋅y0.
 [[gnu::always_inline]] inline void first_row(uint64_t& a0, uint64_t& a1, uint64_t& a2, uint64_t& a3,
-    uint64_t& a4, const Words<>& x, uint64_t y0) noexcept
+    uint64_t& a4, const intx::uint256& x, uint64_t y0) noexcept
 {
     uint64_t lo = 0;
     asm inline(
@@ -99,7 +89,7 @@ template <size_t W = 4>
 
 /// Adds x[]⋅yi to the accumulator a0..a4, the carry word goes to a5.
 [[gnu::always_inline]] inline void product_row(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, uint64_t& a5, const Words<>& x, uint64_t yi) noexcept
+    uint64_t& a3, uint64_t& a4, uint64_t& a5, const intx::uint256& x, uint64_t yi) noexcept
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
@@ -112,7 +102,7 @@ template <size_t W = 4>
 
 /// Adds q⋅m[] to the accumulator a0..a5, a0 becomes 0.
 [[gnu::always_inline]] inline void reduce_row(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, uint64_t& a5, const Words<>& m, uint64_t q) noexcept
+    uint64_t& a3, uint64_t& a4, uint64_t& a5, const intx::uint256& m, uint64_t q) noexcept
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
@@ -125,7 +115,7 @@ template <size_t W = 4>
 
 /// Adds x[]⋅yi to the sparse accumulator a0..a3, the top word goes to a4.
 [[gnu::always_inline]] inline void product_row_sparse(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, const Words<>& x, uint64_t yi) noexcept
+    uint64_t& a3, uint64_t& a4, const intx::uint256& x, uint64_t yi) noexcept
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
@@ -138,7 +128,7 @@ template <size_t W = 4>
 
 /// Adds q⋅m[] to the sparse accumulator a0..a4, a0 becomes 0.
 [[gnu::always_inline]] inline void reduce_row_sparse(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, const Words<>& m, uint64_t q) noexcept
+    uint64_t& a3, uint64_t& a4, const intx::uint256& m, uint64_t q) noexcept
 {
     uint64_t lo = 0;
     uint64_t hi = 0;
@@ -166,8 +156,8 @@ template <size_t W = 4>
     "cmovncq %[d3], %[r3]"
 
 /// Reduces r0..r3 with the carry word c to below m. Requires r < 2m.
-[[gnu::always_inline]] inline void final_sub(
-    uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, uint64_t c, const Words<>& m) noexcept
+[[gnu::always_inline]] inline void final_sub(uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3,
+    uint64_t c, const intx::uint256& m) noexcept
 {
     uint64_t d0 = 0;
     uint64_t d1 = 0;
@@ -182,7 +172,7 @@ template <size_t W = 4>
 
 /// Reduces r0..r3 to below m. Requires r < 2m.
 [[gnu::always_inline]] inline void final_sub(
-    uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, const Words<>& m) noexcept
+    uint64_t& r0, uint64_t& r1, uint64_t& r2, uint64_t& r3, const intx::uint256& m) noexcept
 {
     uint64_t d0 = 0;
     uint64_t d1 = 0;
@@ -197,7 +187,7 @@ template <size_t W = 4>
 
 /// Computes x + y reduced to below m. Requires x + y < 2m < 2²⁵⁶.
 [[gnu::always_inline]] inline intx::uint256 add(
-    const intx::uint256& x, const intx::uint256& y, const Words<>& m) noexcept
+    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m) noexcept
 {
     // The addition is also asm: GCC computes the top word of x + x with SETB and LEA.
     auto r0 = x[0];
@@ -222,7 +212,7 @@ template <size_t W = 4>
 
 /// Computes x + y mod m, as the generic modadd(). Requires x and y below m.
 [[gnu::always_inline]] inline intx::uint256 modadd(
-    const intx::uint256& x, const intx::uint256& y, const Words<>& m) noexcept
+    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m) noexcept
 {
     auto r0 = x[0];
     auto r1 = x[1];
@@ -286,8 +276,6 @@ template <size_t W = 4>
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {
     assert(m[0] * m_inv == ~uint64_t{0});
-    const auto& xw = words(&x[0]);
-    const auto& mw = words(&m[0]);
 
     // CIOS. The rows rotate the accumulator: the word dropped by a reduction becomes the next
     // carry word. The result is below 2m (or below R + m) with the carry word.
@@ -297,15 +285,15 @@ template <size_t W = 4>
     uint64_t t3 = 0;
     uint64_t t4 = 0;
     uint64_t t5 = 0;
-    first_row(t0, t1, t2, t3, t4, xw, y[0]);
-    reduce_row(t0, t1, t2, t3, t4, t5, mw, t0 * m_inv);
-    product_row(t1, t2, t3, t4, t5, t0, xw, y[1]);
-    reduce_row(t1, t2, t3, t4, t5, t0, mw, t1 * m_inv);
-    product_row(t2, t3, t4, t5, t0, t1, xw, y[2]);
-    reduce_row(t2, t3, t4, t5, t0, t1, mw, t2 * m_inv);
-    product_row(t3, t4, t5, t0, t1, t2, xw, y[3]);
-    reduce_row(t3, t4, t5, t0, t1, t2, mw, t3 * m_inv);
-    final_sub(t4, t5, t0, t1, t2, mw);
+    first_row(t0, t1, t2, t3, t4, x, y[0]);
+    reduce_row(t0, t1, t2, t3, t4, t5, m, t0 * m_inv);
+    product_row(t1, t2, t3, t4, t5, t0, x, y[1]);
+    reduce_row(t1, t2, t3, t4, t5, t0, m, t1 * m_inv);
+    product_row(t2, t3, t4, t5, t0, t1, x, y[2]);
+    reduce_row(t2, t3, t4, t5, t0, t1, m, t2 * m_inv);
+    product_row(t3, t4, t5, t0, t1, t2, x, y[3]);
+    reduce_row(t3, t4, t5, t0, t1, t2, m, t3 * m_inv);
+    final_sub(t4, t5, t0, t1, t2, m);
     return {t4, t5, t0, t1};
 }
 
@@ -317,8 +305,6 @@ template <bool Lazy = false>
 {
     assert(m[0] * m_inv == ~uint64_t{0});
     assert(m[3] < (uint64_t{1} << 63));
-    const auto& xw = words(&x[0]);
-    const auto& mw = words(&m[0]);
 
     // The rows rotate the accumulator: the word dropped by a reduction becomes the next top word.
     uint64_t t0 = 0;
@@ -326,17 +312,17 @@ template <bool Lazy = false>
     uint64_t t2 = 0;
     uint64_t t3 = 0;
     uint64_t t4 = 0;
-    first_row(t0, t1, t2, t3, t4, xw, y[0]);
-    reduce_row_sparse(t0, t1, t2, t3, t4, mw, t0 * m_inv);
-    product_row_sparse(t1, t2, t3, t4, t0, xw, y[1]);
-    reduce_row_sparse(t1, t2, t3, t4, t0, mw, t1 * m_inv);
-    product_row_sparse(t2, t3, t4, t0, t1, xw, y[2]);
-    reduce_row_sparse(t2, t3, t4, t0, t1, mw, t2 * m_inv);
-    product_row_sparse(t3, t4, t0, t1, t2, xw, y[3]);
-    reduce_row_sparse(t3, t4, t0, t1, t2, mw, t3 * m_inv);
+    first_row(t0, t1, t2, t3, t4, x, y[0]);
+    reduce_row_sparse(t0, t1, t2, t3, t4, m, t0 * m_inv);
+    product_row_sparse(t1, t2, t3, t4, t0, x, y[1]);
+    reduce_row_sparse(t1, t2, t3, t4, t0, m, t1 * m_inv);
+    product_row_sparse(t2, t3, t4, t0, t1, x, y[2]);
+    reduce_row_sparse(t2, t3, t4, t0, t1, m, t2 * m_inv);
+    product_row_sparse(t3, t4, t0, t1, t2, x, y[3]);
+    reduce_row_sparse(t3, t4, t0, t1, t2, m, t3 * m_inv);
 
     if constexpr (!Lazy)
-        final_sub(t4, t0, t1, t2, mw);
+        final_sub(t4, t0, t1, t2, m);
     return {t4, t0, t1, t2};
 }
 }  // namespace adx_rows
@@ -619,7 +605,7 @@ template <bool SQUARE = false>
     reduce(t0, t1, t2, t3, c, m_inv);
     uint64_t cw = 0;
     adx::add(t4, t5, t6, t7, cw, t0, t1, t2, t3);
-    adx_rows::final_sub(t4, t5, t6, t7, cw, adx_rows::words(&m[0]));
+    adx_rows::final_sub(t4, t5, t6, t7, cw, m);
     return {t4, t5, t6, t7};
 }
 }  // namespace pm_blocks
@@ -658,7 +644,7 @@ namespace sparse_blocks
 /// mod 2²⁵⁶, by four reduction rows. Requires T < m⋅2²⁵⁶, m < 2²⁵⁴ and m_inv = −m⁻¹ mod 2⁶⁴.
 /// The result is below 2m.
 [[gnu::always_inline]] inline void reduce(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
-    uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, const adx_rows::Words<>& m,
+    uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, const intx::uint256& m,
     const uint64_t& m_inv) noexcept
 {
     // The carry out of the last row is 0 because the result is below 2²⁵⁶.
@@ -691,7 +677,7 @@ namespace sparse_blocks
     uint64_t t6 = 0;
     uint64_t t7 = 0;
     adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
-    reduce(t0, t1, t2, t3, t4, t5, t6, t7, adx_rows::words(&m[0]), m_inv);
+    reduce(t0, t1, t2, t3, t4, t5, t6, t7, m, m_inv);
     return {t4, t5, t6, t7};
 }
 
@@ -736,7 +722,7 @@ template <size_t... I>
 
 /// Sets the high half of t to the reduction of t, as reduce().
 [[gnu::always_inline]] inline void reduce(
-    Wide& t, const adx_rows::Words<>& m, const uint64_t& m_inv) noexcept
+    Wide& t, const intx::uint256& m, const uint64_t& m_inv) noexcept
 {
     reduce(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], m, m_inv);
 }
@@ -1039,7 +1025,7 @@ public:
         const auto mask = uint64_t{0} - sparse_blocks::sub(d, a, b, WIDE_WORDS);
         sparse_blocks::add(
             d, d, {0, 0, 0, 0, M[0] & mask, M[1] & mask, M[2] & mask, M[3] & mask}, WIDE_WORDS);
-        sparse_blocks::reduce(d, adx_rows::words(&M[0]), M_INV);
+        sparse_blocks::reduce(d, M, M_INV);
 
         // The sums below 4M fit without a reduction. Then (x0 + x1)⋅(y0 + y1) − a − b =
         // x0⋅y1 + x1⋅y0 is below 8M² < 2M⋅2²⁵⁶, so its reduction is below 3M: unlike in the method,
@@ -1050,8 +1036,8 @@ public:
         Wide e{};
         sparse_blocks::umul(e, x01, y0 + y1);
         sparse_blocks::sub(e, e, s, WIDE_WORDS);
-        sparse_blocks::reduce(e, adx_rows::words(&M[0]), M_INV);
-        adx_rows::final_sub(e[4], e[5], e[6], e[7], adx_rows::words(&M[0]));
+        sparse_blocks::reduce(e, M, M_INV);
+        adx_rows::final_sub(e[4], e[5], e[6], e[7], M);
 
         // The results are output parameters: GCC 15 copies a returned pair with 16-byte loads,
         // which miss the store forwarding from the 8-byte stores of its words.
@@ -1080,11 +1066,11 @@ public:
         const intx::uint256& x, const intx::uint256& y) const noexcept
     {
         if constexpr (LAZY)
-            return adx_rows::add(x, y, adx_rows::words(&M2[0]));
+            return adx_rows::add(x, y, M2);
         else if constexpr (P256)
             return modadd_p256(x, y);
         else
-            return adx_rows::modadd(x, y, adx_rows::words(&M[0]));
+            return adx_rows::modadd(x, y, M);
     }
 
     /// Performs a modular subtraction of values in the internal form.
@@ -1110,7 +1096,7 @@ public:
             auto r1 = x[1];
             auto r2 = x[2];
             auto r3 = x[3];
-            adx_rows::final_sub(r0, r1, r2, r3, adx_rows::words(&M[0]));
+            adx_rows::final_sub(r0, r1, r2, r3, M);
             return {r0, r1, r2, r3};
         }
         else
