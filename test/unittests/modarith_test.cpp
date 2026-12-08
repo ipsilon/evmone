@@ -2,8 +2,11 @@
 // Copyright 2023 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
+#include <evmone_precompiles/bn254.hpp>
 #include <evmone_precompiles/modarith.hpp>
 #include <evmone_precompiles/mul_mont_adx.hpp>
+#include <evmone_precompiles/secp256k1.hpp>
+#include <evmone_precompiles/secp256r1.hpp>
 #include <gtest/gtest.h>
 #include <algorithm>
 #include <array>
@@ -13,17 +16,12 @@ using namespace intx;
 using namespace evmone::crypto;
 
 constexpr auto P23 = 23_u256;
-constexpr auto BN254Mod = 0x30644e72e131a029b85045b68181585d97816a916871ca8d3c208c16d87cfd47_u256;
-constexpr auto BN254_ORDER =
-    0x30644e72e131a029b85045b68181585d2833e84879b9709143e1f593f0000001_u256;
-constexpr auto Secp256k1Mod =
-    0xfffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f_u256;
-constexpr auto SECP256K1_ORDER =
-    0xfffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364141_u256;
-constexpr auto SECP256R1_MOD =
-    0xffffffff00000001000000000000000000000000ffffffffffffffffffffffff_u256;
-constexpr auto SECP256R1_ORDER =
-    0xffffffff00000000ffffffffffffffffbce6faada7179e84f3b9cac2fc632551_u256;
+constexpr auto& BN254Mod = bn254::Curve::FIELD_PRIME;
+constexpr auto& BN254_ORDER = bn254::Curve::ORDER;
+constexpr auto& Secp256k1Mod = secp256k1::Curve::FIELD_PRIME;
+constexpr auto& SECP256K1_ORDER = secp256k1::Curve::ORDER;
+constexpr auto& SECP256R1_MOD = secp256r1::Curve::FIELD_PRIME;
+constexpr auto& SECP256R1_ORDER = secp256r1::Curve::ORDER;
 constexpr auto M256 = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff_u256;
 constexpr auto BLS12384Mod =
     0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab_u384;
