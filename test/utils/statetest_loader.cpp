@@ -521,10 +521,10 @@ static void from_json(const json::json& j_t, StateTransitionTest& o)
     for (const auto& [rev_name, expectations] : j_t.at("post").items())
     {
         const auto rev = to_rev(rev_name);
-        const auto blob_params = get_blob_params(rev, o.blob_schedule);
+        const auto blob_params = get_blob_params(rev, rev_name, o.blob_schedule);
         auto block = from_json_with_rev(j_t.at("env"), rev, blob_params);
         block.chain_id = chain_id;
-        o.cases.emplace_back(rev,
+        o.cases.emplace_back(rev, blob_params,
             expectations.get<std::vector<StateTransitionTest::Case::Expectation>>(),
             std::move(block));
     }

@@ -15,9 +15,12 @@ state::BlobParams get_blob_params(evmc_revision rev) noexcept
     return {0, 0, 1};
 }
 
-state::BlobParams get_blob_params(evmc_revision rev, const BlobSchedule& blob_schedule)
+state::BlobParams get_blob_params(
+    evmc_revision rev, std::string_view fork, const BlobSchedule& blob_schedule)
 {
-    return get_blob_params(evmc::to_string(rev), blob_schedule, 0);
+    if (const auto it = blob_schedule.find(std::string{fork}); it != blob_schedule.end())
+        return it->second;
+    return get_blob_params(rev);
 }
 
 state::BlobParams get_blob_params(

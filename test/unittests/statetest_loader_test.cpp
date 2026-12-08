@@ -177,6 +177,44 @@ TEST(statetest_loader, load_minimal_test)
     EXPECT_EQ(st.input_labels.size(), 0);
 }
 
+TEST(statetest_loader, blob_schedule_uses_post_fork_name)
+{
+    std::istringstream s{R"({
+        "test": {
+            "pre": {},
+            "transaction": {
+                "gasPrice": "", "sender": "", "to": "",
+                "data": null, "gasLimit": "0", "value": null, "nonce": "0"
+            },
+            "config": {
+                "blobSchedule": {
+                    "Osaka": {
+                        "target": "0x6", "max": "0x9",
+                        "baseFeeUpdateFraction": "0x4c6964"
+                    },
+                    "BPO1": {
+                        "target": "0xa", "max": "0xf",
+                        "baseFeeUpdateFraction": "0x7f5a51"
+                    }
+                }
+            },
+            "post": {
+                "BPO1": []
+            },
+            "env": {
+                "currentNumber": "0", "currentTimestamp": "0",
+                "currentGasLimit": "0", "currentCoinbase": ""
+            }
+        }
+    })"};
+
+    const auto st = load_state_tests(s).at(0);
+    ASSERT_EQ(st.cases.size(), 1);
+    EXPECT_EQ(st.cases[0].blob_params.target, 10);
+    EXPECT_EQ(st.cases[0].blob_params.max, 15);
+    EXPECT_EQ(st.cases[0].blob_params.base_fee_update_fraction, 0x7f5a51);
+}
+
 TEST(statetest_loader, validate_state_zero_storage_slot)
 {
     TestState state{{0xadd4_address, {.storage = {{0x01_bytes32, 0x00_bytes32}}}}};

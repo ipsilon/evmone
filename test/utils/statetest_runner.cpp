@@ -16,7 +16,7 @@ void run_state_test(const StateTransitionTest& test, evmc::VM& vm, VMContext& vm
     const StateTestOptions& options, TestReport& report)
 {
     report.start_case(test.name);
-    for (const auto& [rev, cases, block] : test.cases)
+    for (const auto& [rev, blob_params, cases, block] : test.cases)
     {
         validate_state(test.pre_state, rev);
         for (size_t case_index = 0; case_index != cases.size(); ++case_index)
@@ -29,7 +29,6 @@ void run_state_test(const StateTransitionTest& test, evmc::VM& vm, VMContext& vm
 
             const auto& expected = cases[case_index];
             auto state = test.pre_state;
-            const auto blob_params = get_blob_params(rev, test.blob_schedule);
 
             std::optional<state::Transaction> tx;
             std::error_code error;

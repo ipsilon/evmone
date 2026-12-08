@@ -65,6 +65,7 @@ struct StateTransitionTest
         };
 
         evmc_revision rev;
+        state::BlobParams blob_params;
         std::vector<Expectation> expectations;
         state::BlockInfo block;
     };

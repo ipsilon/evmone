@@ -14,8 +14,9 @@ using BlobSchedule = std::unordered_map<std::string, state::BlobParams>;
 /// function still can be used to get a reasonable default.
 state::BlobParams get_blob_params(evmc_revision rev) noexcept;
 
-/// Returns the blob params for the given EVM revision and a blob schedule.
-state::BlobParams get_blob_params(evmc_revision rev, const BlobSchedule& blob_schedule);
+/// Returns the blob params for the given fork name and EVM revision fallback.
+state::BlobParams get_blob_params(
+    evmc_revision rev, std::string_view fork, const BlobSchedule& blob_schedule);
 
 /// Returns the blob params for given a description of a test network (e.g. transitioning
 /// across two forks at some time), a blob schedule and the timestamp.
