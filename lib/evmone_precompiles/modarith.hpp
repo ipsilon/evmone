@@ -61,6 +61,55 @@ constexpr std::pair<uint64_t, uint64_t> addmul(
     return {p[1], p[0]};
 }
 
+/// Multiplies multi-word x by single word y: r[] = x[] * y. Returns the carry word.
+constexpr uint64_t mul(std::span<uint64_t> r, std::span<const uint64_t> x, uint64_t y) noexcept
+{
+    assert(r.size() == x.size());
+
+    uint64_t c = 0;
+#pragma GCC unroll 4
+    for (size_t i = 0; i != x.size(); ++i)
+        std::tie(c, r[i]) = addmul(0, x[i], y, c);
+    return c;
+}
+
+/// Multiplies each word of x by y and adds the matching word of p, propagating a carry to the next
+/// word. Starts with the initial carry c. Stores the result in r. Returns the final carry.
+/// r[] = p[] + x[] * y (+ c).
+constexpr uint64_t addmul(std::span<uint64_t> r, std::span<const uint64_t> p,
+    std::span<const uint64_t> x, uint64_t y, uint64_t c = 0) noexcept
+{
+    assert(r.size() == p.size());
+    assert(r.size() == x.size());
+
+#pragma GCC unroll 4
+    for (size_t i = 0; i != x.size(); ++i)
+        std::tie(c, r[i]) = addmul(p[i], x[i], y, c);
+    return c;
+}
+
+/// Computes the step i of the Montgomery multiplication with the Coarsely Integrated Operand
+/// Scanning (CIOS) method, 2.3.2 of "High-Speed Algorithms & Architectures For Number-Theoretic
+/// Cryptosystems", https://www.microsoft.com/en-us/research/wp-content/uploads/1998/06/97Acar.pdf:
+/// adds x[]⋅y_i to t[], or for the first step sets t[] to it, then adds the multiple of mod[] that
+/// cancels the low word, and shifts t[] down by a word, the carry in and out being its top bit.
+/// t must not alias x.
+[[gnu::always_inline]] constexpr bool cios_step(std::span<uint64_t> t, std::span<const uint64_t> x,
+    uint64_t y_i, bool first, std::span<const uint64_t> mod, uint64_t mod_inv, bool carry) noexcept
+{
+    const auto n = t.size();
+    const auto c1 = first ? mul(t, x, y_i) : addmul(t, t, x, y_i);
+
+    const auto m = t[0] * mod_inv;
+    // The low word of mod[0]⋅m + t[0] is 0, so it carries out exactly when t[0] != 0.
+    assert(mod[0] * m + t[0] == 0);
+    const auto p_hi = intx::umul(mod[0], m)[1] + uint64_t{t[0] != 0};
+
+    const auto c3 = addmul(t.first(n - 1), t.subspan(1), mod.subspan(1), m, p_hi);
+    std::tie(t[n - 1], carry) = intx::addc(c1, c3, carry);
+    return carry;
+}
+
 // The x86-64 Montgomery multiplication kernels use all registers: let the callers save only the
 // registers they need.
 #ifdef __x86_64__
@@ -95,6 +144,30 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(const intx::uint256& x,
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_sparse;
 #endif
 
+/// Reduces the value s + carry⋅2^(64N) of the N words of s below mod by subtracting mod if it is
+/// at least mod, word by word, I being the word indices. Requires the value below 2⋅mod.
+template <typename UintT, typename Words, size_t... I>
+[[gnu::always_inline]] constexpr UintT final_sub(
+    const Words& s, bool carry, const UintT& mod, std::index_sequence<I...>) noexcept
+{
+    // The words are separate variables, not loops over arrays, so that GCC keeps them in registers
+    // instead of copying the values through memory.
+    uint64_t d[sizeof...(I)];
+    bool borrow = false;
+    ((std::tie(d[I], borrow) = intx::subc(s[I], mod[I], borrow)), ...);
+    // Select with a mask: GCC compiles a conditional select to branches, which mispredict.
+    const auto mask = uint64_t{0} - (!carry && borrow);
+    return UintT{(d[I] ^ ((s[I] ^ d[I]) & mask))...};
+}
+
+/// Reduces the value t + carry⋅R below mod for R = 2^(64⋅N) of N-word UintT, as final_sub() above.
+template <typename UintT>
+[[gnu::always_inline]] constexpr UintT final_sub(
+    const UintT& t, bool carry, const UintT& mod) noexcept
+{
+    return final_sub(t, carry, mod, std::make_index_sequence<UintT::num_words>{});
+}
+
 /// Computes the Montgomery product x⋅y⋅R⁻¹ mod mod for R = 2^(64⋅N) of N-word UintT, portably.
 /// Requires odd mod and mod⋅mod_inv ≡ -1 (mod 2⁶⁴). The result is below R, and less than mod if
 /// x < mod.
@@ -102,38 +175,18 @@ template <typename UintT>
 constexpr UintT mul_mont_generic(
     const UintT& x, const UintT& y, const UintT& mod, uint64_t mod_inv) noexcept
 {
-    // Coarsely Integrated Operand Scanning (CIOS) Method
-    // Based on 2.3.2 from
-    // High-Speed Algorithms & Architectures For Number-Theoretic Cryptosystems
-    // https://www.microsoft.com/en-us/research/wp-content/uploads/1998/06/97Acar.pdf
-
     constexpr auto S = UintT::num_words;
+    const std::span<const uint64_t, S> xs{&x[0], S};
+    const std::span<const uint64_t, S> ms{&mod[0], S};
 
-    intx::uint<UintT::num_bits + 64> t;
-    for (size_t i = 0; i != S; ++i)
-    {
-        uint64_t c = 0;
-#pragma GCC unroll 8
-        for (size_t j = 0; j != S; ++j)
-            std::tie(c, t[j]) = addmul(t[j], x[j], y[i], c);
-        auto tmp = intx::addc(t[S], c);
-        t[S] = tmp.value;
-        const auto d = tmp.carry;  // TODO: Carry is 0 for sparse modulus.
+    UintT t;
+    const std::span<uint64_t, S> ts{&t[0], S};
+    auto carry = cios_step(ts, xs, y[0], true, ms, mod_inv, false);
+    for (size_t i = 1; i != S; ++i)
+        carry = cios_step(ts, xs, y[i], false, ms, mod_inv, carry);
 
-        const auto m = t[0] * mod_inv;
-        std::tie(c, std::ignore) = addmul(t[0], m, mod[0], 0);
-#pragma GCC unroll 8
-        for (size_t j = 1; j != S; ++j)
-            std::tie(c, t[j - 1]) = addmul(t[j], m, mod[j], c);
-        tmp = intx::addc(t[S], c);
-        t[S - 1] = tmp.value;
-        t[S] = d + tmp.carry;  // TODO: Carry is 0 for sparse modulus.
-    }
-
-    if (t >= mod)
-        t -= mod;
-
-    return static_cast<UintT>(t);
+    // TODO: The carry is 0 for sparse modulus.
+    return final_sub(t, carry, mod);
 }
 
 /// Computes (9x + y) % mod. Requires x < mod, y ≤ mod and mod ≥ 2⁶⁴.
@@ -182,19 +235,13 @@ template <bool Lazy = false, typename UintT>
 /// Requires x < mod and y < mod.
 template <typename UintT, size_t... I>
 [[gnu::always_inline]] constexpr UintT modadd(
-    const UintT& x, const UintT& y, const UintT& mod, std::index_sequence<I...>) noexcept
+    const UintT& x, const UintT& y, const UintT& mod, std::index_sequence<I...> words) noexcept
 {
-    // The words are separate variables, not loops over arrays, so that GCC keeps them in registers
-    // instead of copying the values through memory.
+    // Word by word, as final_sub().
     uint64_t s[sizeof...(I)];
-    uint64_t d[sizeof...(I)];
     bool carry = false;  // TODO: cannot overflow if modulus is sparse (e.g. 255 bits).
-    bool borrow = false;
     ((std::tie(s[I], carry) = intx::addc(x[I], y[I], carry)), ...);
-    ((std::tie(d[I], borrow) = intx::subc(s[I], mod[I], borrow)), ...);
-    // Select with a mask: GCC compiles a conditional select to branches, which mispredict.
-    const auto mask = uint64_t{0} - (!carry && borrow);
-    return UintT{(d[I] ^ ((s[I] ^ d[I]) & mask))...};
+    return final_sub(s, carry, mod, words);
 }
 
 /// Performs a modular addition. Requires x < mod and y < mod.

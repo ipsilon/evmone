@@ -8,26 +8,6 @@ namespace evmone::crypto
 {
 namespace
 {
-/// Computes the step i of the almost Montgomery multiplication with the Coarsely Integrated
-/// Operand Scanning (CIOS) method: adds x[]⋅y_i to t[], or for the first step sets t[] to it, then
-/// adds the multiple of mod[] that cancels the low word, and shifts t[] down by a word, the carry
-/// in and out being its top bit. t must not alias x.
-[[gnu::always_inline]] inline bool cios_step(std::span<uint64_t> t, std::span<const uint64_t> x,
-    uint64_t y_i, bool first, std::span<const uint64_t> mod, uint64_t mod_inv, bool carry) noexcept
-{
-    const auto n = t.size();
-    const auto c1 = first ? crypto::mul(t, x, y_i) : addmul(t, t, x, y_i);
-
-    const auto m = t[0] * mod_inv;
-    // The low word of mod[0]⋅m + t[0] is 0, so it carries out exactly when t[0] != 0.
-    assert(mod[0] * m + t[0] == 0);
-    const auto p_hi = umul(mod[0], m)[1] + uint64_t{t[0] != 0};
-
-    const auto c3 = addmul(t.first(n - 1), t.subspan(1), mod.subspan(1), m, p_hi);
-    std::tie(t[n - 1], carry) = intx::addc(c1, c3, carry);
-    return carry;
-}
-
 /// The almost Montgomery multiplication for 4 words. r may alias x and y.
 void mul_amm_256(std::span<uint64_t, 4> r, std::span<const uint64_t, 4> x,
     std::span<const uint64_t, 4> y, std::span<const uint64_t, 4> mod, uint64_t mod_inv) noexcept

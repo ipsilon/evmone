@@ -32,33 +32,6 @@ constexpr void sub(std::span<uint64_t> x, std::span<const uint64_t> y) noexcept
         std::tie(x[i], borrow) = subc(x[i], uint64_t{0}, borrow);
 }
 
-/// Multiplies multi-word x by single word y: r[] = x[] * y. Returns the carry word.
-constexpr uint64_t mul(std::span<uint64_t> r, std::span<const uint64_t> x, uint64_t y) noexcept
-{
-    assert(r.size() == x.size());
-
-    uint64_t c = 0;
-#pragma GCC unroll 4
-    for (size_t i = 0; i != x.size(); ++i)
-        std::tie(c, r[i]) = addmul(0, x[i], y, c);
-    return c;
-}
-
-/// Multiplies each word of x by y and adds the matching word of p, propagating a carry to the next
-/// word. Starts with the initial carry c. Stores the result in r. Returns the final carry.
-/// r[] = p[] + x[] * y (+ c).
-constexpr uint64_t addmul(std::span<uint64_t> r, std::span<const uint64_t> p,
-    std::span<const uint64_t> x, uint64_t y, uint64_t c = 0) noexcept
-{
-    assert(r.size() == p.size());
-    assert(r.size() == x.size());
-
-#pragma GCC unroll 4
-    for (size_t i = 0; i != x.size(); ++i)
-        std::tie(c, r[i]) = addmul(p[i], x[i], y, c);
-    return c;
-}
-
 /// Performs the Almost Montgomery Multiplication (AMM) of n-word values for R = 2^(64n).
 ///
 /// The AMM is a relaxed version of the Montgomery multiplication producing a result in Montgomery
