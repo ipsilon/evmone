@@ -44,16 +44,6 @@ inline constexpr std::array<std::array<Fq2T<F>, 5>, 3> FROBENIUS_COEFFS = {{
     }},
 }};
 
-/// Verifies that affine point over Fq^2 field is on the twisted curve.
-template <typename F>
-constexpr bool is_on_twisted_curve(const ecc::AffinePoint<E2T<F>>& p) noexcept
-{
-    const auto x3 = sqr(p.x) * p.x;
-    const auto y2 = sqr(p.y);
-
-    return y2 == x3 + E2T<F>::B;
-}
-
 // Frobenius endomorphism related functions are implemented based on
 // https://hackmd.io/@jpw/bn254#mathbb-G_2-membership-check-using-efficient-endomorphism
 // and

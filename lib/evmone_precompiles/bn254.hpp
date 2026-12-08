@@ -34,7 +34,7 @@ struct Curve
     static constexpr auto& FIELD_PRIME = Fp::ORDER;
 
     static constexpr auto A = 0;
-    static constexpr auto B = Fp{3};
+    static constexpr auto B = 3;
 
     /// Endomorphism parameters. See ecc::decompose().
     /// @{

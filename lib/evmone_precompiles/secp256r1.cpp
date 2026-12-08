@@ -23,14 +23,6 @@ const std::array<ecc::AffinePoint<C>, 256>& g_multiples() noexcept
     return multiples;
 }
 
-template <typename C>
-bool is_on_curve(const ecc::AffinePoint<C>& p) noexcept
-{
-    static constexpr typename C::Fp A{C::A};
-    static constexpr typename C::Fp B{C::B};
-    return sqr(p.y) == sqr(p.x) * p.x + A * p.x + B;
-}
-
 /// Verifies the signature on the curve C.
 template <typename C>
 bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const uint256& qx,
@@ -54,7 +46,7 @@ bool verify(const ethash::hash256& h, const uint256& r, const uint256& s, const 
 
     // Check that Q lies on the curve. This also checks that Q is not the identity element O,
     // (0, 0), because b ≠ 0.
-    if (!is_on_curve(Q))
+    if (!ecc::is_on_curve(Q))
         return false;
 
     static constexpr ModArith n{C::ORDER};

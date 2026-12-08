@@ -11,10 +11,7 @@ static_assert(AffinePoint{} == 0, "default constructed is the point at infinity"
 
 bool validate(const AffinePoint& pt) noexcept
 {
-    const auto yy = pt.y * pt.y;
-    const auto xxx = pt.x * pt.x * pt.x;
-    const auto on_curve = yy == xxx + Curve::B;
-    return on_curve || pt == 0;
+    return ecc::is_on_curve(pt) || pt == 0;
 }
 
 namespace

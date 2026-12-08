@@ -247,6 +247,29 @@ struct AffinePoint
     }
 };
 
+/// Computes x³ + ax + b, the right side of the curve equation y² = x³ + ax + b.
+template <typename Curve>
+constexpr typename Curve::Fp curve_rhs(const typename Curve::Fp& x) noexcept
+{
+    using FE = Curve::Fp;
+    static constexpr FE B{Curve::B};
+    const auto xxx = sqr(x) * x;
+    if constexpr (Curve::A == 0)
+        return xxx + B;
+    else
+    {
+        static constexpr FE A{Curve::A};
+        return xxx + A * x + B;
+    }
+}
+
+/// Checks that the point p satisfies the curve equation y² = x³ + ax + b.
+template <typename Curve>
+constexpr bool is_on_curve(const AffinePoint<Curve>& p) noexcept
+{
+    return sqr(p.y) == curve_rhs<Curve>(p.x);
+}
+
 /// Elliptic curve point in Jacobian coordinates (X, Y, Z)
 /// representing the affine point (X/Z², Y/Z³).
 template <typename Curve>

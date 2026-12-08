@@ -36,6 +36,7 @@ struct Curve
     static constexpr auto& ORDER = Fr::ORDER;
 
     static constexpr auto A = 0;
+    static constexpr auto B = 7;
 
     /// Endomorphism parameters. See ecc::decompose().
     /// @{

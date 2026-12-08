@@ -175,11 +175,8 @@ std::optional<typename C::Fp> field_sqrt(const typename C::Fp& x) noexcept
 template <typename C>
 std::optional<typename C::Fp> calculate_y(const typename C::Fp& x, bool y_parity) noexcept
 {
-    static constexpr typename C::Fp B{7};
-
     // Calculate y = √(x³ + 7).
-    const auto xxx = sqr(x) * x;
-    const auto opt_y = field_sqrt<C>(xxx + B);
+    const auto opt_y = field_sqrt<C>(ecc::curve_rhs<C>(x));
     if (!opt_y.has_value())
         return std::nullopt;
 

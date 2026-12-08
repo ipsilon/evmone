@@ -205,7 +205,7 @@ std::optional<bool> check_pairs(std::span<const std::pair<AffinePoint, ExtPoint>
         // is_in_g2() checks it then.
         // TODO: Fold q != 0 check into curve/subgroup checks.
         const ecc::AffinePoint<E2T<F>> q_f{q};
-        if (q != 0 && (!is_on_twisted_curve(q_f) || (p == 0 && !is_in_g2<F>(q_f))))
+        if (q != 0 && (!ecc::is_on_curve(q_f) || (p == 0 && !is_in_g2<F>(q_f))))
             return std::nullopt;
     }
 
