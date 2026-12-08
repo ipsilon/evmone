@@ -88,9 +88,8 @@ using E2 = E2T<Fq>;
 
 using ExtPoint = ecc::AffinePoint<E2>;
 
-/// Validates that point is from the bn254 curve group
-///
-/// Returns true if y² == x³ + 3.
+/// Returns true if the point is on the bn254 curve, y² = x³ + 3, or is (0, 0), the encoding of
+/// the point at infinity (EIP-196).
 bool validate(const AffinePoint& pt) noexcept;
 
 /// Computes P + Q for the points P and Q given in `in` by the big-endian 32-byte x and y
@@ -99,9 +98,7 @@ bool validate(const AffinePoint& pt) noexcept;
 /// or a point is not on the curve.
 bool add(std::span<uint8_t, 64> out, std::span<const uint8_t, 128> in) noexcept;
 
-/// Scalar multiplication in bn254 curve group.
-///
-/// Computes [c]P for a point in affine coordinate on the bn254 curve,
+/// Computes [c]P for any c and a point P that passes validate().
 AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept;
 
 /// ate paring implementation for bn254 curve according to https://eips.ethereum.org/EIPS/eip-197

@@ -65,7 +65,7 @@ constexpr AffinePoint G{0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f281
 /// Square root for secp256k1 prime field.
 ///
 /// Computes √x mod P by computing modular exponentiation x^((P+1)/4),
-/// where P is ::FieldPrime.
+/// where P is Curve::FIELD_PRIME.
 ///
 /// @return Square root of x if it exists, std::nullopt otherwise.
 std::optional<Curve::Fp> field_sqrt(const Curve::Fp& x) noexcept;

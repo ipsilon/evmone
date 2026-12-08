@@ -159,8 +159,8 @@ constexpr Line<F> add_with_line(ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>&
 
     // T ≠ ±Q is an invariant of the Miller loop, also for its point of the twisted curve outside
     // G2: no addition of the loop has T = 0 or T = ±Q, as checked for the points of order r and of
-    // each prime factor of the cofactor 2p − r. Otherwise λ = 0 gives the zero line and the
-    // pairing check silently fails.
+    // each prime factor of the cofactor 2p − r. Otherwise λ = 0 gives the zero line and T
+    // becomes the point (0, 0, 0), which passes the G2 check of check_g2_relation().
     assert(lambda != Fq2T<F>{});
 
     const Line<F> line{lambda, -theta, theta * x2 - lambda * y2};
@@ -252,7 +252,7 @@ template <typename F>
 constexpr Fq12T<F> cyclotomic_pow_to_X(const Fq12T<F>& a) noexcept
 {
     // The width-4 NAF of X is 1, 0, 0, 0, 0, 0, 5, then the digits −3, 3, 5, −5, −3, 1, 5, 7, −7,
-    // 5, −1, 1, each after 4 to 7 zeros. Unlike in the method, the leading 69 is a^8 squared
+    // 5, −1, 1, each after 3 to 6 zeros. Unlike in the method, the leading 69 is a^8 squared
     // 3 times, times a^5, which trades 3 squarings for a multiplication. In all: 60 squarings,
     // 17 multiplications and 5 inversions.
     const auto a2 = cyclotomic_square(a);

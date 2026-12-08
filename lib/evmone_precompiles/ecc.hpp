@@ -312,11 +312,11 @@ constexpr JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const Jacobian
         return p;
 
     // Use the "add-1998-cmo-2" formula for curve in Jacobian coordinates.
-    // The cost is 12M + 4S + 6add + 1*2.
+    // The cost is 11M + 3S + 6add + 1*2, and 1M + 1S for Z2² and Z2³.
     // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian.html#addition-add-1998-cmo-2
     // TODO: The newer formula "add-2007-bl" trades one multiplication for one squaring and
-    //   additional additions. Only the P-256 field has a dedicated squaring, so it's not clear
-    //   if it would be faster.
+    //   additional additions. Only the BMI2/ADX arithmetic squares faster than it multiplies, so
+    //   it's not clear if it would be faster.
 
     const auto& [x1, y1, z1] = p;
     const auto& [x2, y2, z2] = q;
