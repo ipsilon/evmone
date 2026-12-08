@@ -666,14 +666,72 @@ constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
     return digits;
 }
 
+/// The term k×P of interleave(): the width-w NAF digits of k (see wnaf()) and the function
+/// add(a, j, negative) that returns a ⊕ (2j+1)P, or a ⊖ (2j+1)P if negative.
+template <typename Digits, typename Add>
+struct WnafTerm
+{
+    const Digits& digits;
+    Add add;
+};
+
+template <typename Digits, typename Add>
+WnafTerm(const Digits&, Add) -> WnafTerm<Digits, Add>;
+
+/// Returns the add function of WnafTerm for the odd multiples P, 3P, …, (2N−1)P in affine
+/// coordinates.
+template <typename Curve, size_t N>
+constexpr auto add_from(const std::array<AffinePoint<Curve>, N>& multiples) noexcept
+{
+    return [&multiples](const JacobianPoint<Curve>& a, size_t j, bool negative) {
+        return negative ? add(a, -multiples[j]) : add(a, multiples[j]);
+    };
+}
+
+/// Computes the sum of the terms (see WnafTerm). Their digit arrays are of the same length.
+///
+/// Not constant-time: the execution time depends on the digits.
+/// The implementation is the interleaving method: Algorithm 3.51 from D. Hankerson, A. Menezes,
+/// S. Vanstone, "Guide to Elliptic Curve Cryptography", Springer 2004.
+template <typename Curve, typename... Terms>
+JacobianPoint<Curve> interleave(const Terms&... terms) noexcept
+{
+    auto i = std::max({terms.digits.size()...});
+    assert(((terms.digits.size() == i) && ...));
+    while (i != 0 && ((terms.digits[i - 1] == 0) && ...))
+        --i;
+
+    // Every point operation constructs its result in the other of two buffers. Assigning the result
+    // to the input would copy the point with 16-byte loads which miss the store forwarding.
+    JacobianPoint<Curve> buffers[2];
+    auto* r = &buffers[0];
+    auto* next = &buffers[1];
+    const auto update = [&](const auto& op) {
+        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
+        std::swap(r, next);
+    };
+    const auto add_digit = [&](const auto& term, int d) {
+        if (d > 0)
+            update([&](const auto& a) { return term.add(a, static_cast<size_t>(d / 2), false); });
+        else if (d < 0)
+            update([&](const auto& a) { return term.add(a, static_cast<size_t>(-d / 2), true); });
+    };
+
+    for (; i != 0; --i)
+    {
+        update([](const auto& a) { return dbl(a); });
+        (add_digit(terms, terms.digits[i - 1]), ...);
+    }
+    return *r;
+}
+
 /// Computes multi-scalar multiplication of u×P ⊕ v×Q, given the odd multiples P, 3P, …, (2N−1)P
 /// (see odd_multiples()). Requires Q not to be the point at infinity.
 ///
 /// Not constant-time: the execution time depends on the scalars.
-/// The implementation is the interleaving method with the width-w NAFs of u and v: Algorithm 3.51
-/// from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography",
-/// Springer 2004. The width for u follows from N; the width for v is 6, with the odd multiples of Q
-/// computed here by co-Z additions (see odd_multiples_co_z()).
+/// The implementation is interleave() with the width-w NAFs of u and v. The width for u follows
+/// from N; the width for v is 6, with the odd multiples of Q computed here by co-Z additions (see
+/// odd_multiples_co_z()).
 template <typename Curve, size_t N>
 JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
     const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
@@ -704,91 +762,13 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
         q_multiples[i] = {{xy[i].x, xy[i].y, z}, zz, zz * z};
     }
 
+    const auto add_q = [&q_multiples](const JacobianPoint<Curve>& a, size_t j, bool negative) {
+        const auto& m = q_multiples[j];
+        return negative ? add(a, -m.p, m.zz, m.zzz) : add(a, m.p, m.zz, m.zzz);
+    };
     const auto u_naf = wnaf<WP>(u);
     const auto v_naf = wnaf<WQ>(v);
-
-    auto i = u_naf.size();
-    while (i != 0 && u_naf[i - 1] == 0 && v_naf[i - 1] == 0)
-        --i;
-
-    // Every point operation constructs its result in the other of two buffers. Assigning the result
-    // to the input would copy the point with 16-byte loads which miss the store forwarding.
-    JacobianPoint<Curve> buffers[2];
-    auto* r = &buffers[0];
-    auto* next = &buffers[1];
-    const auto update = [&](const auto& op) {
-        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
-        std::swap(r, next);
-    };
-
-    for (; i != 0; --i)
-    {
-        update([](const auto& p) { return dbl(p); });
-
-        if (const auto d = v_naf[i - 1]; d > 0)
-        {
-            const auto& m = q_multiples[static_cast<size_t>(d / 2)];
-            update([&](const auto& p) { return add(p, m.p, m.zz, m.zzz); });
-        }
-        else if (d < 0)
-        {
-            const auto& m = q_multiples[static_cast<size_t>(-d / 2)];
-            update([&](const auto& p) { return add(p, -m.p, m.zz, m.zzz); });
-        }
-
-        if (const auto d = u_naf[i - 1]; d > 0)
-            update([&](const auto& p) { return add(p, p_multiples[static_cast<size_t>(d / 2)]); });
-        else if (d < 0)
-            update(
-                [&](const auto& p) { return add(p, -p_multiples[static_cast<size_t>(-d / 2)]); });
-    }
-    return *r;
-}
-
-/// Computes multi-scalar multiplication of u×P ⊕ v×Q, given the odd multiples P, 3P, …, (2N−1)P
-/// and Q, 3Q, …, (2N−1)Q (see odd_multiples()).
-///
-/// Not constant-time: the execution time depends on the scalars.
-/// The implementation is the interleaving method of the msm() above, with the widths for u and v
-/// following from N.
-template <typename Curve, size_t N>
-JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
-    const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
-    const std::array<AffinePoint<Curve>, N>& q_multiples) noexcept
-{
-    static constexpr int W = std::bit_width(N) + 1;
-    static_assert(N == size_t{1} << (W - 2));
-
-    const auto u_naf = wnaf<W>(u);
-    const auto v_naf = wnaf<W>(v);
-
-    auto i = u_naf.size();
-    while (i != 0 && u_naf[i - 1] == 0 && v_naf[i - 1] == 0)
-        --i;
-
-    // Every point operation constructs its result in the other of two buffers, as in the msm()
-    // above.
-    JacobianPoint<Curve> buffers[2];
-    auto* r = &buffers[0];
-    auto* next = &buffers[1];
-    const auto update = [&](const auto& op) {
-        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
-        std::swap(r, next);
-    };
-    const auto add_multiple = [&](const std::array<AffinePoint<Curve>, N>& multiples, int d) {
-        if (d > 0)
-            update([&](const auto& a) { return add(a, multiples[static_cast<size_t>(d / 2)]); });
-        else if (d < 0)
-            update([&](const auto& a) { return add(a, -multiples[static_cast<size_t>(-d / 2)]); });
-    };
-
-    for (; i != 0; --i)
-    {
-        update([](const auto& a) { return dbl(a); });
-        add_multiple(q_multiples, v_naf[i - 1]);
-        add_multiple(p_multiples, u_naf[i - 1]);
-    }
-    return *r;
+    return interleave<Curve>(WnafTerm{v_naf, add_q}, WnafTerm{u_naf, add_from(p_multiples)});
 }
 
 template <typename UIntT>
@@ -921,9 +901,9 @@ constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(const SignedScalar<
 /// at infinity.
 ///
 /// Not constant-time: the execution time depends on the scalars.
-/// The scalars are decomposed into k₁ + k₂⋅λ (see decompose()), so that the interleaving method of
-/// the msm() runs over half of the bits for P, φ(P), Q and φ(Q). It runs on the curve of the odd
-/// multiples of Q with a common Z (see odd_multiples_common_z()).
+/// The scalars are decomposed into k₁ + k₂⋅λ (see decompose()), so that interleave() runs over half
+/// of the bits for P, φ(P), Q and φ(Q). It runs on the curve of the odd multiples of Q with a
+/// common Z (see odd_multiples_common_z()).
 template <typename Curve, size_t N>
     requires requires { Curve::BETA; }
 JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
@@ -949,58 +929,27 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
 
     const auto [u1, u2] = decompose<Curve>(u);
     const auto [v1, v2] = decompose<Curve>(v);
+    // The multiples of P and φ(P) mapped to the curve of the multiples of Q: (x, y) from the table
+    // maps to (x⋅s, y⋅z³), with s = z² for P and s = β⋅z² for φ(P), whose multiples are (βx, y).
+    const auto beta_zz = BETA * zz;
+    const auto add_p_mapped = [&](const FE& s) {
+        return [&](const JacobianPoint<Curve>& a, size_t j, bool negative) {
+            const auto map = [&](const AffinePoint<Curve>& m) {
+                return AffinePoint<Curve>{m.x * s, m.y * zzz};
+            };
+            return negative ? add(a, map(-p_multiples[j])) : add(a, map(p_multiples[j]));
+        };
+    };
+
     const auto u1_naf = wnaf<WP>(u1);
     const auto u2_naf = wnaf<WP>(u2);
     const auto v1_naf = wnaf<WQ>(v1);
     const auto v2_naf = wnaf<WQ>(v2);
-
-    auto i = u1_naf.size();
-    while (i != 0 && u1_naf[i - 1] == 0 && u2_naf[i - 1] == 0 && v1_naf[i - 1] == 0 &&
-           v2_naf[i - 1] == 0)
-        --i;
-
-    // Every point operation constructs its result in the other of two buffers, as in the msm()
-    // above.
-    JacobianPoint<Curve> buffers[2];
-    auto* r = &buffers[0];
-    auto* next = &buffers[1];
-    const auto update = [&](const auto& op) {
-        ::new (static_cast<void*>(next)) JacobianPoint<Curve>(op(*r));
-        std::swap(r, next);
-    };
-    const auto add_q_multiple = [&](const std::array<AffinePoint<Curve>, NQ>& multiples, int d) {
-        if (d > 0)
-            update([&](const auto& a) { return add(a, multiples[static_cast<size_t>(d / 2)]); });
-        else if (d < 0)
-            update([&](const auto& a) { return add(a, -multiples[static_cast<size_t>(-d / 2)]); });
-    };
-    // The multiples of P and φ(P) mapped to the curve of the multiples of Q: (x, y) from the table
-    // maps to (x⋅s, y⋅z³), with s = z² for P and s = β⋅z² for φ(P), whose multiples are (βx, y).
-    const auto beta_zz = BETA * zz;
-    const auto add_p_multiple = [&](const FE& s, int d) {
-        const auto map = [&](const AffinePoint<Curve>& m) {
-            return AffinePoint<Curve>{m.x * s, m.y * zzz};
-        };
-        if (d > 0)
-            update([&](const auto& a) {
-                return add(a, map(p_multiples[static_cast<size_t>(d / 2)]));
-            });
-        else if (d < 0)
-            update([&](const auto& a) {
-                return add(a, map(-p_multiples[static_cast<size_t>(-d / 2)]));
-            });
-    };
-
-    for (; i != 0; --i)
-    {
-        update([](const auto& a) { return dbl(a); });
-        add_q_multiple(q_multiples, v1_naf[i - 1]);
-        add_q_multiple(q_endo_multiples, v2_naf[i - 1]);
-        add_p_multiple(zz, u1_naf[i - 1]);
-        add_p_multiple(beta_zz, u2_naf[i - 1]);
-    }
-    r->z = r->z * z;
-    return *r;
+    auto r = interleave<Curve>(WnafTerm{v1_naf, add_from(q_multiples)},
+        WnafTerm{v2_naf, add_from(q_endo_multiples)}, WnafTerm{u1_naf, add_p_mapped(zz)},
+        WnafTerm{u2_naf, add_p_mapped(beta_zz)});
+    r.z = r.z * z;
+    return r;
 }
 
 }  // namespace evmone::crypto::ecc

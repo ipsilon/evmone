@@ -38,7 +38,8 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
     // The odd multiples of ±P for k₁ and their images under the endomorphism (x, y) ↦ (βx, y),
     // negated if the signs differ, for k₂, with the common Z coordinate z. The endomorphism
     // commutes with the isomorphism of odd_multiples_common_z().
-    static constexpr size_t N = 8;
+    static constexpr int W = 5;
+    static constexpr size_t N = size_t{1} << (W - 2);
     static constexpr typename C::Fp BETA{Curve::BETA};
     const auto [x, y] = ecc::AffinePoint<C>{pt};
     const auto [p_multiples, z] = ecc::odd_multiples_common_z<C, N>({x, k1.sign ? -y : y});
@@ -48,7 +49,10 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
         const auto& m = p_multiples[i];
         q_multiples[i] = {BETA * m.x, k1.sign != k2.sign ? -m.y : m.y};
     }
-    auto pr = msm(k1.value, p_multiples, k2.value, q_multiples);
+    const auto k1_naf = ecc::wnaf<W>(k1.value);
+    const auto k2_naf = ecc::wnaf<W>(k2.value);
+    auto pr = ecc::interleave<C>(ecc::WnafTerm{k2_naf, ecc::add_from(q_multiples)},
+        ecc::WnafTerm{k1_naf, ecc::add_from(p_multiples)});
     pr.z = pr.z * z;
     return AffinePoint{ecc::to_affine(pr)};
 }
