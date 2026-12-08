@@ -397,6 +397,7 @@ constexpr JacobianPoint<Curve> add(
 template <typename Curve>
 constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
 {
+    static_assert(Curve::A == 0 || Curve::A == Curve::FIELD_PRIME - 3);
     const auto& [x1, y1, z1] = p;
 
     if constexpr (Curve::A == 0)
@@ -427,7 +428,7 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         r.y = t12 - yyyy8;
         return r;
     }
-    else if constexpr (Curve::A == Curve::FIELD_PRIME - 3)
+    else
     {
         // Use the "dbl-2001-b" doubling formula with fewer additions: Z3 = 2⋅Y1⋅Z1 instead of
         // (Y1+Z1)² − YY − ZZ (a multiplication instead of a squaring and two subtractions),
@@ -456,11 +457,6 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
         const auto t12 = alpha * t9;
         r.y = t12 - yyyy8;
         return r;
-    }
-    else
-    {
-        // TODO(c++23): Use fake always-false condition for older compilers.
-        static_assert(Curve::A == 0, "unsupported Curve::A value");
     }
 }
 
