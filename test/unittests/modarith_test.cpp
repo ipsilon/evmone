@@ -176,6 +176,21 @@ TYPED_TEST(modarith_test, to_from_internal_0)
     EXPECT_EQ(s.from_internal(0), 0);
 }
 
+TYPED_TEST(modarith_test, to_from_internal_edges)
+{
+    // The conversions of the values around mod and of the ends of the internal range.
+    using Uint = TypeParam::uint;
+    const TypeParam m;
+    for (const auto& x : {m.mod() - 1, m.mod(), m.mod() + 1, ~Uint{0}})
+    {
+        const auto xi = m.to_internal(x);
+        EXPECT_TRUE(TypeParam::is_internal(xi)) << hex(x);
+        EXPECT_EQ(m.from_internal(xi), x % m.mod()) << hex(x);
+    }
+    for (const auto& x : {Uint{0}, m.mod() - 1})
+        EXPECT_EQ(m.from_internal(TypeParam::other_internal(x)), m.from_internal(x)) << hex(x);
+}
+
 TEST(modarith, to_from_internal_large)
 {
     // Values above 2²⁵⁶ − mod, which the kernel for mod < 2²⁵⁵ does not take as its first factor.
@@ -479,6 +494,35 @@ TEST(modarith, p256_almost_reduced)
             EXPECT_EQ(m.reduce(m.mul(x, y)), m.reduce(m.mul(xr, yr)));
             EXPECT_EQ(m.reduce(mul_mont_256_generic(x, y, SECP256R1_MOD, m_inv)),
                 m.reduce(m.mul(xr, yr)));
+        }
+    }
+}
+
+TEST(modarith, p256_adx_almost_reduced)
+{
+    if (!cpu_has_adx)
+        GTEST_SKIP() << "no BMI2 and ADX instructions";
+
+    // The internal values of the P-256 field prime with ModArithAdx are any values below 2²⁵⁶.
+    static constexpr ModArithAdx<SECP256R1_MOD> m{SECP256R1_MOD};
+    const ModArith r{SECP256R1_MOD};
+    const auto reduce = [](const uint256& x) { return x >= SECP256R1_MOD ? x - SECP256R1_MOD : x; };
+    const uint256 values[]{0, 1, 2, SECP256R1_MOD - 1, SECP256R1_MOD, SECP256R1_MOD + 1,
+        SECP256R1_MOD + ((M256 - SECP256R1_MOD) >> 1), M256 - 1, M256};
+    for (const auto& x : values)
+    {
+        const auto xr = reduce(x);
+        EXPECT_EQ(m.reduce(x), xr);
+        EXPECT_EQ(m.from_internal(x), r.from_internal(xr));
+        EXPECT_EQ(m.inv(x), r.inv(xr));
+        EXPECT_EQ(m.reduce(m.sqr(x)), r.reduce(r.mul(xr, xr)));
+        for (const auto& y : values)
+        {
+            // M256 + M256 and 0 - M256 need a second correction.
+            const auto yr = reduce(y);
+            EXPECT_EQ(m.reduce(m.add(x, y)), udivrem(uint320{xr} + yr, SECP256R1_MOD).rem);
+            EXPECT_EQ(m.reduce(m.sub(x, y)), xr >= yr ? xr - yr : xr + SECP256R1_MOD - yr);
+            EXPECT_EQ(m.reduce(m.mul(x, y)), r.reduce(r.mul(xr, yr)));
         }
     }
 }
