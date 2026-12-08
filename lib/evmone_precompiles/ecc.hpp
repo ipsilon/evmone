@@ -490,7 +490,7 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
 /// simultaneous inversion trick: P. L. Montgomery, "Speeding the Pollard and elliptic curve methods
 /// of factorization", Mathematics of Computation 48 (1987), §10.3.1.
 template <typename Curve, size_t N>
-constexpr std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curve>& p) noexcept
+std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curve>& p) noexcept
 {
     std::array<JacobianPoint<Curve>, N> m;
     m[0] = JacobianPoint<Curve>{p};
