@@ -462,9 +462,10 @@ TEST(bls, paring_check_two_pairs_g2_inf)
 
 TEST(bls, pairing_check_many_pairs)
 {
-    // n pairs e(G1_1, G2_1), then n pairs e(G1_1, -G2_1). The batches of the pairs computed
-    // together don't each have the product 1, the whole input does.
-    for (const size_t n : {size_t{9}, size_t{17}})
+    // n pairs e(G1_1, G2_1), then n pairs e(G1_1, -G2_1), with the product 1. The pairs are
+    // computed in batches of 16: one full batch for n = 8, two batches without the product 1
+    // for n = 9. Then the last pair gets the G1 point at infinity and is skipped.
+    for (const size_t n : {size_t{8}, size_t{9}})
     {
         evmc::bytes input;
         for (size_t i = 0; i < n; ++i)

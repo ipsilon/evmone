@@ -711,7 +711,6 @@ ExecutionResult bls12_pairing_check_execute(const uint8_t* input, size_t input_s
     assert(input_size % (BLS12_G1_POINT_SIZE + BLS12_G2_POINT_SIZE) == 0);
     assert(output_size == 32);
 
-    // TODO: pairing_check() may throw std::bad_alloc.
     if (!crypto::bls::pairing_check(output, input, input_size))
         return {EVMC_PRECOMPILE_FAILURE, 0};
 
