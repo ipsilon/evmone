@@ -16,12 +16,12 @@ using namespace intx;
 using namespace evmone::crypto;
 
 constexpr auto P23 = 23_u256;
-constexpr auto& BN254Mod = bn254::Curve::FIELD_PRIME;
-constexpr auto& BN254_ORDER = bn254::Curve::ORDER;
-constexpr auto& Secp256k1Mod = secp256k1::Curve::FIELD_PRIME;
-constexpr auto& SECP256K1_ORDER = secp256k1::Curve::ORDER;
-constexpr auto& SECP256R1_MOD = secp256r1::Curve::FIELD_PRIME;
-constexpr auto& SECP256R1_ORDER = secp256r1::Curve::ORDER;
+static constexpr auto& BN254Mod = bn254::Curve::FIELD_PRIME;
+static constexpr auto& BN254_ORDER = bn254::Curve::ORDER;
+static constexpr auto& Secp256k1Mod = secp256k1::Curve::FIELD_PRIME;
+static constexpr auto& SECP256K1_ORDER = secp256k1::Curve::ORDER;
+static constexpr auto& SECP256R1_MOD = secp256r1::Curve::FIELD_PRIME;
+static constexpr auto& SECP256R1_ORDER = secp256r1::Curve::ORDER;
 constexpr auto M256 = 0xffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff_u256;
 constexpr auto BLS12384Mod =
     0x1a0111ea397fe69a4b1ba7b6434bacd764774b84f38512bf6730d2a0f6b0f6241eabfffeb153ffffb9feffffffffaaab_u384;
@@ -269,7 +269,7 @@ TYPED_TEST(modarith_test, mul_random)
 {
     using Uint = TypeParam::uint;
     const TypeParam m;
-    std::mt19937_64 rng{1};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{1};  // NOLINT(bugprone-random-generator-seed)
     for (size_t i = 0; i < 1000; ++i)
     {
         const auto x = random_value(m, rng, i);
@@ -287,7 +287,7 @@ TYPED_TEST(modarith_test, sqr_random)
 {
     using Uint = TypeParam::uint;
     const TypeParam m;
-    std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{3};  // NOLINT(bugprone-random-generator-seed)
     std::vector<Uint> xs{0, 1, 2, m.mod() - 1, m.mod() - 2, m.mod() / 2, m.mod() / 2 + 1};
     for (size_t i = 0; i < 2000; ++i)
         xs.push_back(random_value(m, rng, i));
@@ -310,8 +310,8 @@ TYPED_TEST(modarith_test, other_internal_values)
     // The operations take any value of the internal range: replace the inputs with other
     // values congruent to them, where the internal range has them.
     const TypeParam m;
-    std::mt19937_64 rng{4};  // NOLINT(cert-msc51-cpp)
-    auto values = get_test_values(m);
+    std::mt19937_64 rng{4};  // NOLINT(bugprone-random-generator-seed)
+    const auto values = get_test_values(m);
     for (size_t i = 0; i < 100; ++i)
     {
         const auto x = m.to_internal(random_value(m, rng, i));
@@ -435,7 +435,7 @@ TEST(modarith, modmuladd9)
 {
     // The lazy variant takes and gives the values below 2⋅mod. The modulus 2²⁵⁵ - 19 is close to
     // a power of 2, so 9x + y needs the extra bit of the lazy quotient estimate.
-    std::mt19937_64 rng{7};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{7};  // NOLINT(bugprone-random-generator-seed)
     for (const auto& mod : {BN254Mod, (1_u256 << 255) - 19})
     {
         const auto mod2 = 2 * mod;
@@ -466,7 +466,7 @@ TEST(modarith, bn254_mul_complex)
 {
     const ModA<uint256, BN254Mod> m;
     std::vector<uint256> values{0, 1, BN254Mod - 1};
-    std::mt19937_64 rng{5};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{5};  // NOLINT(bugprone-random-generator-seed)
     for (size_t i = 0; i < 5; ++i)
         values.push_back(random_value(m, rng, i));
 
@@ -529,7 +529,7 @@ TEST(modarith, bn254_adx_mul_complex)
     const ModA<uint256, BN254Mod> r;
     const auto M2 = 2 * BN254Mod;
     std::vector<uint256> values{0, 1, BN254Mod - 1, BN254Mod, BN254Mod + 1, M2 - 2, M2 - 1};
-    std::mt19937_64 rng{5};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{5};  // NOLINT(bugprone-random-generator-seed)
     for (size_t i = 0; i < 5; ++i)
         values.push_back(random_value(r, rng, i) + (i % 2 == 0 ? BN254Mod : 0));
 

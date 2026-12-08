@@ -81,7 +81,7 @@ TYPED_TEST(ecc_msm, odd_multiples_of_g)
     {
         for (const bool endo : {false, true})
         {
-            uint256 m = k;
+            uint256 m = k;  // NOLINT(misc-const-correctness): changed only with GLV.
             if constexpr (GLV)
                 m = endo ? mulmod(C::LAMBDA, m, N) : m;
             else if (endo)
@@ -90,6 +90,7 @@ TYPED_TEST(ecc_msm, odd_multiples_of_g)
             for (const bool neg : {false, true})
             {
                 const auto Q = to_affine(ecc::mul(G, neg ? N - m : m));
+                // NOLINTNEXTLINE(misc-const-correctness): extended only with GLV.
                 std::vector<std::array<uint256, 2>> scalars{
                     {0, 1},
                     {1, 0},

@@ -459,7 +459,7 @@ TEST_P(expmod, remainder_of_saturated_words)
             b[b.size() - 1 - i] = static_cast<uint8_t>(words[i / 8] >> (8 * (i % 8)));
         return b;
     };
-    std::mt19937_64 rng{4};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{4};  // NOLINT(bugprone-random-generator-seed)
     const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 3; n <= 16; ++n)
     {
@@ -553,7 +553,7 @@ TEST(expmod, mul_amm_saturated_words)
     // The almost Montgomery multiplication for every n mod 4 and up to 4 chunks of 4 words, with
     // mostly all-ones words: random words almost never take its rarer carries. mul_amm() is the
     // assembly on AArch64, and on x86-64 if the CPU has the BMI2 and ADX instructions.
-    std::mt19937_64 rng{1};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{1};  // NOLINT(bugprone-random-generator-seed)
     const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 1; n <= 16; ++n)
     {
@@ -584,7 +584,7 @@ TEST(expmod, redc_saturated_words)
     // The Montgomery reduction for every n mod 4 and up to 5 chunks of 4 words, with mostly
     // all-ones words. redc() is the assembly on AArch64, and on x86-64 if the CPU has the BMI2
     // and ADX instructions.
-    std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{3};  // NOLINT(bugprone-random-generator-seed)
     const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 1; n <= 20; ++n)
     {
@@ -620,7 +620,7 @@ TEST(expmod, addmul_row_saturated_words)
 {
     // x[] += y[] * m + c for n up to 20 words, mostly all-ones words, also with c == m.
     // addmul_row() is the assembly on x86-64 if the CPU has the BMI2 and ADX instructions.
-    std::mt19937_64 rng{3};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{3};  // NOLINT(bugprone-random-generator-seed)
     const auto word = [&rng] { return saturated_word(rng); };
     for (size_t n = 0; n <= 20; ++n)
     {
@@ -647,7 +647,7 @@ TEST(expmod, sqr_n_amm_256)
 {
     // The 4-word squaring chain, also in place, against as many mul_amm_generic() squarings,
     // with mostly all-ones words.
-    std::mt19937_64 rng{2};  // NOLINT(cert-msc51-cpp)
+    std::mt19937_64 rng{2};  // NOLINT(bugprone-random-generator-seed)
     const auto word = [&rng] { return saturated_word(rng); };
     std::array<uint64_t, 4> m{};
     std::array<uint64_t, 4> x{};
