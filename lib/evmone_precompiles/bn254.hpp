@@ -98,4 +98,23 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept;
 ///               std::nullopt on error.
 std::optional<bool> pairing_check(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept;
 
+/// The point addition precompile ECADD (EIP-196).
+///
+/// The input is two points, each as the big-endian x and y. Stores their sum in the output in the
+/// same encoding. Returns false if an input point is invalid.
+bool ecadd(std::span<uint8_t, 64> output, std::span<const uint8_t, 128> input) noexcept;
+
+/// The scalar multiplication precompile ECMUL (EIP-196).
+///
+/// The input is a point, as the big-endian x and y, followed by the big-endian scalar. Stores the
+/// product in the output in the point encoding. Returns false if the point is invalid.
+bool ecmul(std::span<uint8_t, 64> output, std::span<const uint8_t, 96> input) noexcept;
+
+/// The pairing check precompile ECPAIRING (EIP-197).
+///
+/// The input is a sequence of 192-byte pairs of a G1 and a G2 point. Stores 1 in the output, as
+/// a big-endian number, if the product of the pairings of the pairs is 1, otherwise 0. Returns
+/// false if the input size is not a multiple of 192 or a point is invalid.
+bool ecpairing(std::span<uint8_t, 32> output, std::span<const uint8_t> input) noexcept;
+
 }  // namespace evmone::crypto::bn254

@@ -47,6 +47,8 @@ target_sources(
 )
 
 # Enable optimizations in the cryptography code also in Debug builds, otherwise it is very slow.
+# The linker may take a template instance from another library, built without them, instead:
+# keep the cryptography templates behind the non-template functions of this library.
 target_compile_options(
     evmone_precompiles PRIVATE
     $<$<AND:$<CONFIG:Debug>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:-O1>

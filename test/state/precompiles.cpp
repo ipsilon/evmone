@@ -494,20 +494,9 @@ ExecutionResult ecadd_execute(const uint8_t* input, size_t input_size, uint8_t* 
     if (input_size != 0)
         std::memcpy(input_buffer, input, std::min(input_size, std::size(input_buffer)));
 
-    const auto input_span = std::span{input_buffer};
-
-    using namespace crypto::bn254;
-
-    const auto p = AffinePoint::from_bytes(input_span.subspan<0, 64>());
-    const auto q = AffinePoint::from_bytes(input_span.subspan<64, 64>());
-    if (!p.has_value() || !q.has_value()) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-    if (!validate(*p) || !validate(*q)) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    const auto res = crypto::ecc::add_affine(*p, *q);
     const std::span<uint8_t, 64> output_span{output, 64};
-    res.to_bytes(output_span);
+    if (!crypto::bn254::ecadd(output_span, input_buffer)) [[unlikely]]
+        return {EVMC_PRECOMPILE_FAILURE, 0};
     return {EVMC_SUCCESS, output_span.size()};
 }
 
@@ -520,60 +509,21 @@ ExecutionResult ecmul_execute(const uint8_t* input, size_t input_size, uint8_t* 
     if (input_size != 0)
         std::memcpy(input_buffer, input, std::min(input_size, std::size(input_buffer)));
 
-    const auto input_span = std::span{input_buffer};
-
-    using namespace crypto::bn254;
-
-    const auto p = AffinePoint::from_bytes(input_span.subspan<0, 64>());
-    if (!p.has_value() || !validate(*p)) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    const auto c = intx::be::unsafe::load<uint256>(input_buffer + 64);
-
-    const auto res = crypto::bn254::mul(*p, c);
     const std::span<uint8_t, 64> output_span{output, 64};
-    res.to_bytes(output_span);
+    if (!crypto::bn254::ecmul(output_span, input_buffer)) [[unlikely]]
+        return {EVMC_PRECOMPILE_FAILURE, 0};
     return {EVMC_SUCCESS, output_span.size()};
 }
 
 ExecutionResult ecpairing_execute(const uint8_t* input, size_t input_size, uint8_t* output,
     [[maybe_unused]] size_t output_size) noexcept
 {
-    static constexpr auto OUTPUT_SIZE = 32;
-    static constexpr size_t PAIR_SIZE = 192;
-    assert(output_size >= OUTPUT_SIZE);
+    assert(output_size >= 32);
 
-    if (input_size % PAIR_SIZE != 0)
+    const std::span<uint8_t, 32> output_span{output, 32};
+    if (!crypto::bn254::ecpairing(output_span, {input, input_size}))
         return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    std::vector<std::pair<crypto::bn254::AffinePoint, crypto::bn254::ExtPoint>> pairs;
-    pairs.reserve(input_size / PAIR_SIZE);  // TODO: may throw std::bad_alloc.
-    for (auto input_ptr = input; input_ptr != input + input_size; input_ptr += PAIR_SIZE)
-    {
-        namespace bn = crypto::bn254;
-        const auto p = bn::AffinePoint::from_bytes(std::span<const uint8_t, 64>{input_ptr, 64});
-        if (!p.has_value()) [[unlikely]]
-            return {EVMC_PRECOMPILE_FAILURE, 0};
-
-        // G2 EVM ABI feeds the imaginary coefficient before the real one for each Fq²,
-        // so swap the offsets when reading into (real, imaginary) order.
-        const auto qx_real = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 96, 32});
-        const auto qx_imag = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 64, 32});
-        const auto qy_real = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 160, 32});
-        const auto qy_imag = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 128, 32});
-        if (!qx_real || !qx_imag || !qy_real || !qy_imag) [[unlikely]]
-            return {EVMC_PRECOMPILE_FAILURE, 0};
-        const bn::ExtPoint q{bn::Fq2{*qx_real, *qx_imag}, bn::Fq2{*qy_real, *qy_imag}};
-        pairs.emplace_back(*p, q);
-    }
-
-    const auto res = crypto::bn254::pairing_check(pairs);
-    if (!res.has_value())
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    std::fill_n(output, OUTPUT_SIZE, 0);
-    output[OUTPUT_SIZE - 1] = *res ? 1 : 0;
-    return {EVMC_SUCCESS, OUTPUT_SIZE};
+    return {EVMC_SUCCESS, output_span.size()};
 }
 
 ExecutionResult identity_execute(const uint8_t* input, size_t input_size, uint8_t* output,
