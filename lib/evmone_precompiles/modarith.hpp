@@ -57,14 +57,8 @@ constexpr uint64_t compute_mont_mod_inv(const UintT& mod) noexcept
 constexpr std::pair<uint64_t, uint64_t> addmul(
     uint64_t t, uint64_t a, uint64_t b, uint64_t c) noexcept
 {
-    // TODO(GCC): The intx::uint128 sum is kept in a stack slot.
-#if INTX_HAS_BUILTIN_INT128 && !defined(__clang__)
-    const auto p = intx::builtin_uint128{a} * b + t + c;
-    return {static_cast<uint64_t>(p >> 64), static_cast<uint64_t>(p)};
-#else
     const auto p = intx::mac(t, a, b, c);
     return {p[1], p[0]};
-#endif
 }
 
 // The x86-64 Montgomery multiplication kernels use all registers: let the callers save only the
