@@ -70,11 +70,6 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX
     )
 endif()
 
-# EXPERIMENT: the literal tables of the odd multiples of G exceed Clang's default constexpr steps.
-set_source_files_properties(
-    secp256k1.cpp secp256r1.cpp PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,AppleClang>:-fconstexpr-steps=67108864>"
-)
-
 # secp256k1.cpp instantiates the curve arithmetic twice, the second time with the Montgomery
 # multiplication kernel inlined. At its default inlining unit growth limit of 40%, GCC inlines
 # less of the point arithmetic there, and ecrecover runs about 2% more instructions.

@@ -18,10 +18,8 @@ namespace
 struct Secp256k1
 {
     using Curve = secp256k1::Curve;
-    static constexpr auto GX =
-        0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256;
-    static constexpr auto GY =
-        0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256;
+    static constexpr auto GX = secp256k1::G.x.value();
+    static constexpr auto GY = secp256k1::G.y.value();
     /// The largest k of the points Q = ±kG.
     static constexpr uint64_t K_MAX = 40;
 };

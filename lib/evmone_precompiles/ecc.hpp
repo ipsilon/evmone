@@ -622,29 +622,18 @@ constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(UIntT k) noexcept
     return digits;
 }
 
-/// Returns the point p as a point of Curve. The type T is AffinePoint of Curve or of another curve
-/// type with the same field element representation.
-template <typename Curve, typename T>
-constexpr decltype(auto) as_point(const T& p) noexcept
-{
-    if constexpr (std::is_same_v<T, AffinePoint<Curve>>)
-        return (p);
-    else
-        return std::bit_cast<AffinePoint<Curve>>(p);
-}
-
 /// Computes multi-scalar multiplication of u×P ⊕ v×Q, given the odd multiples P, 3P, …, (2N−1)P
-/// (see odd_multiples()) as the points T (see as_point()). Requires Q not to be the point at
-/// infinity.
+/// (see odd_multiples()). Requires Q not to be the point at infinity.
 ///
 /// Not constant-time: the execution time depends on the scalars.
 /// The implementation is the interleaving method with the width-w NAFs of u and v: Algorithm 3.51
 /// from D. Hankerson, A. Menezes, S. Vanstone, "Guide to Elliptic Curve Cryptography",
 /// Springer 2004. The width for u follows from N; the width for v is 6, with the odd multiples of Q
 /// computed here by co-Z additions (see odd_multiples_co_z()).
-template <typename Curve, typename T, size_t N>
-JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const std::array<T, N>& p_multiples,
-    const typename Curve::uint_type& v, const AffinePoint<Curve>& q) noexcept
+template <typename Curve, size_t N>
+JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
+    const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
+    const AffinePoint<Curve>& q) noexcept
 {
     static constexpr int WP = std::bit_width(N) + 1;
     static_assert(N == size_t{1} << (WP - 2));
@@ -704,13 +693,10 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const std::array<T,
         }
 
         if (const auto d = u_naf[i - 1]; d > 0)
-            update([&](const auto& p) {
-                return add(p, as_point<Curve>(p_multiples[static_cast<size_t>(d / 2)]));
-            });
+            update([&](const auto& p) { return add(p, p_multiples[static_cast<size_t>(d / 2)]); });
         else if (d < 0)
-            update([&](const auto& p) {
-                return add(p, -as_point<Curve>(p_multiples[static_cast<size_t>(-d / 2)]));
-            });
+            update(
+                [&](const auto& p) { return add(p, -p_multiples[static_cast<size_t>(-d / 2)]); });
     }
     return *r;
 }
@@ -887,17 +873,18 @@ constexpr std::array<WnafDigit<W>, UIntT::num_bits + 1> wnaf(const SignedScalar<
 }
 
 /// Computes multi-scalar multiplication of u×P ⊕ v×Q on a curve with the endomorphism
-/// φ: (x, y) ↦ (βx, y), given the odd multiples P, 3P, …, (2N−1)P as the points T (see
-/// as_point()). Requires Q not to be the point at infinity.
+/// φ: (x, y) ↦ (βx, y), given the odd multiples P, 3P, …, (2N−1)P. Requires Q not to be the point
+/// at infinity.
 ///
 /// Not constant-time: the execution time depends on the scalars.
 /// The scalars are decomposed into k₁ + k₂⋅λ (see decompose()), so that the interleaving method of
 /// the msm() runs over half of the bits for P, φ(P), Q and φ(Q). It runs on the curve of the odd
 /// multiples of Q with a common Z (see odd_multiples_common_z()).
-template <typename Curve, typename T, size_t N>
+template <typename Curve, size_t N>
     requires requires { Curve::BETA; }
-JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const std::array<T, N>& p_multiples,
-    const typename Curve::uint_type& v, const AffinePoint<Curve>& q) noexcept
+JacobianPoint<Curve> msm(const typename Curve::uint_type& u,
+    const std::array<AffinePoint<Curve>, N>& p_multiples, const typename Curve::uint_type& v,
+    const AffinePoint<Curve>& q) noexcept
 {
     static constexpr int WP = std::bit_width(N) + 1;
     static_assert(N == size_t{1} << (WP - 2));
@@ -952,11 +939,11 @@ JacobianPoint<Curve> msm(const typename Curve::uint_type& u, const std::array<T,
         };
         if (d > 0)
             update([&](const auto& a) {
-                return add(a, map(as_point<Curve>(p_multiples[static_cast<size_t>(d / 2)])));
+                return add(a, map(p_multiples[static_cast<size_t>(d / 2)]));
             });
         else if (d < 0)
             update([&](const auto& a) {
-                return add(a, map(-as_point<Curve>(p_multiples[static_cast<size_t>(-d / 2)])));
+                return add(a, map(-p_multiples[static_cast<size_t>(-d / 2)]));
             });
     };
 
