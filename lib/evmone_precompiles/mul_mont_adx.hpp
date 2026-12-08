@@ -397,21 +397,26 @@ struct Regs
     "adoxq %[hi], %[" #a4 "]"
 // clang-format on
 
-/// Sets t0..t7 to the product x⋅y, as intx::umul().
-[[gnu::always_inline]] inline void umul(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
-    uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, Regs& regs,
-    const intx::uint256& y) noexcept
+// The 512-bit products are word arrays: GCC copies intx::uint512 values with 16-byte loads, which
+// miss the store forwarding from the 8-byte stores of their words. GCC keeps the arrays in
+// registers when the code sets them through output parameters and indexes them by constants.
+
+/// A 512-bit value as words, the lowest first.
+using Wide = std::array<uint64_t, 8>;
+
+/// Sets t to the product x⋅y, as intx::umul().
+[[gnu::always_inline]] inline void umul(Wide& t, Regs& regs, const intx::uint256& y) noexcept
 {
     // The rows load the words of y themselves, so the compilers cannot load them early and hold
     // them in registers. The last row loads y[3] through the pointer to y and reuses its register
     // for t7.
     uint64_t z = 0;
-    mul_row(t0, t1, t2, t3, t4, z, regs, y[0]);
+    mul_row(t[0], t[1], t[2], t[3], t[4], z, regs, y[0]);
     asm inline(
         "xorl %k[t5], %k[t5]\n\t"
         "movq %[y1], %%rdx\n\t"  //
         MUL_ADD_ROW_TOP(t1, t2, t3, t4, t5)
-        : [t1] "+&r"(t1), [t2] "+&r"(t2), [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "=&r"(t5),
+        : [t1] "+&r"(t[1]), [t2] "+&r"(t[2]), [t3] "+&r"(t[3]), [t4] "+&r"(t[4]), [t5] "=&r"(t[5]),
         [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), [y1] "m"(y[1])
         : "cc", "rdx");
@@ -419,7 +424,7 @@ struct Regs
         "xorl %k[t6], %k[t6]\n\t"
         "movq %[y2], %%rdx\n\t"  //
         MUL_ADD_ROW_TOP(t2, t3, t4, t5, t6)
-        : [t2] "+&r"(t2), [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "+&r"(t5), [t6] "=&r"(t6),
+        : [t2] "+&r"(t[2]), [t3] "+&r"(t[3]), [t4] "+&r"(t[4]), [t5] "+&r"(t[5]), [t6] "=&r"(t[6]),
         [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), [y2] "m"(y[2])
         : "cc", "rdx");
@@ -427,20 +432,18 @@ struct Regs
         "movq 24(%[t7]), %%rdx\n\t"
         "xorl %k[t7], %k[t7]\n\t"  //
         MUL_ADD_ROW_TOP(t3, t4, t5, t6, t7)
-        : [t3] "+&r"(t3), [t4] "+&r"(t4), [t5] "+&r"(t5), [t6] "+&r"(t6), [t7] "=&r"(t7),
+        : [t3] "+&r"(t[3]), [t4] "+&r"(t[4]), [t5] "+&r"(t[5]), [t6] "+&r"(t[6]), [t7] "=&r"(t[7]),
         [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "r"(regs.x0), [x1] "r"(regs.x1), [x2] "r"(regs.x2), [x3] "r"(regs.x3), "[t7]"(&y[0])
         : "cc", "rdx", "memory");
 }
 
-/// Sets t0..t7 to the square x⋅x.
-[[gnu::always_inline]] inline void usqr(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
-    uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, Regs& regs,
-    const intx::uint256& x) noexcept
+/// Sets t to the square x⋅x.
+[[gnu::always_inline]] inline void usqr(Wide& t, Regs& regs, const intx::uint256& x) noexcept
 {
 #if defined(__SANITIZE_ADDRESS__) || defined(EVMONE_HAS_ADDRESS_SANITIZER)
     // AddressSanitizer leaves too few registers for the block below.
-    umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
+    umul(t, regs, x);
 #else
     // The cross products xi⋅xj, i < j, are summed in t1..t6 in three rows (t7 stays 0, the carry
     // chains end with CF = OF = 0 because the partial sums fit). Then the ADCX chain doubles
@@ -502,8 +505,8 @@ struct Regs
         "adoxq %[lo], %[t6]\n\t"
         "adcxq %[t7], %[t7]\n\t"
         "adoxq %[hi], %[t7]"
-        : [t0] "=&r"(t0), [t1] "=&r"(t1), [t2] "=&r"(t2), [t3] "=&r"(t3), [t4] "=&r"(t4),
-        [t5] "=&r"(t5), [t6] "=&r"(t6), [t7] "=&r"(t7), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
+        : [t0] "=&r"(t[0]), [t1] "=&r"(t[1]), [t2] "=&r"(t[2]), [t3] "=&r"(t[3]), [t4] "=&r"(t[4]),
+        [t5] "=&r"(t[5]), [t6] "=&r"(t[6]), [t7] "=&r"(t[7]), [lo] "+&r"(regs.lo), [hi] "+&r"(regs.hi)
         : [x0] "m"(x[0]), [x1] "m"(x[1]), [x2] "m"(x[2]), [x3] "m"(x[3])
         : "cc", "rdx");
     // clang-format on
@@ -528,6 +531,17 @@ struct Regs
 #undef MUL_ADD_ROW_TOP
 #undef MULX_ADCX_ADOX
 // NOLINTEND(hicpp-no-assembler,misc-const-correctness)
+
+/// Sets t to the product x⋅y, or with SQUARE to the square x⋅x: y is not read. regs holds x.
+template <bool SQUARE = false>
+[[gnu::always_inline]] inline void product(
+    Wide& t, Regs& regs, const intx::uint256& x, const intx::uint256& y) noexcept
+{
+    if constexpr (SQUARE)
+        usqr(t, regs, x);
+    else
+        umul(t, regs, y);
+}
 }  // namespace adx
 
 /// The multiplication for the pseudo-Mersenne m = 2²⁵⁶ - c, c < 2⁶⁴, from the adx blocks and
@@ -590,23 +604,13 @@ template <bool SQUARE = false>
     // reduction of its low half. Departs from it in the reduction: the quotient words come from
     // the high halves of q_i⋅c alone, in one borrow chain, instead of a q⋅m product per word.
     adx::Regs regs{x};
-    uint64_t t0 = 0;
-    uint64_t t1 = 0;
-    uint64_t t2 = 0;
-    uint64_t t3 = 0;
-    uint64_t t4 = 0;
-    uint64_t t5 = 0;
-    uint64_t t6 = 0;
-    uint64_t t7 = 0;
-    if constexpr (SQUARE)
-        adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
-    else
-        adx::umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, y);
-    reduce(t0, t1, t2, t3, c, m_inv);
+    adx::Wide t{};
+    adx::product<SQUARE>(t, regs, x, y);
+    reduce(t[0], t[1], t[2], t[3], c, m_inv);
     uint64_t cw = 0;
-    adx::add(t4, t5, t6, t7, cw, t0, t1, t2, t3);
-    adx_rows::final_sub(t4, t5, t6, t7, cw, m);
-    return {t4, t5, t6, t7};
+    adx::add(t[4], t[5], t[6], t[7], cw, t[0], t[1], t[2], t[3]);
+    adx_rows::final_sub(t[4], t[5], t[6], t[7], cw, m);
+    return {t[4], t[5], t[6], t[7]};
 }
 }  // namespace pm_blocks
 
@@ -614,6 +618,8 @@ template <bool SQUARE = false>
 /// ModArithAdx::mul_complex().
 namespace sparse_blocks
 {
+using adx::Wide;
+
 // NOLINTBEGIN(hicpp-no-assembler,misc-const-correctness)
 // clang-format off
 /// Adds q⋅m[] for q = ti⋅m_inv to ti..t4 and the pending carry c to t4, then sets c to the carry
@@ -640,12 +646,11 @@ namespace sparse_blocks
     "adoxq %[c], %[c]\n\t"
 // clang-format on
 
-/// Sets t4..t7 to (T + Q⋅m) / 2²⁵⁶ for the product T = t0..t7 and the Q with T + Q⋅m ≡ 0
-/// mod 2²⁵⁶, by four reduction rows. Requires T < m⋅2²⁵⁶, m < 2²⁵⁴ and m_inv = −m⁻¹ mod 2⁶⁴.
-/// The result is below 2m.
-[[gnu::always_inline]] inline void reduce(uint64_t& t0, uint64_t& t1, uint64_t& t2, uint64_t& t3,
-    uint64_t& t4, uint64_t& t5, uint64_t& t6, uint64_t& t7, const intx::uint256& m,
-    const uint64_t& m_inv) noexcept
+/// Sets the high half of t to (T + Q⋅m) / 2²⁵⁶ for the product T = t and the Q with
+/// T + Q⋅m ≡ 0 mod 2²⁵⁶, by four reduction rows. Requires T < m⋅2²⁵⁶, m < 2²⁵⁴ and
+/// m_inv = −m⁻¹ mod 2⁶⁴. The result is below 2m.
+[[gnu::always_inline]] inline void reduce(
+    Wide& t, const intx::uint256& m, const uint64_t& m_inv) noexcept
 {
     // The carry out of the last row is 0 because the result is below 2²⁵⁶.
     uint64_t lo = 0;
@@ -653,8 +658,9 @@ namespace sparse_blocks
     uint64_t c = 0;
     asm inline(SPARSE_REDUCE_ROW(t0, t1, t2, t3, t4) SPARSE_REDUCE_ROW(t1, t2, t3, t4, t5)
             SPARSE_REDUCE_ROW(t2, t3, t4, t5, t6) SPARSE_REDUCE_ROW(t3, t4, t5, t6, t7)
-        : [t0] "+&r"(t0), [t1] "+&r"(t1), [t2] "+&r"(t2), [t3] "+&r"(t3), [t4] "+&r"(t4),
-        [t5] "+&r"(t5), [t6] "+&r"(t6), [t7] "+&r"(t7), [lo] "=&r"(lo), [hi] "=&r"(hi), [c] "+&r"(c)
+        : [t0] "+&r"(t[0]), [t1] "+&r"(t[1]), [t2] "+&r"(t[2]), [t3] "+&r"(t[3]), [t4] "+&r"(t[4]),
+        [t5] "+&r"(t[5]), [t6] "+&r"(t[6]), [t7] "+&r"(t[7]), [lo] "=&r"(lo), [hi] "=&r"(hi),
+        [c] "+&r"(c)
         : [m] "r"(&m), "m"(m), [minv] "m"(m_inv)
         : "cc", "rdx");
 }
@@ -668,38 +674,25 @@ namespace sparse_blocks
 {
     assert(m[3] < (uint64_t{1} << 62));
     adx::Regs regs{x};
-    uint64_t t0 = 0;
-    uint64_t t1 = 0;
-    uint64_t t2 = 0;
-    uint64_t t3 = 0;
-    uint64_t t4 = 0;
-    uint64_t t5 = 0;
-    uint64_t t6 = 0;
-    uint64_t t7 = 0;
-    adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
-    reduce(t0, t1, t2, t3, t4, t5, t6, t7, m, m_inv);
-    return {t4, t5, t6, t7};
+    adx::Wide t{};
+    adx::product<true>(t, regs, x, x);
+    reduce(t, m, m_inv);
+    return {t[4], t[5], t[6], t[7]};
 }
-
-// The 512-bit values of ModArithAdx::mul_complex() are word arrays: GCC copies intx::uint512
-// values with 16-byte loads, which miss the store forwarding from the 8-byte stores of their
-// words. GCC keeps the arrays in registers when the code sets them through output parameters and
-// indexes them by constants: add() and sub() fold over the word indices, as GCC scalarizes the
-// arrays before it unrolls loops over them.
-
-/// A 512-bit value as words, the lowest first.
-using Wide = std::array<uint64_t, 8>;
 
 /// Sets t to the product x⋅y.
 [[gnu::always_inline]] inline void umul(
     Wide& t, const intx::uint256& x, const intx::uint256& y) noexcept
 {
     adx::Regs regs{x};
-    adx::umul(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], regs, y);
+    adx::product(t, regs, x, y);
 }
 
 /// The word indices of Wide.
 inline constexpr std::make_index_sequence<8> WIDE_WORDS{};
+
+// add() and sub() fold over the word indices: GCC scalarizes the arrays before it unrolls loops
+// over them.
 
 /// Computes r = x + y mod 2⁵¹² word by word, I being the word indices.
 template <size_t... I>
@@ -718,13 +711,6 @@ template <size_t... I>
     bool borrow = false;
     ((std::tie(r[I], borrow) = intx::subc(x[I], y[I], borrow)), ...);
     return borrow;
-}
-
-/// Sets the high half of t to the reduction of t, as reduce().
-[[gnu::always_inline]] inline void reduce(
-    Wide& t, const intx::uint256& m, const uint64_t& m_inv) noexcept
-{
-    reduce(t[0], t[1], t[2], t[3], t[4], t[5], t[6], t[7], m, m_inv);
 }
 }  // namespace sparse_blocks
 
@@ -903,24 +889,14 @@ template <bool SQUARE = false>
     // reduction of its low half. Departs from it in the reduction: one pass that uses the form
     // of p instead of a q⋅p product per word.
     Regs regs{x};
-    uint64_t t0 = 0;
-    uint64_t t1 = 0;
-    uint64_t t2 = 0;
-    uint64_t t3 = 0;
-    uint64_t t4 = 0;
-    uint64_t t5 = 0;
-    uint64_t t6 = 0;
-    uint64_t t7 = 0;
-    if constexpr (SQUARE)
-        adx::usqr(t0, t1, t2, t3, t4, t5, t6, t7, regs, x);
-    else
-        adx::umul(t0, t1, t2, t3, t4, t5, t6, t7, regs, y);
+    adx::Wide t{};
+    adx::product<SQUARE>(t, regs, x, y);
     uint64_t e0 = 0;
-    reduce_sos(t0, t1, t2, t3, e0, regs);
+    reduce_sos(t[0], t[1], t[2], t[3], e0, regs);
     uint64_t c = 0;
-    adx::add(t4, t5, t6, t7, c, e0, t0, t1, t2);
-    sub_p_if_carry(t4, t5, t6, t7, c, regs);
-    return {t4, t5, t6, t7};
+    adx::add(t[4], t[5], t[6], t[7], c, e0, t[0], t[1], t[2]);
+    sub_p_if_carry(t[4], t[5], t[6], t[7], c, regs);
+    return {t[4], t[5], t[6], t[7]};
 }
 }  // namespace p256_blocks
 
