@@ -793,12 +793,14 @@ template <typename Curve>
     }
 
     // Verify for u = (k₁, k₂) that ‖u‖ <= max(‖v₁‖, ‖v₂‖).
+    // The squares are wide: ‖v₂‖² of secp256k1 exceeds 2²⁵⁶.
     {
         static constexpr auto V1_NORM_SQUARED =
-            Curve::X1 * Curve::X1 + Curve::MINUS_Y1 * Curve::MINUS_Y1;
-        static constexpr auto V2_NORM_SQUARED = Curve::X2 * Curve::X2 + Curve::Y2 * Curve::Y2;
+            umul(Curve::X1, Curve::X1) + umul(Curve::MINUS_Y1, Curve::MINUS_Y1);
+        static constexpr auto V2_NORM_SQUARED =
+            umul(Curve::X2, Curve::X2) + umul(Curve::Y2, Curve::Y2);
         static constexpr auto MAX_NORM_SQUARED = std::max(V1_NORM_SQUARED, V2_NORM_SQUARED);
-        const auto u_norm_squared = k1.value * k1.value + k2.value * k2.value;
+        const auto u_norm_squared = umul(k1.value, k1.value) + umul(k2.value, k2.value);
         return u_norm_squared <= MAX_NORM_SQUARED;
     }
 }
