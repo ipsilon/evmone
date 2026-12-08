@@ -664,12 +664,11 @@ TEST(expmod, sqr_n_amm_256)
                 t.data(), expected.data(), expected.data(), m.data(), mod_inv, 4);
             expected = t;
         }
-        std::array<uint64_t, 4> r{};
-        evmone::crypto::sqr_n_amm_256(r.data(), x.data(), k, m.data(), mod_inv);
+        auto r = x;
+        evmone::crypto::sqr_n_amm_256(r.data(), r.data(), k, m.data(), mod_inv);
         EXPECT_EQ(r, expected) << "i=" << i;
-        auto r_generic = x;
-        evmone::crypto::sqr_n_amm_256_generic(
-            r_generic.data(), r_generic.data(), k, m.data(), mod_inv);
+        std::array<uint64_t, 4> r_generic{};
+        evmone::crypto::sqr_n_amm_256_generic(r_generic.data(), x.data(), k, m.data(), mod_inv);
         EXPECT_EQ(r_generic, expected) << "i=" << i;
     }
 }

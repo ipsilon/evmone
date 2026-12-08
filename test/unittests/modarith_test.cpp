@@ -65,7 +65,7 @@ struct ModAdx : ModArithAdx<Mod>
     {
         if (x >= Mod)
             return x - Mod;
-        return LAZY || (P256 && x < ~Mod) ? x + Mod : x;
+        return LAZY || (P256 && x <= ~Mod) ? x + Mod : x;
     }
 };
 #endif
@@ -192,7 +192,16 @@ TEST(modarith, to_from_internal_large)
     for (const auto& x : {0xf23b027a9731904aff46bdd07d613c189994b995d38b52a650dfacd569e808fd_u256,
              0xecdeebbd734f5bfdb84c9861232dba0181b12b3c8c6298247e0043b5d16917e5_u256,
              0xe9c090b7b4d7476c4e114417c55b59a859f62df27ea0f4860fb658e175983c81_u256})
+    {
         EXPECT_EQ(m.from_internal(m.to_internal(x)), x % BN254Mod);
+#ifdef __x86_64__
+        // The kernels with the first factor at the bound of the sparse one, and above the modulus.
+        const auto mod_inv = compute_mont_mod_inv(BN254Mod);
+        for (const auto& [kernel, a] :
+            {std::pair{mul_mont_256_sparse, -BN254Mod}, std::pair{mul_mont_256, ~uint256{}}})
+            EXPECT_EQ(kernel(a, x, BN254Mod, mod_inv), mul_mont_generic(a, x, BN254Mod, mod_inv));
+#endif
+    }
 }
 
 TYPED_TEST(modarith_test, add)
@@ -274,12 +283,22 @@ TYPED_TEST(modarith_test, mul_random)
     {
         const auto x = random_value(m, rng, i);
         const auto y = random_value(m, rng, i / Uint::num_words);
-        const auto pm = m.mul(m.to_internal(x), m.to_internal(y));
+        const auto xm = m.to_internal(x);
+        const auto ym = m.to_internal(y);
+        const auto pm = m.mul(xm, ym);
         EXPECT_TRUE(TypeParam::is_internal(pm));
         EXPECT_EQ(m.from_internal(pm), udivrem(umul(x, y), m.mod()).rem);
         // On x86-64 ModArith<uint256>::mul() has the BMI2 and ADX kernels.
-        EXPECT_EQ(m.reduce(pm), mul_mont_generic(m.to_internal(x), m.to_internal(y), m.mod(),
-                                    compute_mont_mod_inv(m.mod())));
+        const auto mod_inv = compute_mont_mod_inv(m.mod());
+        const auto expected = mul_mont_generic(xm, ym, m.mod(), mod_inv);
+        EXPECT_EQ(m.reduce(pm), expected);
+#ifdef __x86_64__
+        // The kernel of the CPUs without BMI2 and ADX.
+        if constexpr (std::is_same_v<Uint, uint256>)
+        {
+            EXPECT_EQ(mul_mont_256_generic(xm, ym, m.mod(), mod_inv), expected);
+        }
+#endif
     }
 }
 
