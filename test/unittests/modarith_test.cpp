@@ -369,6 +369,8 @@ TYPED_TEST(modarith_test, modinv_structured)
     // the inversion to its limits; ModArith::inv() only sees Montgomery forms, which look random.
     // The scales are 1 and both ends of [0, mod); ModArith::inv() uses R² % mod.
     // For M256, 2⁶⁴ + 1 is not invertible but its gcd with M256 is 1 modulo 2⁶⁴.
+    if constexpr (requires { TypeParam::NEEDS_ADX; })
+        GTEST_SKIP() << "ModArith of the same modulus covers modinv_scaled()";
     using Uint = TypeParam::uint;
     const TypeParam m;
     const auto check = [&](const Uint& x) {
