@@ -65,8 +65,8 @@ protected:
         std::ostringstream& m_trace;
         bytes_view m_code;
 
-        void on_execution_start(
-            evmc_revision /*rev*/, const evmc_message& /*msg*/, bytes_view code) noexcept override
+        void on_execution_start(evmone::Revision /*rev*/, const evmc_message& /*msg*/,
+            bytes_view code) noexcept override
         {
             m_code = code;
         }
@@ -91,8 +91,8 @@ protected:
     {
         bytes m_last_code;
 
-        void on_execution_start(
-            evmc_revision /*rev*/, const evmc_message& /*msg*/, bytes_view code) noexcept override
+        void on_execution_start(evmone::Revision /*rev*/, const evmc_message& /*msg*/,
+            bytes_view code) noexcept override
         {
             m_last_code = code;
         }

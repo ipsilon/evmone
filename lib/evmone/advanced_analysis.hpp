@@ -152,8 +152,8 @@ inline int find_jumpdest(const AdvancedCodeAnalysis& analysis, int offset) noexc
                -1;
 }
 
-EVMC_EXPORT AdvancedCodeAnalysis analyze(evmc_revision rev, bytes_view code) noexcept;
+EVMC_EXPORT AdvancedCodeAnalysis analyze(Revision rev, bytes_view code) noexcept;
 
-EVMC_EXPORT const OpTable& get_op_table(evmc_revision rev) noexcept;
+EVMC_EXPORT const OpTable& get_op_table(Revision rev) noexcept;
 
 }  // namespace evmone::advanced

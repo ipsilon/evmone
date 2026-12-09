@@ -45,12 +45,12 @@ template <Opcode Op>
 inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t& gas_left,
     const uint256* stack_top, const uint256* stack_bottom) noexcept
 {
-    static_assert(
-        !instr::has_const_gas_cost(Op) || instr::gas_costs[EVMC_FRONTIER][Op] != instr::undefined,
+    static_assert(!instr::has_const_gas_cost(Op) ||
+                      instr::gas_costs[Revision::FRONTIER][Op] != instr::undefined,
         "undefined instructions must not be handled by check_requirements()");
 
     // NOLINTNEXTLINE(misc-const-correctness): assigned in if constexpr (llvm/llvm-project#58778).
-    auto gas_cost = int64_t{instr::gas_costs[EVMC_FRONTIER][Op]};  // Init assuming const cost.
+    auto gas_cost = int64_t{instr::gas_costs[Revision::FRONTIER][Op]};  // Init assuming const cost.
     if constexpr (!instr::has_const_gas_cost(Op))
     {
         gas_cost = cost_table[Op];  // If not, load the cost from the current revision cost table.
@@ -58,7 +58,7 @@ inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t&
         // Negative cost marks an undefined instruction.
         // This check must be the first to produce the correct error code.
         // By definition not possible if defined since the first revision.
-        if constexpr (instr::traits[Op].since != EVMC_FRONTIER)
+        if constexpr (instr::traits[Op].since != Revision::FRONTIER)
         {
             if (INTX_UNLIKELY(gas_cost < 0))
                 return EVMC_UNDEFINED_INSTRUCTION;
@@ -82,7 +82,7 @@ inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t&
             return EVMC_STACK_UNDERFLOW;
     }
 
-    if constexpr (!instr::has_const_gas_cost(Op) || instr::gas_costs[EVMC_FRONTIER][Op] > 0)
+    if constexpr (!instr::has_const_gas_cost(Op) || instr::gas_costs[Revision::FRONTIER][Op] > 0)
     {
         if (INTX_UNLIKELY((gas_left -= gas_cost) < 0))
             return EVMC_OUT_OF_GAS;
@@ -265,7 +265,7 @@ TARGET_OP_UNDEFINED:
 }  // namespace
 
 evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
-    evmc_host_context* ctx, evmc_revision rev, const evmc_message& msg,
+    evmc_host_context* ctx, Revision rev, const evmc_message& msg,
     const CodeAnalysis& analysis) noexcept
 {
     const auto code = analysis.code();
@@ -311,6 +311,6 @@ evmc_result execute(evmc_vm* c_vm, VMContext& vm_ctx, const evmc_host_interface*
     const bytes_view container{code, code_size};
 
     const auto code_analysis = analyze(container);
-    return execute(*vm, vm_ctx, *host, ctx, rev, *msg, code_analysis);
+    return execute(*vm, vm_ctx, *host, ctx, to_revision(rev), *msg, code_analysis);
 }
 }  // namespace evmone::baseline

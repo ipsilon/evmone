@@ -10,16 +10,16 @@ namespace evmone::test
 {
 namespace
 {
-constexpr int UNSPECIFIED = -1000000;
-
-consteval int get_revision_defined_in(uint8_t op) noexcept
+consteval std::optional<Revision> get_revision_defined_in(uint8_t op) noexcept
 {
-    for (size_t r = EVMC_FRONTIER; r <= EVMC_MAX_REVISION; ++r)
+    for (auto r = std::to_underlying(Revision::FRONTIER); r <= std::to_underlying(Revision::MAX);
+        ++r)
     {
-        if (instr::gas_costs[r][op] != instr::undefined)
-            return static_cast<int>(r);
+        const auto rev = static_cast<Revision>(r);
+        if (instr::gas_costs[rev][op] != instr::undefined)
+            return rev;
     }
-    return UNSPECIFIED;
+    return {};
 }
 
 consteval bool is_terminating(uint8_t op) noexcept
@@ -54,8 +54,7 @@ consteval void validate_traits_of() noexcept
     static_assert(tr.is_terminating == is_terminating(Op));
 
     // since
-    constexpr auto expected_rev = get_revision_defined_in(Op);
-    static_assert(tr.since.has_value() ? *tr.since == expected_rev : expected_rev == UNSPECIFIED);
+    static_assert(tr.since == get_revision_defined_in(Op));
 }
 
 template <std::size_t... Ops>

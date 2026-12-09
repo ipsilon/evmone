@@ -36,7 +36,7 @@ class HistogramTracer : public Tracer
     std::ostream& m_out;
 
     void on_execution_start(
-        evmc_revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
+        Revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
     {
         m_contexts.emplace(msg.depth, code.data());
     }
@@ -73,7 +73,7 @@ class InstructionCounter : public Tracer
     std::string m_out_file_path;
 
     void on_execution_start(
-        evmc_revision /*rev*/, const evmc_message& /*msg*/, bytes_view code) noexcept override
+        Revision /*rev*/, const evmc_message& /*msg*/, bytes_view code) noexcept override
     {
         m_codes.emplace(code);
     }
@@ -142,7 +142,7 @@ class InstructionTracer : public Tracer
     }
 
     void on_execution_start(
-        evmc_revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
+        Revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
     {
         m_contexts.emplace(msg.depth, code.data(), msg.gas);
     }

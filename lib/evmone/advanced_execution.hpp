@@ -14,7 +14,7 @@ struct AdvancedCodeAnalysis;
 /// Executes the analyzed code with the execution state of the message depth in the VM context.
 /// Requires msg.depth ≤ 1024. The VM context rules of evmc_execute_fn apply.
 EVMC_EXPORT evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host,
-    evmc_host_context* ctx, evmc_revision rev, const evmc_message& msg, evmc::bytes_view code,
+    evmc_host_context* ctx, Revision rev, const evmc_message& msg, evmc::bytes_view code,
     const AdvancedCodeAnalysis& analysis) noexcept;
 
 /// EVMC-compatible execute() function.

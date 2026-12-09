@@ -32,7 +32,7 @@ inline std::string bench_name(std::string name,
 #endif
 }
 
-constexpr auto default_revision = EVMC_ISTANBUL;
+constexpr auto default_revision = Revision::ISTANBUL;
 // More than any of the bundled benchmarks uses (the most is 235M, by snailtracer).
 // Before raising it, check how VMContext handles executions with more gas.
 constexpr auto default_gas_limit = 500'000'000;
@@ -40,33 +40,33 @@ constexpr auto default_gas_limit = 500'000'000;
 
 template <typename AnalysisT>
 using ExecuteFn = evmc::Result(evmc::VM& vm, VMContext& vm_ctx, const AnalysisT&,
-    const evmc_message&, evmc_revision, evmc::Host&, bytes_view);
+    const evmc_message&, Revision, evmc::Host&, bytes_view);
 
 template <typename AnalysisT>
-using AnalyseFn = AnalysisT(evmc_revision, bytes_view);
+using AnalyseFn = AnalysisT(Revision, bytes_view);
 
 
 struct FakeCodeAnalysis
 {};
 
-inline advanced::AdvancedCodeAnalysis advanced_analyse(evmc_revision rev, bytes_view code)
+inline advanced::AdvancedCodeAnalysis advanced_analyse(Revision rev, bytes_view code)
 {
     return advanced::analyze(rev, code);
 }
 
-inline baseline::CodeAnalysis baseline_analyse(evmc_revision /*rev*/, bytes_view code)
+inline baseline::CodeAnalysis baseline_analyse(Revision /*rev*/, bytes_view code)
 {
     return baseline::analyze(code);
 }
 
-inline FakeCodeAnalysis evmc_analyse(evmc_revision /*rev*/, bytes_view /*code*/)
+inline FakeCodeAnalysis evmc_analyse(Revision /*rev*/, bytes_view /*code*/)
 {
     return {};
 }
 
 
 inline evmc::Result advanced_execute(evmc::VM& /*vm*/, VMContext& vm_ctx,
-    const advanced::AdvancedCodeAnalysis& analysis, const evmc_message& msg, evmc_revision rev,
+    const advanced::AdvancedCodeAnalysis& analysis, const evmc_message& msg, Revision rev,
     evmc::Host& host, bytes_view code)
 {
     return evmc::Result{advanced::execute(
@@ -74,8 +74,8 @@ inline evmc::Result advanced_execute(evmc::VM& /*vm*/, VMContext& vm_ctx,
 }
 
 inline evmc::Result baseline_execute(evmc::VM& c_vm, VMContext& vm_ctx,
-    const baseline::CodeAnalysis& analysis, const evmc_message& msg, evmc_revision rev,
-    evmc::Host& host, [[maybe_unused]] bytes_view code)
+    const baseline::CodeAnalysis& analysis, const evmc_message& msg, Revision rev, evmc::Host& host,
+    [[maybe_unused]] bytes_view code)
 {
     auto& vm = *static_cast<evmone::VM*>(c_vm.get_raw_pointer());
     return evmc::Result{baseline::execute(
@@ -83,15 +83,15 @@ inline evmc::Result baseline_execute(evmc::VM& c_vm, VMContext& vm_ctx,
 }
 
 inline evmc::Result evmc_execute(evmc::VM& vm, VMContext& vm_ctx,
-    const FakeCodeAnalysis& /*analysis*/, const evmc_message& msg, evmc_revision rev,
-    evmc::Host& host, bytes_view code) noexcept
+    const FakeCodeAnalysis& /*analysis*/, const evmc_message& msg, Revision rev, evmc::Host& host,
+    bytes_view code) noexcept
 {
-    return vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
+    return vm.execute(vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
 }
 
 
 template <typename AnalysisT, AnalyseFn<AnalysisT> analyse_fn>
-inline void bench_analyse(benchmark::State& state, evmc_revision rev, bytes_view code) noexcept
+inline void bench_analyse(benchmark::State& state, Revision rev, bytes_view code) noexcept
 {
     auto bytes_analysed = uint64_t{0};
     for (const auto _ : state)

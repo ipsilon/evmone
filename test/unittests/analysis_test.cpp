@@ -9,7 +9,7 @@
 using namespace evmone::advanced;
 using namespace evmone::test;
 
-static constexpr auto REV = EVMC_BYZANTIUM;
+static constexpr auto REV = evmone::Revision::BYZANTIUM;
 static const auto& op_tbl = get_op_table(REV);
 
 TEST(analysis, example1)
