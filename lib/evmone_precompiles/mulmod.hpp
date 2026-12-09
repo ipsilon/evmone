@@ -33,7 +33,8 @@ constexpr void sub(std::span<uint64_t> x, std::span<const uint64_t> y) noexcept
 }
 
 /// Multiplies multi-word x by single word y: r[] = x[] * y. Returns the carry word.
-constexpr uint64_t mul(std::span<uint64_t> r, std::span<const uint64_t> x, uint64_t y) noexcept
+[[gnu::always_inline]] constexpr uint64_t mul(
+    std::span<uint64_t> r, std::span<const uint64_t> x, uint64_t y) noexcept
 {
     assert(r.size() == x.size());
 
@@ -47,7 +48,7 @@ constexpr uint64_t mul(std::span<uint64_t> r, std::span<const uint64_t> x, uint6
 /// Multiplies each word of x by y and adds the matching word of p, propagating a carry to the next
 /// word. Starts with the initial carry c. Stores the result in r. Returns the final carry.
 /// r[] = p[] + x[] * y (+ c).
-constexpr uint64_t addmul(std::span<uint64_t> r, std::span<const uint64_t> p,
+[[gnu::always_inline]] constexpr uint64_t addmul(std::span<uint64_t> r, std::span<const uint64_t> p,
     std::span<const uint64_t> x, uint64_t y, uint64_t c = 0) noexcept
 {
     assert(r.size() == p.size());
