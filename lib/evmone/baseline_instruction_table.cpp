@@ -11,15 +11,17 @@ namespace
 {
 consteval auto build_cost_tables() noexcept
 {
-    std::array<CostTable, EVMC_MAX_REVISION + 1> tables{};
-    for (size_t r = EVMC_FRONTIER; r <= EVMC_MAX_REVISION; ++r)
+    instr::RevisionArray<CostTable> tables{};
+    for (auto r = std::to_underlying(Revision::FRONTIER); r <= std::to_underlying(Revision::MAX);
+        ++r)
     {
-        auto& table = tables[r];
+        const auto rev = static_cast<Revision>(r);
+        auto& table = tables[rev];
         for (size_t op = 0; op < table.size(); ++op)
         {
             const auto& tr = instr::traits[op];
             const auto since = tr.since;
-            table[op] = (since && r >= *since) ? instr::gas_costs[r][op] : instr::undefined;
+            table[op] = (since && rev >= *since) ? instr::gas_costs[rev][op] : instr::undefined;
         }
     }
     return tables;
@@ -28,7 +30,7 @@ consteval auto build_cost_tables() noexcept
 constexpr auto COST_TABLES = build_cost_tables();
 }  // namespace
 
-const CostTable& get_baseline_cost_table(evmc_revision rev) noexcept
+const CostTable& get_baseline_cost_table(Revision rev) noexcept
 {
     return COST_TABLES[rev];
 }

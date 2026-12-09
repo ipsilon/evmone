@@ -668,7 +668,8 @@ TEST_P(evm, undefined_instructions)
         const auto r = evmc_revision(i);
         for (uint8_t opcode = 0; opcode <= 0xfe; ++opcode)
         {
-            if (evmone::instr::gas_costs[r][opcode] != evmone::instr::undefined)
+            if (evmone::instr::gas_costs[evmone::to_revision(r)][opcode] !=
+                evmone::instr::undefined)
                 continue;
 
             const auto res = vm.execute(*vm_ctx, host, r, {}, &opcode, sizeof(opcode));

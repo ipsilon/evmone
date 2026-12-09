@@ -253,17 +253,19 @@ constexpr std::array<instruction_exec_fn, 256> instruction_implementations = [] 
 }();
 }  // namespace
 
-EVMC_EXPORT const OpTable& get_op_table(evmc_revision rev) noexcept
+EVMC_EXPORT const OpTable& get_op_table(Revision rev) noexcept
 {
     static constexpr auto op_tables = [] noexcept {
-        std::array<OpTable, EVMC_MAX_REVISION + 1> tables{};
-        for (size_t r = EVMC_FRONTIER; r <= EVMC_MAX_REVISION; ++r)
+        instr::RevisionArray<OpTable> tables{};
+        for (auto r = std::to_underlying(Revision::FRONTIER);
+            r <= std::to_underlying(Revision::MAX); ++r)
         {
-            auto& table = tables[r];
+            const auto revision = static_cast<Revision>(r);
+            auto& table = tables[revision];
             for (size_t i = 0; i < table.size(); ++i)
             {
                 auto& t = table[i];
-                const auto gas_cost = instr::gas_costs[r][i];
+                const auto gas_cost = instr::gas_costs[revision][i];
                 if (gas_cost == instr::undefined)
                 {
                     t.fn = op_undefined;

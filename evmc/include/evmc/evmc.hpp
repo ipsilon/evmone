@@ -859,6 +859,12 @@ inline std::ostream& operator<<(std::ostream& os, evmc_revision rev)
 
 namespace evmone
 {
+/// Converts @p rev from the revision type of the VM interface.
+constexpr Revision to_revision(evmc_revision rev) noexcept
+{
+    return static_cast<Revision>(rev);
+}
+
 /// Converts @p rev to the revision type of the VM interface.
 constexpr evmc_revision to_evmc_revision(Revision rev) noexcept
 {

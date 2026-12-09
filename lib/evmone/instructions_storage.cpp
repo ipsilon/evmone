@@ -24,32 +24,32 @@ struct StorageCostSpec
 /// TODO: This can be moved to instruction traits and be used in other places: e.g.
 ///       SLOAD cost, replacement for WARM_ACCESS.
 constexpr auto STORAGE_COST_SPEC = [] noexcept {
-    std::array<StorageCostSpec, EVMC_MAX_REVISION + 1> tbl{};
+    RevisionArray<StorageCostSpec> tbl{};
 
     // Legacy cost schedule.
-    for (const auto rev : {EVMC_FRONTIER, EVMC_HOMESTEAD, EVMC_TANGERINE_WHISTLE,
-             EVMC_SPURIOUS_DRAGON, EVMC_BYZANTIUM, EVMC_PETERSBURG})
+    for (const auto rev : {Revision::FRONTIER, Revision::HOMESTEAD, Revision::TANGERINE_WHISTLE,
+             Revision::SPURIOUS_DRAGON, Revision::BYZANTIUM, Revision::PETERSBURG})
         tbl[rev] = {false, 200, 20000, 5000, 15000, 0};
 
     // Net cost schedule.
-    tbl[EVMC_ISTANBUL] = {true, 800, 20000, 5000, 15000, 0};
-    tbl[EVMC_BERLIN] = {
+    tbl[Revision::ISTANBUL] = {true, 800, 20000, 5000, 15000, 0};
+    tbl[Revision::BERLIN] = {
         true, WARM_ACCESS, 20000, 5000 - COLD_STORAGE_ACCESS, 15000, COLD_STORAGE_ACCESS};
-    tbl[EVMC_LONDON] = {
+    tbl[Revision::LONDON] = {
         true, WARM_ACCESS, 20000, 5000 - COLD_STORAGE_ACCESS, 4800, COLD_STORAGE_ACCESS};
-    tbl[EVMC_PARIS] = tbl[EVMC_LONDON];
-    tbl[EVMC_SHANGHAI] = tbl[EVMC_LONDON];
-    tbl[EVMC_CANCUN] = tbl[EVMC_LONDON];
-    tbl[EVMC_PRAGUE] = tbl[EVMC_LONDON];
-    tbl[EVMC_OSAKA] = tbl[EVMC_LONDON];
+    tbl[Revision::PARIS] = tbl[Revision::LONDON];
+    tbl[Revision::SHANGHAI] = tbl[Revision::LONDON];
+    tbl[Revision::CANCUN] = tbl[Revision::LONDON];
+    tbl[Revision::PRAGUE] = tbl[Revision::LONDON];
+    tbl[Revision::OSAKA] = tbl[Revision::LONDON];
 
-    tbl[EVMC_AMSTERDAM] = tbl[EVMC_LONDON];
-    tbl[EVMC_AMSTERDAM].set = WARM_ACCESS + STORAGE_WRITE;
-    tbl[EVMC_AMSTERDAM].reset = tbl[EVMC_AMSTERDAM].set;
-    tbl[EVMC_AMSTERDAM].clear = (STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000;
-    tbl[EVMC_AMSTERDAM].cold = ADDITIONAL_COLD_STORAGE_ACCESS;
+    tbl[Revision::AMSTERDAM] = tbl[Revision::LONDON];
+    tbl[Revision::AMSTERDAM].set = WARM_ACCESS + STORAGE_WRITE;
+    tbl[Revision::AMSTERDAM].reset = tbl[Revision::AMSTERDAM].set;
+    tbl[Revision::AMSTERDAM].clear = (STORAGE_WRITE + COLD_STORAGE_ACCESS) * 4800 / 5000;
+    tbl[Revision::AMSTERDAM].cold = ADDITIONAL_COLD_STORAGE_ACCESS;
 
-    tbl[EVMC_EXPERIMENTAL] = tbl[EVMC_AMSTERDAM];
+    tbl[Revision::EXPERIMENTAL] = tbl[Revision::AMSTERDAM];
     return tbl;
 }();
 
@@ -62,12 +62,12 @@ struct StorageStoreCost
 
 // The lookup table of SSTORE costs by the storage update status.
 constexpr auto SSTORE_COSTS = [] noexcept {
-    std::array<std::array<StorageStoreCost, EVMC_STORAGE_MODIFIED_RESTORED + 1>,
-        EVMC_MAX_REVISION + 1>
-        tbl{};
+    RevisionArray<std::array<StorageStoreCost, EVMC_STORAGE_MODIFIED_RESTORED + 1>> tbl{};
 
-    for (size_t rev = EVMC_FRONTIER; rev <= EVMC_MAX_REVISION; ++rev)
+    for (auto r = std::to_underlying(Revision::FRONTIER); r <= std::to_underlying(Revision::MAX);
+        ++r)
     {
+        const auto rev = static_cast<Revision>(r);
         auto& e = tbl[rev];
         if (const auto c = STORAGE_COST_SPEC[rev]; !c.net_cost)  // legacy
         {
@@ -107,7 +107,7 @@ Result sload(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
     auto& x = stack.top();
     const auto key = intx::be::store<evmc::bytes32>(x);
 
-    if (state.rev >= EVMC_BERLIN &&
+    if (state.rev >= Revision::BERLIN &&
         state.host.access_storage(state.msg->recipient, key) == EVMC_ACCESS_COLD)
     {
         // The warm storage access cost is already applied (from the cost table).
@@ -126,14 +126,14 @@ Result sstore(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
     if (state.in_static_mode())
         return {EVMC_STATIC_MODE_VIOLATION, gas_left};
 
-    if (state.rev >= EVMC_ISTANBUL && gas_left <= CALL_STIPEND)
+    if (state.rev >= Revision::ISTANBUL && gas_left <= CALL_STIPEND)
         return {EVMC_OUT_OF_GAS, gas_left};
 
     const auto key = intx::be::store<evmc::bytes32>(stack.pop());
     const auto value = intx::be::store<evmc::bytes32>(stack.pop());
 
     const auto gas_cost_cold =
-        (state.rev >= EVMC_BERLIN &&
+        (state.rev >= Revision::BERLIN &&
             state.host.access_storage(state.msg->recipient, key) == EVMC_ACCESS_COLD) ?
             STORAGE_COST_SPEC[state.rev].cold :
             0;
@@ -144,7 +144,7 @@ Result sstore(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
     if ((gas_left -= gas_cost) < 0)
         return {EVMC_OUT_OF_GAS, gas_left};
 
-    if (state.rev >= EVMC_AMSTERDAM)
+    if (state.rev >= Revision::AMSTERDAM)
     {
         // The refill part can be done here because gas_left check always succeeds in this case.
         static_assert(COLD_STORAGE_ACCESS + WARM_ACCESS <= CALL_STIPEND);

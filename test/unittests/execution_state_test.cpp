@@ -19,11 +19,11 @@ TEST(execution_state, construct)
     const evmc_host_interface host_interface{};
     const uint8_t code[]{0x0f};
     const evmone::ExecutionState st{
-        msg, EVMC_MAX_REVISION, host_interface, nullptr, {code, std::size(code)}};
+        msg, evmone::Revision::MAX, host_interface, nullptr, {code, std::size(code)}};
 
     EXPECT_EQ(st.memory.size(), 0);
     EXPECT_EQ(st.msg, &msg);
-    EXPECT_EQ(st.rev, EVMC_MAX_REVISION);
+    EXPECT_EQ(st.rev, evmone::Revision::MAX);
     EXPECT_EQ(st.return_data.size(), 0);
     EXPECT_EQ(st.status, EVMC_SUCCESS);
     EXPECT_EQ(st.output_offset, 0);
@@ -36,7 +36,7 @@ TEST(execution_state, default_construct)
 
     EXPECT_EQ(st.memory.size(), 0);
     EXPECT_EQ(st.msg, nullptr);
-    EXPECT_EQ(st.rev, EVMC_FRONTIER);
+    EXPECT_EQ(st.rev, evmone::Revision::FRONTIER);
     EXPECT_EQ(st.return_data.size(), 0);
     EXPECT_EQ(st.status, EVMC_SUCCESS);
     EXPECT_EQ(st.output_offset, 0);
@@ -51,7 +51,7 @@ TEST(execution_state, reset)
     st.gas_refund = 2;
     st.memory.grow(64);
     st.msg = &msg;
-    st.rev = EVMC_BYZANTIUM;
+    st.rev = evmone::Revision::BYZANTIUM;
     st.return_data.push_back('0');
     st.status = EVMC_FAILURE;
     st.output_offset = 3;
@@ -60,7 +60,7 @@ TEST(execution_state, reset)
     EXPECT_EQ(st.gas_refund, 2);
     EXPECT_EQ(st.memory.size(), 64);
     EXPECT_EQ(st.msg, &msg);
-    EXPECT_EQ(st.rev, EVMC_BYZANTIUM);
+    EXPECT_EQ(st.rev, evmone::Revision::BYZANTIUM);
     EXPECT_EQ(st.return_data.size(), 1);
     EXPECT_EQ(st.status, EVMC_FAILURE);
     EXPECT_EQ(st.output_offset, 3);
@@ -71,14 +71,15 @@ TEST(execution_state, reset)
         const evmc_host_interface host_interface2{};
         const uint8_t code2[]{0x80, 0x81};
 
-        st.reset(msg2, EVMC_HOMESTEAD, host_interface2, nullptr, {code2, std::size(code2)});
+        st.reset(
+            msg2, evmone::Revision::HOMESTEAD, host_interface2, nullptr, {code2, std::size(code2)});
 
         // TODO: We are not able to test HostContext with current API. It may require an execution
         //       test.
         EXPECT_EQ(st.gas_refund, 0);
         EXPECT_EQ(st.memory.size(), 0);
         EXPECT_EQ(st.msg, &msg2);
-        EXPECT_EQ(st.rev, EVMC_HOMESTEAD);
+        EXPECT_EQ(st.rev, evmone::Revision::HOMESTEAD);
         EXPECT_EQ(st.return_data.size(), 0);
         EXPECT_EQ(st.status, EVMC_SUCCESS);
         EXPECT_EQ(st.output_offset, 0);

@@ -141,9 +141,9 @@ namespace
 /// and a light failure returns the stipend unspent, so only ACCOUNT_WRITE remains (EIP-8038).
 /// The NEW_ACCOUNT state charge is refilled, so it does not appear here.
 constexpr int64_t CALL_LIGHTFAIL_EXECUTION_GAS =
-    15'000 + 7 * instr::gas_costs[EVMC_AMSTERDAM][OP_PUSH1] +
-    instr::gas_costs[EVMC_AMSTERDAM][OP_CALL] +
-    instr::additional_cold_account_access(EVMC_AMSTERDAM) + instr::ACCOUNT_WRITE;
+    15'000 + 7 * instr::gas_costs[Revision::AMSTERDAM][OP_PUSH1] +
+    instr::gas_costs[Revision::AMSTERDAM][OP_CALL] +
+    instr::additional_cold_account_access(Revision::AMSTERDAM) + instr::ACCOUNT_WRITE;
 }  // namespace
 
 TEST_F(state_transition, eip8037_call_value_lightfail_new_account_charge_refilled)
@@ -340,7 +340,7 @@ constexpr auto DEPOSIT_TX_GAS = MAX_TX_GAS_LIMIT + DEPOSIT_STATE + 1'000'000;
 constexpr auto DEPOSIT_MEMORY =
     3 * DEPOSIT_CODE_WORDS + DEPOSIT_CODE_WORDS * DEPOSIT_CODE_WORDS / 512;
 constexpr auto DEPOSIT_GAS_CAP =
-    instr::gas_costs[EVMC_AMSTERDAM][OP_CREATE] + DEPOSIT_MEMORY + DEPOSIT_EXECUTION / 2;
+    instr::gas_costs[Revision::AMSTERDAM][OP_CREATE] + DEPOSIT_MEMORY + DEPOSIT_EXECUTION / 2;
 
 constexpr auto DEPOSIT_CREATOR = 0xbbbb_address;
 

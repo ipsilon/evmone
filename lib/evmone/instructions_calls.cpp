@@ -23,7 +23,7 @@ constexpr auto ACCOUNT_CREATION_COST = 25000;
 inline std::variant<evmc::address, Result> get_target_address(
     const evmc::address& addr, int64_t& gas_left, ExecutionState& state) noexcept
 {
-    if (state.rev < EVMC_PRAGUE)
+    if (state.rev < Revision::PRAGUE)
         return addr;
 
     const auto delegate_addr = get_delegate_address(state.host, addr);
@@ -41,7 +41,7 @@ inline std::variant<evmc::address, Result> get_target_address(
     // From Amsterdam the delegate is read even if the call then fails on the balance (EIP-7928).
     // TODO: Avoid looking the delegate up a second time, e.g. read it only when the call fails
     //   before loading its code, or extend EVMC to read the account warmed by access_account().
-    if (state.rev >= EVMC_AMSTERDAM)
+    if (state.rev >= Revision::AMSTERDAM)
         (void)state.host.account_exists(*delegate_addr);
 
     return *delegate_addr;
@@ -134,12 +134,12 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     if constexpr (HAS_VALUE_ARG)
     {
         const auto call_value_cost =
-            state.rev >= EVMC_AMSTERDAM ? CALL_VALUE_COST_AMSTERDAM : CALL_VALUE_COST;
+            state.rev >= Revision::AMSTERDAM ? CALL_VALUE_COST_AMSTERDAM : CALL_VALUE_COST;
         if (has_value && (gas_left -= call_value_cost) < 0)
             return {EVMC_OUT_OF_GAS, gas_left};
     }
 
-    if (state.rev >= EVMC_BERLIN && state.host.access_account(dst) == EVMC_ACCESS_COLD)
+    if (state.rev >= Revision::BERLIN && state.host.access_account(dst) == EVMC_ACCESS_COLD)
     {
         if ((gas_left -= additional_cold_account_access(state.rev)) < 0)
             return {EVMC_OUT_OF_GAS, gas_left};
@@ -154,9 +154,9 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     bool new_account_charged = false;  // NOLINT(*-const-correctness)
     if constexpr (Op == OP_CALL)
     {
-        if ((has_value || state.rev < EVMC_SPURIOUS_DRAGON) && !state.host.account_exists(dst))
+        if ((has_value || state.rev < Revision::SPURIOUS_DRAGON) && !state.host.account_exists(dst))
         {
-            if (state.rev >= EVMC_AMSTERDAM)
+            if (state.rev >= Revision::AMSTERDAM)
             {
                 if (!state.state_gas.charge(gas_left, NEW_ACCOUNT_STATE_GAS))
                     return {EVMC_OUT_OF_GAS, gas_left};
@@ -198,7 +198,7 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     }
     else
     {
-        if (state.rev >= EVMC_TANGERINE_WHISTLE)  // Always true for STATICCALL.
+        if (state.rev >= Revision::TANGERINE_WHISTLE)  // Always true for STATICCALL.
             msg.gas = std::min(msg.gas, gas_left - gas_left / 64);
         else if (msg.gas > gas_left)
             return {EVMC_OUT_OF_GAS, gas_left};
@@ -219,7 +219,7 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
         }
     }
 
-    if (state.rev < EVMC_OSAKA && state.msg->depth >= MAX_CALL_DEPTH)
+    if (state.rev < Revision::OSAKA && state.msg->depth >= MAX_CALL_DEPTH)
         return {EVMC_SUCCESS, gas_left};  // "Light" failure.
 
     const auto result = state.host.call(msg);
@@ -275,16 +275,16 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     const auto init_code_size = static_cast<size_t>(init_code_size_u256);
 
     const size_t max_init_code_size =
-        state.rev >= EVMC_AMSTERDAM ? MAX_INITCODE_SIZE_AMSTERDAM : MAX_INITCODE_SIZE;
-    if (state.rev >= EVMC_SHANGHAI && init_code_size > max_init_code_size)
+        state.rev >= Revision::AMSTERDAM ? MAX_INITCODE_SIZE_AMSTERDAM : MAX_INITCODE_SIZE;
+    if (state.rev >= Revision::SHANGHAI && init_code_size > max_init_code_size)
         return {EVMC_OUT_OF_GAS, gas_left};
 
-    const auto init_code_word_cost = 6 * (Op == OP_CREATE2) + 2 * (state.rev >= EVMC_SHANGHAI);
+    const auto init_code_word_cost = 6 * (Op == OP_CREATE2) + 2 * (state.rev >= Revision::SHANGHAI);
     const auto init_code_cost = num_words(init_code_size) * init_code_word_cost;
     if ((gas_left -= init_code_cost) < 0)
         return {EVMC_OUT_OF_GAS, gas_left};
 
-    if (state.rev < EVMC_OSAKA && state.msg->depth >= MAX_CALL_DEPTH)
+    if (state.rev < Revision::OSAKA && state.msg->depth >= MAX_CALL_DEPTH)
         return {EVMC_SUCCESS, gas_left};  // "Light" failure.
 
     if (endowment != 0 &&
@@ -306,11 +306,11 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
                                         compute_create2_address(sender, salt, init_code);
 
     // Access to the new address is warmed and never reverted (EIP-2929).
-    if (state.rev >= EVMC_BERLIN)
+    if (state.rev >= Revision::BERLIN)
         state.host.access_account(msg.recipient);
 
     bool new_account_charged = false;
-    if (state.rev >= EVMC_AMSTERDAM && !state.host.account_exists(msg.recipient))
+    if (state.rev >= Revision::AMSTERDAM && !state.host.account_exists(msg.recipient))
     {
         if (!state.state_gas.charge(gas_left, NEW_ACCOUNT_STATE_GAS))
             return {EVMC_OUT_OF_GAS, gas_left};
@@ -318,7 +318,7 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     }
 
     msg.gas = gas_left;
-    if (state.rev >= EVMC_TANGERINE_WHISTLE)
+    if (state.rev >= Revision::TANGERINE_WHISTLE)
         msg.gas -= msg.gas / 64;
 
     msg.state_gas = state.state_gas.left;

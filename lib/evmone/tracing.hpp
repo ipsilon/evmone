@@ -25,7 +25,7 @@ public:
     virtual ~Tracer() = default;
 
     void notify_execution_start(  // NOLINT(misc-no-recursion)
-        evmc_revision rev, const evmc_message& msg, bytes_view code) noexcept
+        Revision rev, const evmc_message& msg, bytes_view code) noexcept
     {
         on_execution_start(rev, msg, code);
         if (m_next_tracer)
@@ -50,7 +50,7 @@ public:
 
 private:
     virtual void on_execution_start(
-        evmc_revision rev, const evmc_message& msg, bytes_view code) noexcept = 0;
+        Revision rev, const evmc_message& msg, bytes_view code) noexcept = 0;
     virtual void on_instruction_start(uint32_t pc, const intx::uint256* stack_top, int stack_height,
         int64_t gas, const ExecutionState& state) noexcept = 0;
     virtual void on_execution_end(const evmc_result& result) noexcept = 0;

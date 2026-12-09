@@ -7,6 +7,7 @@
 #include "fatal_error.hpp"
 #include "state_gas.hpp"
 #include <evmc/evmc.hpp>
+#include <evmone/evmone.hpp>
 #include <intx/intx.hpp>
 #include <cassert>
 #include <memory>
@@ -155,7 +156,7 @@ public:
     Memory memory;
     const evmc_message* msg = nullptr;
     evmc::HostContext host;
-    evmc_revision rev = {};
+    Revision rev = {};
     evmc_status_code status = EVMC_SUCCESS;
     bytes return_data;
     size_t output_offset = 0;
@@ -175,7 +176,7 @@ public:
 
     ExecutionState() noexcept = default;
 
-    ExecutionState(const evmc_message& message, evmc_revision revision,
+    ExecutionState(const evmc_message& message, Revision revision,
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
         bytes_view _code) noexcept
       : code{_code},
@@ -186,7 +187,7 @@ public:
     {}
 
     /// Resets the contents of the ExecutionState so that it could be reused.
-    void reset(const evmc_message& message, evmc_revision revision,
+    void reset(const evmc_message& message, Revision revision,
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
         bytes_view _code) noexcept
     {
@@ -222,7 +223,7 @@ public:
 /// it stays valid until the state is reset.
 inline evmc_result make_execution_result(ExecutionState& state, int64_t gas_left) noexcept
 {
-    if (state.rev >= EVMC_AMSTERDAM && state.status != EVMC_SUCCESS)
+    if (state.rev >= Revision::AMSTERDAM && state.status != EVMC_SUCCESS)
     {
         // Unsuccessful frame doesn't commit any state changes, roll-back all state-gas costs.
         gas_left += state.state_gas.spilled;

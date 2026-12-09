@@ -69,7 +69,7 @@ TransactionCost compute_tx_intrinsic_cost(Revision rev, const Transaction& tx) n
     static constexpr auto ACCESS_LIST_ADDRESS_COST = 2400;
     static constexpr auto ACCESS_LIST_STORAGE_KEY_COST = 1900;
     static constexpr auto ACCESS_LIST_ADDRESS_COST_AMSTERDAM =
-        instr::additional_cold_account_access(EVMC_AMSTERDAM);
+        instr::additional_cold_account_access(Revision::AMSTERDAM);
     static constexpr auto ACCESS_LIST_STORAGE_KEY_COST_AMSTERDAM =
         instr::ADDITIONAL_COLD_STORAGE_ACCESS;
     static constexpr auto ACCESS_LIST_ADDRESS_BYTES = 20;
