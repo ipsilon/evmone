@@ -41,6 +41,16 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_sparse_adx(
 // The accumulator is r[] and its top word, at most 1. For n ≤ 4 the whole multiplication is a
 // single chunk of a single block, all in registers.
 
+#define ROW_OPERANDS1(c) [a0] c(a[P]), [a1] c(a[P + 1])
+#define ROW_OPERANDS2(c) ROW_OPERANDS1(c), [a2] c(a[P + 2])
+#define ROW_OPERANDS3(c) ROW_OPERANDS2(c), [a3] c(a[P + 3])
+#define ROW_OPERANDS4(c) ROW_OPERANDS3(c), [a4] c(a[P + 4])
+
+/// The rows of W-word chunks s[] times the multiplier y (in RDX on x86-64), on the words
+/// a[P..P+W+1] of a window.
+template <size_t W>
+struct Row;
+
 #ifdef __x86_64__
 /// The words of a W-word operand, for asm memory operands.
 template <size_t W>
@@ -65,11 +75,6 @@ template <size_t W>
     "mulxq 16(%[s]), %[lo], %[a3]\n\t" "adcq %[lo], %[a2]\n\t"                      \
     "mulxq 24(%[s]), %[lo], %[a4]\n\t" "adcq %[lo], %[a3]\n\t" "adcq $0, %[a4]"
 
-#define ROW_OPERANDS1(c) [a0] c(a[P]), [a1] c(a[P + 1])
-#define ROW_OPERANDS2(c) ROW_OPERANDS1(c), [a2] c(a[P + 2])
-#define ROW_OPERANDS3(c) ROW_OPERANDS2(c), [a3] c(a[P + 3])
-#define ROW_OPERANDS4(c) ROW_OPERANDS3(c), [a4] c(a[P + 4])
-
 #define ADD_T1(top) "addq %[t0], %[a0]\n\t" "adcq " top ", %[a1]\n\t" "adcq $0, %[a2]\n\t" "adcq $0, %[a3]\n\t" "adcq $0, %[a4]"
 #define ADD_T2(top) "addq %[t0], %[a0]\n\t" "adcq %[t1], %[a1]\n\t" "adcq " top ", %[a2]\n\t" "adcq $0, %[a3]\n\t" "adcq $0, %[a4]"
 #define ADD_T3(top) "addq %[t0], %[a0]\n\t" "adcq %[t1], %[a1]\n\t" "adcq %[t2], %[a2]\n\t" "adcq " top ", %[a3]\n\t" "adcq $0, %[a4]"
@@ -78,12 +83,10 @@ template <size_t W>
 #define T_OPERANDS2 T_OPERANDS1, [t1] "m"(t[1])
 #define T_OPERANDS3 T_OPERANDS2, [t2] "m"(t[2])
 #define T_OPERANDS4 T_OPERANDS3, [t3] "m"(t[3])
+#define ADD_HIGH3 "addq %[h0], %[a0]\n\tadcq %[h1], %[a1]\n\tadcq %[h2], %[a2]\n\tadcq $0, %[a3]"
+#define ADD_HIGH2 "addq %[h0], %[a0]\n\tadcq %[h1], %[a1]\n\tadcq $0, %[a2]\n\tadcq $0, %[a3]"
+#define ADD_HIGH1 "addq %[h0], %[a0]\n\tadcq $0, %[a1]\n\tadcq $0, %[a2]\n\tadcq $0, %[a3]"
 // clang-format on
-
-/// The rows of W-word chunks s[] times the multiplier y in RDX, on the words a[P..P+W+1] of a
-/// window.
-template <size_t W>
-struct Row;
 
 #define DEFINE_ROW(W)                                                                              \
     template <>                                                                                    \
@@ -170,40 +173,6 @@ struct Row;
             asm(ADD_T##W("%[top]") : ROW_OPERANDS4("+&r") : T_OPERANDS##W, [top] "r"(top) : "cc"); \
         }                                                                                          \
     };
-
-DEFINE_ROW(1)
-DEFINE_ROW(2)
-DEFINE_ROW(3)
-DEFINE_ROW(4)
-
-/// Adds h[] to a[W+1..4] for W < 4 and propagates the carry up to a[W+4].
-template <size_t W, size_t K, size_t H>
-[[gnu::always_inline]] inline void add_high(
-    std::array<uint64_t, K>& a, const std::array<uint64_t, H>& h) noexcept
-{
-    static constexpr size_t P = W + 1;
-    if constexpr (W == 1)
-    {
-        asm("addq %[h0], %[a0]\n\tadcq %[h1], %[a1]\n\tadcq %[h2], %[a2]\n\tadcq $0, %[a3]"
-            : ROW_OPERANDS3("+&r")
-            : [h0] "r"(h[0]), [h1] "r"(h[1]), [h2] "r"(h[2])
-            : "cc");
-    }
-    else if constexpr (W == 2)
-    {
-        asm("addq %[h0], %[a0]\n\tadcq %[h1], %[a1]\n\tadcq $0, %[a2]\n\tadcq $0, %[a3]"
-            : ROW_OPERANDS3("+&r")
-            : [h0] "r"(h[0]), [h1] "r"(h[1])
-            : "cc");
-    }
-    else
-    {
-        asm("addq %[h0], %[a0]\n\tadcq $0, %[a1]\n\tadcq $0, %[a2]\n\tadcq $0, %[a3]"
-            : ROW_OPERANDS3("+&r")
-            : [h0] "r"(h[0])
-            : "cc");
-    }
-}
 
 // clang-format off
 /// Adds s[i]⋅rdx to the accumulator for s[i] in a register, as MULX_ADD().
@@ -304,10 +273,6 @@ struct RegRow4
     LO(3) HI2(3) "adds %[a1], %[t1], %[t0]\n\t" "adcs %[a2], %[t2], %[u1]\n\t" \
     "adcs %[a3], %[t3], %[u2]\n\t" "adc %[a4], %[u3], xzr"
 
-#define ROW_OPERANDS1(c) [a0] c(a[P]), [a1] c(a[P + 1])
-#define ROW_OPERANDS2(c) ROW_OPERANDS1(c), [a2] c(a[P + 2])
-#define ROW_OPERANDS3(c) ROW_OPERANDS2(c), [a3] c(a[P + 3])
-#define ROW_OPERANDS4(c) ROW_OPERANDS3(c), [a4] c(a[P + 4])
 // Without a0, which the cancelling rows only read.
 #define ROWC_OPERANDS1(c) [a1] c(a[P + 1])
 #define ROWC_OPERANDS2(c) ROWC_OPERANDS1(c), [a2] c(a[P + 2])
@@ -338,10 +303,13 @@ struct RegRow4
 #define T_OPERANDS2 T_OPERANDS1, [u1] "r"(t[1])
 #define T_OPERANDS3 T_OPERANDS2, [u2] "r"(t[2])
 #define T_OPERANDS4 T_OPERANDS3, [u3] "r"(t[3])
+#define ADD_HIGH3 "adds %[a0], %[a0], %[h0]\n\tadcs %[a1], %[a1], %[h1]\n\t" \
+    "adcs %[a2], %[a2], %[h2]\n\tadc %[a3], %[a3], xzr"
+#define ADD_HIGH2 "adds %[a0], %[a0], %[h0]\n\tadcs %[a1], %[a1], %[h1]\n\t" \
+    "adcs %[a2], %[a2], xzr\n\tadc %[a3], %[a3], xzr"
+#define ADD_HIGH1 "adds %[a0], %[a0], %[h0]\n\tadcs %[a1], %[a1], xzr\n\t" \
+    "adcs %[a2], %[a2], xzr\n\tadc %[a3], %[a3], xzr"
 // clang-format on
-
-template <size_t W>
-struct Row;
 
 #define DEFINE_ROW(W)                                                                              \
     template <>                                                                                    \
@@ -421,44 +389,39 @@ struct Row;
         }                                                                                          \
     };
 
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
+#endif
+
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness)
 DEFINE_ROW(1)
 DEFINE_ROW(2)
 DEFINE_ROW(3)
 DEFINE_ROW(4)
 
+/// Adds h[] to a[W+1..4] for W < 4 and propagates the carry up to a[W+4].
 template <size_t W, size_t K, size_t H>
 [[gnu::always_inline]] inline void add_high(
     std::array<uint64_t, K>& a, const std::array<uint64_t, H>& h) noexcept
 {
+    static_assert(H == 4 - W);
     static constexpr size_t P = W + 1;
     if constexpr (W == 1)
     {
-        asm("adds %[a0], %[a0], %[h0]\n\tadcs %[a1], %[a1], %[h1]\n\t"
-            "adcs %[a2], %[a2], %[h2]\n\tadc %[a3], %[a3], xzr"
+        asm(ADD_HIGH3
             : ROW_OPERANDS3("+&r")
             : [h0] "r"(h[0]), [h1] "r"(h[1]), [h2] "r"(h[2])
             : "cc");
     }
     else if constexpr (W == 2)
     {
-        asm("adds %[a0], %[a0], %[h0]\n\tadcs %[a1], %[a1], %[h1]\n\t"
-            "adcs %[a2], %[a2], xzr\n\tadc %[a3], %[a3], xzr"
-            : ROW_OPERANDS3("+&r")
-            : [h0] "r"(h[0]), [h1] "r"(h[1])
-            : "cc");
+        asm(ADD_HIGH2 : ROW_OPERANDS3("+&r") : [h0] "r"(h[0]), [h1] "r"(h[1]) : "cc");
     }
     else
     {
-        asm("adds %[a0], %[a0], %[h0]\n\tadcs %[a1], %[a1], xzr\n\t"
-            "adcs %[a2], %[a2], xzr\n\tadc %[a3], %[a3], xzr"
-            : ROW_OPERANDS3("+&r")
-            : [h0] "r"(h[0])
-            : "cc");
+        asm(ADD_HIGH1 : ROW_OPERANDS3("+&r") : [h0] "r"(h[0]) : "cc");
     }
 }
-
 // NOLINTEND(portability-no-assembler,misc-const-correctness)
-#endif
 
 // The copies between the windows and the memory spell out the word indices: a loop over a
 // std::array keeps GCC from holding its words in registers.
