@@ -679,7 +679,7 @@ using adx::Wide;
     assert(m[3] < (uint64_t{1} << 62));
     adx::Regs regs{x};
     adx::Wide t{};
-    adx::product<true>(t, regs, x, x);
+    adx::usqr(t, regs, x);
     reduce(t, m, m_inv);
     return {t[4], t[5], t[6], t[7]};
 }
@@ -967,7 +967,7 @@ public:
         requires LAZY
     {
         adx::Regs regs{x};
-        adx::product(t, regs, x, y);
+        adx::umul(t, regs, y);
     }
 
     /// Sets the high half of t to the Montgomery reduction t⋅2⁻²⁵⁶ mod M, see ModArith::redc().
