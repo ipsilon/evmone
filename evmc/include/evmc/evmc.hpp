@@ -13,9 +13,6 @@
 #include <string_view>
 #include <utility>
 
-static_assert(EVMC_LATEST_STABLE_REVISION <= EVMC_MAX_REVISION,
-              "latest stable revision ill-defined");
-
 /// EVMC C++ API - wrappers and bindings for C++
 /// @ingroup cpp
 namespace evmc
@@ -309,12 +306,6 @@ using namespace literals;
 inline const char* to_string(evmc_status_code status_code) noexcept
 {
     return evmc_status_code_to_string(status_code);
-}
-
-/// @copydoc evmc_revision_to_string
-inline const char* to_string(evmc_revision rev) noexcept
-{
-    return evmc_revision_to_string(rev);
 }
 
 
@@ -660,7 +651,7 @@ public:
     Result execute(evmone::VMContext& vm_ctx,
                    const evmc_host_interface& host,
                    evmc_host_context* ctx,
-                   evmc_revision rev,
+                   evmone::Revision rev,
                    const evmc_message& msg,
                    const uint8_t* code,
                    size_t code_size) noexcept
@@ -672,7 +663,7 @@ public:
     /// Convenient variant of the VM::execute() that takes reference to evmc::Host class.
     Result execute(evmone::VMContext& vm_ctx,
                    Host& host,
-                   evmc_revision rev,
+                   evmone::Revision rev,
                    const evmc_message& msg,
                    const uint8_t* code,
                    size_t code_size) noexcept
@@ -847,30 +838,6 @@ inline std::ostream& operator<<(std::ostream& os, evmc_status_code status_code)
 {
     return os << evmc::to_string(status_code);
 }
-
-/// "Stream out" operator implementation for ::evmc_revision.
-///
-/// @note This is defined in global namespace to match ::evmc_revision definition and allow
-///       convenient operator overloading usage.
-inline std::ostream& operator<<(std::ostream& os, evmc_revision rev)
-{
-    return os << evmc::to_string(rev);
-}
-
-namespace evmone
-{
-/// Converts @p rev from the revision type of the VM interface.
-constexpr Revision to_revision(evmc_revision rev) noexcept
-{
-    return static_cast<Revision>(rev);
-}
-
-/// Converts @p rev to the revision type of the VM interface.
-constexpr evmc_revision to_evmc_revision(Revision rev) noexcept
-{
-    return static_cast<evmc_revision>(rev);
-}
-}  // namespace evmone
 
 namespace std
 {

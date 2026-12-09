@@ -316,8 +316,8 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t data_size) noe
         std::cout << "chainid: " << in.host.tx_context.chain_id << "\n";
     }
 
-    const auto ref_res = ref_vm.execute(
-        *vm_ctx, ref_host, to_evmc_revision(in.rev), in.msg, code.data(), code.size());
+    const auto ref_res =
+        ref_vm.execute(*vm_ctx, ref_host, in.rev, in.msg, code.data(), code.size());
     const auto ref_status = check_and_normalize(ref_res.status_code);
     // The next executions with the same VM context overwrite the output.
     const bytes ref_output{ref_res.output_data, ref_res.output_size};
@@ -327,8 +327,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t data_size) noe
     for (auto& vm : external_vms)
     {
         auto host = in.host;  // Copy Host.
-        const auto res =
-            vm.execute(*vm_ctx, host, to_evmc_revision(in.rev), in.msg, code.data(), code.size());
+        const auto res = vm.execute(*vm_ctx, host, in.rev, in.msg, code.data(), code.size());
 
         const auto status = check_and_normalize(res.status_code);
         ASSERT_EQ(status, ref_status);

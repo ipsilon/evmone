@@ -86,7 +86,7 @@ inline evmc::Result evmc_execute(evmc::VM& vm, VMContext& vm_ctx,
     const FakeCodeAnalysis& /*analysis*/, const evmc_message& msg, Revision rev, evmc::Host& host,
     bytes_view code) noexcept
 {
-    return vm.execute(vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
+    return vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
 }
 
 

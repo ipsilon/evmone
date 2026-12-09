@@ -304,13 +304,13 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
 }
 
 evmc_result execute(evmc_vm* c_vm, VMContext& vm_ctx, const evmc_host_interface* host,
-    evmc_host_context* ctx, evmc_revision rev, const evmc_message* msg, const uint8_t* code,
+    evmc_host_context* ctx, Revision rev, const evmc_message* msg, const uint8_t* code,
     size_t code_size) noexcept
 {
     auto vm = static_cast<VM*>(c_vm);
     const bytes_view container{code, code_size};
 
     const auto code_analysis = analyze(container);
-    return execute(*vm, vm_ctx, *host, ctx, to_revision(rev), *msg, code_analysis);
+    return execute(*vm, vm_ctx, *host, ctx, rev, *msg, code_analysis);
 }
 }  // namespace evmone::baseline

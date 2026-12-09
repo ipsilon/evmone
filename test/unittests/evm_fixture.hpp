@@ -85,7 +85,7 @@ protected:
             host.access_account(msg.recipient);
         }
 
-        result = vm.execute(*vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
+        result = vm.execute(*vm_ctx, host, rev, msg, code.data(), code.size());
         output = {result.output_data, result.output_size};
         gas_used = msg.gas - result.gas_left;
     }

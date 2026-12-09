@@ -53,8 +53,7 @@ protected:
         msg.depth = depth;
         msg.flags = flags;
         msg.gas = 1000000;
-        m_baseline_vm.execute(
-            *m_vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
+        m_baseline_vm.execute(*m_vm_ctx, host, rev, msg, code.data(), code.size());
         auto result = trace_stream.str();
         trace_stream.str({});
         return result;

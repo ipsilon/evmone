@@ -24,12 +24,11 @@ evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host, evmc_hos
 }
 
 evmc_result execute(evmc_vm* /*unused*/, VMContext& vm_ctx, const evmc_host_interface* host,
-    evmc_host_context* ctx, evmc_revision rev, const evmc_message* msg, const uint8_t* code,
+    evmc_host_context* ctx, Revision rev, const evmc_message* msg, const uint8_t* code,
     size_t code_size) noexcept
 {
-    const auto revision = to_revision(rev);
     const bytes_view container{code, code_size};
-    const auto analysis = analyze(revision, container);
-    return execute(vm_ctx, *host, ctx, revision, *msg, container, analysis);
+    const auto analysis = analyze(rev, container);
+    return execute(vm_ctx, *host, ctx, rev, *msg, container, analysis);
 }
 }  // namespace evmone::advanced

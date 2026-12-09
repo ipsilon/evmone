@@ -852,7 +852,7 @@ TEST_P(evm, vm_context_isolation)
         evmc::Result call(const evmc_message& call_msg) noexcept override
         {
             result = vm->execute(
-                *vm_ctx, *this, EVMC_BYZANTIUM, {.gas = 100'000}, code.data(), code.size());
+                *vm_ctx, *this, Revision::BYZANTIUM, {.gas = 100'000}, code.data(), code.size());
             return MockedHost::call(call_msg);
         }
     };
@@ -863,8 +863,7 @@ TEST_P(evm, vm_context_isolation)
     // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
     const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
     msg.gas = 100'000;
-    result =
-        vm.execute(*vm_ctx, reentrant_host, to_evmc_revision(rev), msg, code.data(), code.size());
+    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
@@ -883,7 +882,7 @@ TEST_P(evm, vm_context_nested_call)
 
         evmc::Result call(const evmc_message& call_msg) noexcept override
         {
-            result = vm->execute(*vm_ctx, *this, EVMC_BYZANTIUM,
+            result = vm->execute(*vm_ctx, *this, Revision::BYZANTIUM,
                 {.depth = call_msg.depth, .gas = 100'000}, code.data(), code.size());
             return MockedHost::call(call_msg);
         }
@@ -896,8 +895,7 @@ TEST_P(evm, vm_context_nested_call)
     // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
     const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
     msg.gas = 100'000;
-    result =
-        vm.execute(*vm_ctx, reentrant_host, to_evmc_revision(rev), msg, code.data(), code.size());
+    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
