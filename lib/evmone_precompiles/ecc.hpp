@@ -122,20 +122,14 @@ public:
     [[gnu::always_inline]] friend constexpr auto mul9_add(
         const FieldElement& a, const FieldElement& b) noexcept
     {
-        if constexpr (requires { Fp.mul9_add(a.value_, b.value_); })
-            return wrap(Fp.mul9_add(a.value_, b.value_));
-        else
-            return wrap(modmuladd9(Fp.reduce(a.value_), Fp.reduce(b.value_), ORDER));
+        return wrap(Fp.mul9_add(a.value_, b.value_));
     }
 
     /// Computes 9a - b.
     [[gnu::always_inline]] friend constexpr auto mul9_sub(
         const FieldElement& a, const FieldElement& b) noexcept
     {
-        if constexpr (requires { Fp.mul9_sub(a.value_, b.value_); })
-            return wrap(Fp.mul9_sub(a.value_, b.value_));
-        else
-            return wrap(modmuladd9(Fp.reduce(a.value_), ORDER - Fp.reduce(b.value_), ORDER));
+        return wrap(Fp.mul9_sub(a.value_, b.value_));
     }
 
     /// Computes c0 = a0⋅b0 − a1⋅b1 and c1 = a0⋅b1 + a1⋅b0, the coefficients of the product

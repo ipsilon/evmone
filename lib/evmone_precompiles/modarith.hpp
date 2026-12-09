@@ -749,6 +749,18 @@ public:
         return modsub(x, y, mod_);
     }
 
+    /// Computes 9x + y of values in the internal form.
+    [[gnu::always_inline]] constexpr UintT mul9_add(const UintT& x, const UintT& y) const noexcept
+    {
+        return modmuladd9(x, y, mod_);
+    }
+
+    /// Computes 9x − y of values in the internal form.
+    [[gnu::always_inline]] constexpr UintT mul9_sub(const UintT& x, const UintT& y) const noexcept
+    {
+        return modmuladd9(x, mod_ - y, mod_);
+    }
+
     /// Computes the modular inverse of a value in the internal form.
     /// Returns 0 for non-invertible x (including x == 0).
     constexpr UintT inv(const UintT& x) const noexcept
