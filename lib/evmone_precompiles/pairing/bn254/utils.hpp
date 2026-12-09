@@ -160,7 +160,7 @@ constexpr Line<F> add_with_line(ProjPoint<F>& T, const ecc::AffinePoint<E2T<F>>&
     // T ≠ ±Q is an invariant of the Miller loop, also for its point of the twisted curve outside
     // G2: no addition of the loop has T = 0 or T = ±Q, as checked for the points of order r and of
     // each prime factor of the cofactor 2p − r. Otherwise λ = 0 gives the zero line and T
-    // becomes the point (0, 0, 0), which passes the G2 check of check_g2_relation().
+    // becomes the point (0, 0, 0), which check_g2_relation() rejects.
     assert(lambda != 0);
 
     const Line<F> line{lambda, -theta, theta * x2 - lambda * y2};
