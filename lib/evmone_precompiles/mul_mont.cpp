@@ -20,12 +20,6 @@ namespace evmone::crypto
 namespace
 {
 #ifdef __x86_64__
-EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_adx(
-    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    return adx_rows::mul(x, y, m, m_inv);
-}
-
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_sparse_adx(
     const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
 {
@@ -842,7 +836,6 @@ EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(
 }
 
 #if defined(__BMI2__) && defined(__ADX__)
-constinit decltype(&mul_mont_256_generic) mul_mont_256 = mul_mont_256_adx;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_sparse_adx;
 #else
 // NOLINTNEXTLINE(bugprone-throwing-static-initialization): __get_cpuid_count() does not throw.
@@ -856,16 +849,14 @@ extern const bool cpu_has_adx = [] noexcept {
            (ebx & bit_ADX) != 0;
 }();
 
-constinit decltype(&mul_mont_256_generic) mul_mont_256 = mul_mont_256_generic;
 constinit decltype(&mul_mont_256_generic) mul_mont_256_sparse = mul_mont_256_generic;
 
 namespace
 {
-/// Selects the BMI2 and ADX kernels if the CPU has them.
-[[maybe_unused]] const bool adx_kernels_selected = [] noexcept {
+/// Selects the BMI2 and ADX kernel if the CPU has them.
+[[maybe_unused]] const bool adx_kernel_selected = [] noexcept {
     if (!cpu_has_adx)
         return false;
-    mul_mont_256 = mul_mont_256_adx;
     mul_mont_256_sparse = mul_mont_256_sparse_adx;
     return true;
 }();

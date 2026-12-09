@@ -179,11 +179,10 @@ TEST(modarith, to_from_internal_large)
     {
         EXPECT_EQ(m.from_internal(m.to_internal(x)), x % BN254Mod);
 #ifdef __x86_64__
-        // The kernels with the first factor at the bound of the sparse one, and above the modulus.
+        // The kernel with the first factor at its bound, above the modulus.
         const auto mod_inv = compute_mont_mod_inv(BN254Mod);
-        for (const auto& [kernel, a] :
-            {std::pair{mul_mont_256_sparse, -BN254Mod}, std::pair{mul_mont_256, ~uint256{}}})
-            EXPECT_EQ(kernel(a, x, BN254Mod, mod_inv), mul_mont_generic(a, x, BN254Mod, mod_inv));
+        EXPECT_EQ(mul_mont_256_sparse(-BN254Mod, x, BN254Mod, mod_inv),
+            mul_mont_generic(-BN254Mod, x, BN254Mod, mod_inv));
 #endif
     }
 }

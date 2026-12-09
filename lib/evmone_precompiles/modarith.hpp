@@ -134,11 +134,8 @@ inline constexpr bool cpu_has_adx = true;
 EVMONE_PRESERVE_NONE intx::uint256 mul_mont_256_generic(const intx::uint256& x,
     const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept;
 
-// The kernels below compute mul_mont_256_generic() with the BMI2 and ADX instructions if the CPU
-// has them: the program start sets them, they run mul_mont_256_generic() until then.
-
-/// The Montgomery multiplication kernel for any m.
-[[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256;
+// The kernel below computes mul_mont_256_generic() with the BMI2 and ADX instructions if the CPU
+// has them: the program start sets it, it runs mul_mont_256_generic() until then.
 
 /// The Montgomery multiplication kernel for m < 2²⁵⁵. Requires x ≤ 2²⁵⁶ − m.
 [[gnu::visibility("hidden")]] extern decltype(&mul_mont_256_generic) mul_mont_256_sparse;
@@ -677,7 +674,7 @@ public:
                     assert(x <= -mod_);
                     return mul_mont_256_sparse(x, y, mod_, mod_inv_);
                 }
-                return mul_mont_256(x, y, mod_, mod_inv_);
+                return mul_mont_256_generic(x, y, mod_, mod_inv_);
             }
         }
 #endif

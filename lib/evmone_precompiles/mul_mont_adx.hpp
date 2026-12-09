@@ -87,32 +87,6 @@ namespace adx_rows
         : "cc");
 }
 
-/// Adds x[]⋅yi to the accumulator a0..a4, the carry word goes to a5.
-[[gnu::always_inline]] inline void product_row(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, uint64_t& a5, const intx::uint256& x, uint64_t yi) noexcept
-{
-    uint64_t lo = 0;
-    uint64_t hi = 0;
-    asm inline("xorl %k[a5], %k[a5]\n\t" MULX_ADD_ROW4(x, a5) "adoxq %[a5], %[a5]"
-        : [a0] "+r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "=&r"(a5),
-        [lo] "=&r"(lo), [hi] "=&r"(hi)
-        : [x] "r"(&x), "d"(yi), "m"(x)
-        : "cc");
-}
-
-/// Adds q⋅m[] to the accumulator a0..a5, a0 becomes 0.
-[[gnu::always_inline]] inline void reduce_row(uint64_t& a0, uint64_t& a1, uint64_t& a2,
-    uint64_t& a3, uint64_t& a4, uint64_t& a5, const intx::uint256& m, uint64_t q) noexcept
-{
-    uint64_t lo = 0;
-    uint64_t hi = 0;
-    asm inline("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW4(m, a0) "adoxq %[a0], %[a5]"
-        : [a0] "+&r"(a0), [a1] "+r"(a1), [a2] "+r"(a2), [a3] "+r"(a3), [a4] "+r"(a4), [a5] "+r"(a5),
-        [lo] "=&r"(lo), [hi] "=&r"(hi)
-        : [m] "r"(&m), "d"(q), "m"(m)
-        : "cc");
-}
-
 /// Adds x[]⋅yi to the sparse accumulator a0..a3, the top word goes to a4.
 [[gnu::always_inline]] inline void product_row_sparse(uint64_t& a0, uint64_t& a1, uint64_t& a2,
     uint64_t& a3, uint64_t& a4, const intx::uint256& x, uint64_t yi) noexcept
@@ -272,32 +246,6 @@ namespace adx_rows
 // NOLINTEND(portability-no-assembler,misc-const-correctness)
 #undef SUB_UNLESS_BORROW
 // The MULX_ADD macros stay defined for the modexp rows in mul_mont.cpp.
-
-/// Computes mul_mont_256_generic() for any m.
-[[gnu::always_inline]] inline intx::uint256 mul(
-    const intx::uint256& x, const intx::uint256& y, const intx::uint256& m, uint64_t m_inv) noexcept
-{
-    assert(m[0] * m_inv == ~uint64_t{0});
-
-    // CIOS. The rows rotate the accumulator: the word dropped by a reduction becomes the next
-    // carry word. The result is below 2m (or below R + m) with the carry word.
-    uint64_t t0 = 0;
-    uint64_t t1 = 0;
-    uint64_t t2 = 0;
-    uint64_t t3 = 0;
-    uint64_t t4 = 0;
-    uint64_t t5 = 0;
-    first_row(t0, t1, t2, t3, t4, x, y[0]);
-    reduce_row(t0, t1, t2, t3, t4, t5, m, t0 * m_inv);
-    product_row(t1, t2, t3, t4, t5, t0, x, y[1]);
-    reduce_row(t1, t2, t3, t4, t5, t0, m, t1 * m_inv);
-    product_row(t2, t3, t4, t5, t0, t1, x, y[2]);
-    reduce_row(t2, t3, t4, t5, t0, t1, m, t2 * m_inv);
-    product_row(t3, t4, t5, t0, t1, t2, x, y[3]);
-    reduce_row(t3, t4, t5, t0, t1, t2, m, t3 * m_inv);
-    final_sub(t4, t5, t0, t1, t2, m);
-    return {t4, t5, t0, t1};
-}
 
 /// Computes mul_mont_256_generic() for m < 2²⁵⁵ and x ≤ 2²⁵⁶ − m. With Lazy, skips the final
 /// subtraction: for x and y below 2m and m < 2²⁵⁴ the result is below 2m.
