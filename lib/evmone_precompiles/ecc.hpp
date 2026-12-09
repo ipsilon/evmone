@@ -389,64 +389,43 @@ constexpr JacobianPoint<Curve> dbl(const JacobianPoint<Curve>& p) noexcept
     static_assert(Curve::A == 0 || Curve::A == Curve::FIELD_PRIME - 3);
     const auto& [x1, y1, z1] = p;
 
-    if constexpr (Curve::A == 0)
-    {
-        // Use the "dbl-1998-cmo-2" doubling formula with a = 0, 4⋅X1⋅YY as X1⋅(4⋅YY) and 8⋅YY² as
-        // 2⋅(2⋅YY)², as for a = −3 below. The "dbl-2009-l" formula takes a squaring instead of the
-        // multiplication X1⋅(4⋅YY), but its additions lengthen the critical path.
-        // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-0.html#doubling-dbl-1998-cmo-2
+    // Use the "dbl-1998-cmo-2" doubling formula for a = 0 and the "dbl-2001-b" one for a = −3,
+    // which differ in α = 3⋅X1² + a⋅Z1⁴ only. As written here, Z3 = 2⋅Y1⋅Z1 (in dbl-2001-b a
+    // multiplication instead of a squaring and two subtractions), 4⋅X1⋅YY is X1⋅(4⋅YY) and 8⋅YY²
+    // is 2⋅(2⋅YY)². For a = 0, the "dbl-2009-l" formula takes a squaring instead of the
+    // multiplication X1⋅(4⋅YY), but its additions lengthen the critical path.
+    // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-0.html#doubling-dbl-1998-cmo-2
+    // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-3.html#doubling-dbl-2001-b
 
-        const auto xx = sqr(x1);
-        const auto yy = sqr(y1);
-        const auto alpha = xx + xx + xx;
-        const auto t3 = sqr(alpha);
-        const auto yy2 = yy + yy;
-        const auto yy4 = yy2 + yy2;
-        const auto xyy4 = x1 * yy4;
-        const auto xyy8 = xyy4 + xyy4;
-        // Construct the result in place, each coordinate as soon as it is computed. GCC otherwise
-        // copies the coordinates with 16-byte loads which miss the store forwarding.
-        JacobianPoint<Curve> r;
-        r.x = t3 - xyy8;
-        const auto t5 = y1 * z1;
-        r.z = t5 + t5;
-        const auto t9 = xyy4 - r.x;
-        const auto yyyy4 = sqr(yy2);
-        const auto yyyy8 = yyyy4 + yyyy4;
-        const auto t12 = alpha * t9;
-        r.y = t12 - yyyy8;
-        return r;
-    }
+    const auto sq = sqr(Curve::A == 0 ? x1 : z1);  // X1² or Z1²
+    const auto yy = sqr(y1);
+    typename Curve::Fp alpha;
+    if constexpr (Curve::A == 0)
+        alpha = sq + sq + sq;
     else
     {
-        // Use the "dbl-2001-b" doubling formula with fewer additions: Z3 = 2⋅Y1⋅Z1 instead of
-        // (Y1+Z1)² − YY − ZZ (a multiplication instead of a squaring and two subtractions),
-        // 4⋅X1⋅YY as X1⋅(4⋅YY) and 8⋅YY² as 2⋅(2⋅YY)².
-        // https://www.hyperelliptic.org/EFD/g1p/auto-shortw-jacobian-3.html#doubling-dbl-2001-b
-
-        const auto zz = sqr(z1);
-        const auto yy = sqr(y1);
-        const auto t0 = x1 - zz;
-        const auto t1 = x1 + zz;
+        const auto t0 = x1 - sq;
+        const auto t1 = x1 + sq;
         const auto t2 = t0 * t1;
-        const auto alpha = t2 + t2 + t2;
-        const auto t3 = sqr(alpha);
-        const auto yy2 = yy + yy;
-        const auto yy4 = yy2 + yy2;
-        const auto xyy4 = x1 * yy4;
-        const auto xyy8 = xyy4 + xyy4;
-        // Construct the result in place, as above.
-        JacobianPoint<Curve> r;
-        r.x = t3 - xyy8;
-        const auto t5 = y1 * z1;
-        r.z = t5 + t5;
-        const auto t9 = xyy4 - r.x;
-        const auto yyyy4 = sqr(yy2);
-        const auto yyyy8 = yyyy4 + yyyy4;
-        const auto t12 = alpha * t9;
-        r.y = t12 - yyyy8;
-        return r;
+        alpha = t2 + t2 + t2;
     }
+    const auto t3 = sqr(alpha);
+    const auto yy2 = yy + yy;
+    const auto yy4 = yy2 + yy2;
+    const auto xyy4 = x1 * yy4;
+    const auto xyy8 = xyy4 + xyy4;
+    // Construct the result in place, each coordinate as soon as it is computed. GCC otherwise
+    // copies the coordinates with 16-byte loads which miss the store forwarding.
+    JacobianPoint<Curve> r;
+    r.x = t3 - xyy8;
+    const auto t5 = y1 * z1;
+    r.z = t5 + t5;
+    const auto t9 = xyy4 - r.x;
+    const auto yyyy4 = sqr(yy2);
+    const auto yyyy8 = yyyy4 + yyyy4;
+    const auto t12 = alpha * t9;
+    r.y = t12 - yyyy8;
+    return r;
 }
 
 /// The odd multiples P, 3P, 5P, …, (2N−1)P of a point P, computed by odd_multiples_co_z().
