@@ -54,6 +54,28 @@ uint64_t saturated_word(std::mt19937_64& rng)
     }
 }
 
+/// The integer type of the values of the word vectors: the widest have 40 words.
+using Uint = intx::uint<64 * 40>;
+
+/// Returns the value of the words v, the lowest first.
+Uint to_uint(const std::vector<uint64_t>& v)
+{
+    Uint u;
+    std::ranges::copy(v, &u[0]);
+    return u;
+}
+
+/// Sets m to a random odd modulus of mostly all-ones words, with a nonzero top word, and returns
+/// −m⁻¹ mod 2⁶⁴.
+uint64_t random_modulus(std::span<uint64_t> m, std::mt19937_64& rng)
+{
+    std::ranges::generate(m, [&rng] { return saturated_word(rng); });
+    m.front() |= 1;
+    if (m.back() == 0)
+        m.back() = 1;
+    return -evmone::crypto::modinv_pow2(m.front());
+}
+
 /// Function pointer type for expmod execute implementations.
 using ExpmodExecuteFn = ExecutionResult (*)(const uint8_t*, size_t, uint8_t*, size_t) noexcept;
 
@@ -452,7 +474,6 @@ TEST_P(expmod, remainder_of_saturated_words)
     // base^1 % mod for an odd mod of 3 to 16 words and a base of up to twice as many, mostly
     // all-ones words. They take the rare paths of the division: the quotient digit overflow and
     // the add back.
-    using Uint = intx::uint<64 * 32>;
     const auto to_bytes = [](const std::vector<uint64_t>& words) {
         evmc::bytes b(words.size() * 8, 0);
         for (size_t i = 0; i < b.size(); ++i)
@@ -470,11 +491,7 @@ TEST_P(expmod, remainder_of_saturated_words)
             std::ranges::generate(mod, word);
             mod[0] |= 1;
             std::ranges::generate(base, word);
-            Uint m;
-            Uint b;
-            std::ranges::copy(mod, &m[0]);
-            std::ranges::copy(base, &b[0]);
-            const auto rem = intx::udivrem(b, m).rem;
+            const auto rem = intx::udivrem(to_uint(base), to_uint(mod)).rem;
             std::vector<uint64_t> expected(n);
             std::ranges::copy_n(&rem[0], static_cast<std::ptrdiff_t>(n), expected.begin());
             EXPECT_EQ(hex(run(to_bytes(base), {0x01}, to_bytes(mod))), hex(to_bytes(expected)))
@@ -522,31 +539,6 @@ TEST_P(expmod, large_inputs)
     // Large exponent (256 bytes): 2^(0x00...03) mod 6 = 8 mod 6 = 2.
     expect_last_byte(run({0x02}, make_val(256, 0x00, 0x03), {0x06}), 2);
 }
-
-namespace
-{
-/// The integer type of the kernel tests: their widest values have 40 words.
-using Uint = intx::uint<64 * 40>;
-
-/// Returns the value of the words v, the lowest first.
-Uint to_uint(const std::vector<uint64_t>& v)
-{
-    Uint u;
-    std::ranges::copy(v, &u[0]);
-    return u;
-}
-
-/// Sets m to a random odd modulus of mostly all-ones words, with a nonzero top word, and returns
-/// −m⁻¹ mod 2⁶⁴.
-uint64_t random_modulus(std::span<uint64_t> m, std::mt19937_64& rng)
-{
-    std::ranges::generate(m, [&rng] { return saturated_word(rng); });
-    m.front() |= 1;
-    if (m.back() == 0)
-        m.back() = 1;
-    return -evmone::crypto::modinv_pow2(m.front());
-}
-}  // namespace
 
 TEST(expmod, mul_amm_saturated_words)
 {
