@@ -384,7 +384,7 @@ constexpr unsigned window_width(size_t exp_bits) noexcept
 /// The number of scratch words of modexp_odd() for the modulus of n words and the base of b words.
 constexpr size_t modexp_odd_scratch_size(size_t n, size_t b) noexcept
 {
-    return (MAX_PRECOMPUTED + 3) * n + 3 * b + 2;
+    return (MAX_PRECOMPUTED + 3) * n + 2 * b + 1;
 }
 
 /// Computes result[] = base[]^exp % mod[] for odd mod[] (mod[0] % 2 != 0).
@@ -405,7 +405,7 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     const auto table_size = size_t{1} << (w - 1);
 
     // Layout: u[n + base.size()] | table[MAX_PRECOMPUTED*n]
-    //       | rem_scratch[2*n + 2*base.size() + 2].
+    //       | rem_scratch[2*n + base.size() + 1].
     // u and rem_scratch are dead after the to-Montgomery conversion; u's first n words are
     // then reused as the exponentiation double-buffer.
     assert(scratch.size() >= modexp_odd_scratch_size(n, base.size()));
@@ -413,7 +413,7 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     const auto table = scratch.subspan(n + base.size(), MAX_PRECOMPUTED * n);
     const auto base_mont = table.first(n);
     const auto rem_scratch =
-        scratch.subspan(n + base.size() + MAX_PRECOMPUTED * n, 2 * n + 2 * base.size() + 2);
+        scratch.subspan(n + base.size() + MAX_PRECOMPUTED * n, 2 * n + base.size() + 1);
 
     // Compute base_mont = table[0] = (base * R) % mod, where R = 2^(n*64).
     // The numerator u = base << (n*64): base in the upper words, lower n words are zero.
