@@ -207,8 +207,10 @@ void udivrem_knuth(std::span<uint64_t> u, std::span<const uint64_t> dnot) noexce
 
         if (u2 == d1 && u1 == d0) [[unlikely]]  // The quotient digit estimate overflows.
         {
-            const auto carry = addmul_row(u.subspan(j, dlen), dnot, QHAT_MAX, QHAT_MAX);
-            u[j + dlen] = u2 + carry - QHAT_MAX;
+            // The top word becomes 0, and the next iterations do not read it.
+            [[maybe_unused]] const auto carry =
+                addmul_row(u.subspan(j, dlen), dnot, QHAT_MAX, QHAT_MAX);
+            assert(u2 + carry == QHAT_MAX);
         }
         else
         {
