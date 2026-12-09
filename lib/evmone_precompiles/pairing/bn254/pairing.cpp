@@ -86,37 +86,24 @@ bool is_in_g2(const ecc::AffinePoint<E2T<F>>& q) noexcept
     return check_g2_relation(T, q);
 }
 
+/// The pair of P = (x, y) ≠ 0 and Q ≠ 0 with the arithmetic of F, and the running point T of the
+/// Miller loop. Starting T at Q applies the omitted leading digit 1.
+template <typename F>
+struct Pair
+{
+    F x;
+    F y;
+    ecc::AffinePoint<E2T<F>> q;
+    ProjPoint<F> T;
+};
+
 /// Miller loop for all the pairs at once,
 /// according to https://eprint.iacr.org/2010/354.pdf Algorithm 1.
-/// For a pair with P ≠ 0 and Q ≠ 0, requires Q to be on the twisted curve and checks that Q is in
-/// G2 with check_g2_relation(): returns nullopt if not.
+/// Requires Q to be on the twisted curve and checks that Q is in G2 with check_g2_relation():
+/// returns nullopt if not.
 template <typename F>
-std::optional<Fq12T<F>> multi_miller_loop(
-    std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
+std::optional<Fq12T<F>> multi_miller_loop(std::span<Pair<F>> ps) noexcept
 {
-    /// The pair of P = (x, y) and Q with the arithmetic of F, and the running point T.
-    struct Pair
-    {
-        F x;
-        F y;
-        ecc::AffinePoint<E2T<F>> q;
-        ProjPoint<F> T;
-    };
-
-    // The pairs without a point at infinity: a pair with one contributes 1. Starting T at Q applies
-    // the omitted leading digit 1.
-    // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
-    //   (EIP-7825). Before Osaka, the number of pairs is limited only by the block gas limit.
-    std::vector<Pair> ps;
-    ps.reserve(pairs.size());
-    for (const auto& [P, Q] : pairs)
-    {
-        if (P == 0 || Q == 0)
-            continue;
-        const ecc::AffinePoint<E2T<F>> q{Q};
-        ps.push_back({F{P.x}, F{P.y}, q, ProjPoint<F>{q}});
-    }
-
     auto f = Fq12T<F>::one();
 
     for (const auto digit : ATE_LOOP_COUNT_DIGITS)
@@ -194,22 +181,33 @@ Fq12T<F> final_exp(const Fq12T<F>& v) noexcept
 template <typename F>
 std::optional<bool> check_pairs(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
 {
+    // The pairs without a point at infinity: a pair with one contributes 1.
+    // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
+    //   (EIP-7825). Before Osaka, the number of pairs is limited only by the block gas limit.
+    std::vector<Pair<F>> ps;
+    ps.reserve(pairs.size());
     for (const auto& [p, q] : pairs)
     {
         if (!validate(p))
             return std::nullopt;
+        // TODO: Fold q != 0 check into curve/subgroup checks.
+        if (q == 0)
+            continue;
 
         // Verify that Q is on the curve and in the proper subgroup. This subgroup is much smaller
         // than the group containing all the points from the twisted curve over Fq2 field.
         // The Miller loop checks the subgroup, except for P = 0, which skips the loop.
         // is_in_g2() checks it then.
-        // TODO: Fold q != 0 check into curve/subgroup checks.
         const ecc::AffinePoint<E2T<F>> q_f{q};
-        if (q != 0 && (!ecc::is_on_curve(q_f) || (p == 0 && !is_in_g2<F>(q_f))))
+        if (!ecc::is_on_curve(q_f))
+            return std::nullopt;
+        if (p != 0)
+            ps.push_back({F{p.x}, F{p.y}, q_f, ProjPoint<F>{q_f}});
+        else if (!is_in_g2<F>(q_f))
             return std::nullopt;
     }
 
-    const auto f = multi_miller_loop<F>(pairs);
+    const auto f = multi_miller_loop<F>(ps);
     if (!f)
         return std::nullopt;
     return final_exp(*f) == Fq12T<F>::one();
