@@ -28,29 +28,22 @@ AffinePoint mul(const AffinePoint& pt, const uint256& c) noexcept
     if (pt == 0)
         return pt;
 
-    if (c == 0)
-        return {};
-
     // Optimized using field endomorphism with scalar decomposition.
     // See ecc::decompose() for more details.
     const auto [k1, k2] = ecc::decompose<Curve>(c);
 
-    // The odd multiples of ±P for k₁ and their images under the endomorphism (x, y) ↦ (βx, y),
-    // negated if the signs differ, for k₂, with the common Z coordinate z. The endomorphism
-    // commutes with the isomorphism of odd_multiples_common_z().
+    // The odd multiples of P for k₁ and their images under the endomorphism (x, y) ↦ (βx, y) for
+    // k₂, with the common Z coordinate z. The endomorphism commutes with the isomorphism of
+    // odd_multiples_common_z().
     static constexpr int W = 5;
     static constexpr size_t N = size_t{1} << (W - 2);
     static constexpr typename C::Fp BETA{Curve::BETA};
-    const auto [x, y] = ecc::AffinePoint<C>{pt};
-    const auto [p_multiples, z] = ecc::odd_multiples_common_z<C, N>({x, k1.sign ? -y : y});
+    const auto [p_multiples, z] = ecc::odd_multiples_common_z<C, N>(ecc::AffinePoint<C>{pt});
     std::array<ecc::AffinePoint<C>, N> q_multiples;
     for (size_t i = 0; i < N; ++i)
-    {
-        const auto& m = p_multiples[i];
-        q_multiples[i] = {BETA * m.x, k1.sign != k2.sign ? -m.y : m.y};
-    }
-    const auto k1_naf = ecc::wnaf<W>(k1.value);
-    const auto k2_naf = ecc::wnaf<W>(k2.value);
+        q_multiples[i] = {BETA * p_multiples[i].x, p_multiples[i].y};
+    const auto k1_naf = ecc::wnaf<W>(k1);
+    const auto k2_naf = ecc::wnaf<W>(k2);
     auto pr = ecc::interleave<C>(ecc::WnafTerm{k2_naf, ecc::add_from(q_multiples)},
         ecc::WnafTerm{k1_naf, ecc::add_from(p_multiples)});
     pr.z = pr.z * z;
