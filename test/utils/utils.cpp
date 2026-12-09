@@ -8,7 +8,42 @@ namespace evmone
 {
 std::string_view to_string(Revision rev) noexcept
 {
-    return evmc::to_string(to_evmc_revision(rev));
+    switch (rev)
+    {
+    case Revision::FRONTIER:
+        return "Frontier";
+    case Revision::HOMESTEAD:
+        return "Homestead";
+    case Revision::TANGERINE_WHISTLE:
+        return "TangerineWhistle";
+    case Revision::SPURIOUS_DRAGON:
+        return "SpuriousDragon";
+    case Revision::BYZANTIUM:
+        return "Byzantium";
+    case Revision::PETERSBURG:
+        return "Petersburg";
+    case Revision::ISTANBUL:
+        return "Istanbul";
+    case Revision::BERLIN:
+        return "Berlin";
+    case Revision::LONDON:
+        return "London";
+    case Revision::PARIS:
+        return "Paris";
+    case Revision::SHANGHAI:
+        return "Shanghai";
+    case Revision::CANCUN:
+        return "Cancun";
+    case Revision::PRAGUE:
+        return "Prague";
+    case Revision::OSAKA:
+        return "Osaka";
+    case Revision::AMSTERDAM:
+        return "Amsterdam";
+    case Revision::EXPERIMENTAL:
+        return "Experimental";
+    }
+    return "<unknown>";
 }
 
 std::ostream& operator<<(std::ostream& os, Revision rev)
