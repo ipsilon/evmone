@@ -43,8 +43,7 @@ protected:
     evmc::VM& vm;
 
     /// The EVM revision for unit test execution. Byzantium by default.
-    /// TODO: Add alias evmc::revision.
-    evmc_revision rev = EVMC_BYZANTIUM;
+    Revision rev = Revision::BYZANTIUM;
 
     /// The message to be executed by a unit test (with execute() method).
     /// TODO: Add evmc::message with default constructor.
@@ -80,13 +79,13 @@ protected:
         msg.input_size = input.size();
         msg.gas = gas;
 
-        if (rev >= EVMC_BERLIN)  // Add EIP-2929 tweak.
+        if (rev >= Revision::BERLIN)  // Add EIP-2929 tweak.
         {
             host.access_account(msg.sender);
             host.access_account(msg.recipient);
         }
 
-        result = vm.execute(*vm_ctx, host, rev, msg, code.data(), code.size());
+        result = vm.execute(*vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
         output = {result.output_data, result.output_size};
         gas_used = msg.gas - result.gas_left;
     }

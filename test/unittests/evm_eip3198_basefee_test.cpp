@@ -11,7 +11,7 @@ using namespace evmone::test;
 
 TEST_P(evm, basefee_pre_london)
 {
-    rev = EVMC_BERLIN;
+    rev = Revision::BERLIN;
     const auto code = bytecode{OP_BASEFEE};
 
     execute(code);
@@ -21,7 +21,7 @@ TEST_P(evm, basefee_pre_london)
 TEST_P(evm, basefee_nominal_case)
 {
     // https://eips.ethereum.org/EIPS/eip-3198#nominal-case
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     host.tx_context.block_base_fee = evmc::bytes32{7};
 
     execute(bytecode{} + OP_BASEFEE + OP_STOP);

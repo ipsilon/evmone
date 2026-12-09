@@ -6,7 +6,6 @@
 
 #include "evm_fixture.hpp"
 #include <evmone/constants.hpp>
-#include <array>
 
 using namespace evmc::literals;
 using namespace evmone::test;
@@ -30,7 +29,7 @@ TEST_P(evm, sstore_pop_stack)
 
 TEST_P(evm, sload_cost_pre_tangerine_whistle)
 {
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     execute(56, sload(dup1(0)));
     EXPECT_GAS_USED(EVMC_SUCCESS, 56);
     EXPECT_EQ(host.accounts[msg.recipient].storage.size(), 0);
@@ -67,7 +66,7 @@ TEST_P(evm, sstore_cost)
 
     constexpr auto v1 = 0x01_bytes32;
 
-    for (const auto r : {EVMC_BYZANTIUM, EVMC_PETERSBURG, EVMC_ISTANBUL})
+    for (const auto r : {Revision::BYZANTIUM, Revision::PETERSBURG, Revision::ISTANBUL})
     {
         rev = r;
 
@@ -102,7 +101,7 @@ TEST_P(evm, sstore_cost)
         storage[v1] = v1;
         execute(sstore(1, 1));
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-        if (rev >= EVMC_ISTANBUL)
+        if (rev >= Revision::ISTANBUL)
             EXPECT_EQ(gas_used, 806);
         else
             EXPECT_EQ(gas_used, 5006);
@@ -113,7 +112,7 @@ TEST_P(evm, sstore_cost)
         storage.clear();
         execute(sstore(1, 1) + sstore(1, 1));
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-        if (rev >= EVMC_ISTANBUL)
+        if (rev >= Revision::ISTANBUL)
             EXPECT_EQ(gas_used, 20812);
         else
             EXPECT_EQ(gas_used, 25012);
@@ -123,7 +122,7 @@ TEST_P(evm, sstore_cost)
         storage[v1] = {v1, 0x00_bytes32};
         execute(sstore(1, 2));
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-        if (rev >= EVMC_ISTANBUL)
+        if (rev >= Revision::ISTANBUL)
             EXPECT_EQ(gas_used, 806);
         else
             EXPECT_EQ(gas_used, 5006);
@@ -132,7 +131,7 @@ TEST_P(evm, sstore_cost)
         storage.clear();
         execute(sstore(1, 1) + sstore(1, 2));
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-        if (rev >= EVMC_ISTANBUL)
+        if (rev >= Revision::ISTANBUL)
             EXPECT_EQ(gas_used, 20812);
         else
             EXPECT_EQ(gas_used, 25012);
@@ -142,7 +141,7 @@ TEST_P(evm, sstore_cost)
         storage[v1] = v1;
         execute(sstore(1, 2) + sstore(1, 3));
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-        if (rev >= EVMC_ISTANBUL)
+        if (rev >= Revision::ISTANBUL)
             EXPECT_EQ(gas_used, 5812);
         else
             EXPECT_EQ(gas_used, 10012);
@@ -152,7 +151,7 @@ TEST_P(evm, sstore_cost)
         storage[v1] = v1;
         execute(sstore(1, 2) + sstore(1, 1));
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-        if (rev >= EVMC_ISTANBUL)
+        if (rev >= Revision::ISTANBUL)
             EXPECT_EQ(gas_used, 5812);
         else
             EXPECT_EQ(gas_used, 10012);
@@ -187,7 +186,7 @@ TEST_P(evm, sstore_cost_legacy)
         EXPECT_EQ(result.gas_refund, expected_gas_refund);
     };
 
-    for (const auto r : {EVMC_FRONTIER, EVMC_BYZANTIUM, EVMC_PETERSBURG})
+    for (const auto r : {Revision::FRONTIER, Revision::BYZANTIUM, Revision::PETERSBURG})
     {
         rev = r;
 
@@ -244,16 +243,17 @@ TEST_P(evm, sstore_cost_net_gas_metering)
         EXPECT_EQ(result.gas_refund, expected_gas_refund);
     };
 
-    std::array<CostConstants, EVMC_MAX_REVISION + 1> cost_constants{};
-    cost_constants[EVMC_ISTANBUL] = {800, 20000, 5000, 15000};
-    cost_constants[EVMC_BERLIN] = {100, 20000, 2900, 15000};
-    cost_constants[EVMC_LONDON] = {100, 20000, 2900, 4800};
-    cost_constants[EVMC_AMSTERDAM] = {100, 10100, 10100, 11616, evmone::STORAGE_SET_STATE_GAS};
+    evmone::instr::RevisionArray<CostConstants> cost_constants{};
+    cost_constants[Revision::ISTANBUL] = {800, 20000, 5000, 15000};
+    cost_constants[Revision::BERLIN] = {100, 20000, 2900, 15000};
+    cost_constants[Revision::LONDON] = {100, 20000, 2900, 4800};
+    cost_constants[Revision::AMSTERDAM] = {100, 10100, 10100, 11616, evmone::STORAGE_SET_STATE_GAS};
 
-    for (const auto r : {EVMC_ISTANBUL, EVMC_BERLIN, EVMC_LONDON, EVMC_AMSTERDAM})
+    for (const auto r :
+        {Revision::ISTANBUL, Revision::BERLIN, Revision::LONDON, Revision::AMSTERDAM})
     {
         rev = r;
-        const auto& c = cost_constants.at(static_cast<size_t>(r));
+        const auto& c = cost_constants[r];
 
         test(O, O, O, b + c.warm_access, 0);  // assigned
         test(X, O, O, b + c.warm_access, 0);
@@ -278,11 +278,11 @@ TEST_P(evm, sstore_below_stipend)
 {
     const auto code = sstore(0, 0);
 
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     execute(2306, code);
     EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
 
-    rev = EVMC_ISTANBUL;
+    rev = Revision::ISTANBUL;
     execute(2306, code);
     EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
 

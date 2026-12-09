@@ -207,7 +207,7 @@ int main(int argc, const char* const* argv) noexcept
 
         std::string code_arg;
         int64_t gas = 1000000;
-        auto rev = evmone::Revision::OSAKA;
+        auto rev = evmone::Revision::LATEST_STABLE;
         std::string input_arg;
         auto create = false;
         auto bench = false;

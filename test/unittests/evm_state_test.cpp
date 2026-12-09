@@ -59,7 +59,7 @@ TEST_P(evm, codecopy_combinations)
 
 TEST_P(evm, tx_context)
 {
-    rev = EVMC_ISTANBUL;
+    rev = Revision::ISTANBUL;
 
     host.tx_context.block_timestamp = 0xdd;
     host.tx_context.block_number = 0x1100;
@@ -104,7 +104,7 @@ TEST_P(evm, balance)
 
 TEST_P(evm, account_info_homestead)
 {
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     host.accounts[msg.recipient].set_balance(1);
     host.accounts[msg.recipient].code = bytes{1};
 
@@ -129,11 +129,11 @@ TEST_P(evm, selfbalance)
     // instruction as a result)
     const auto code = bytecode{} + push(1) + OP_SELFBALANCE + mstore(0) + ret(32 - 6, 6);
 
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_EQ(result.status_code, EVMC_UNDEFINED_INSTRUCTION);
 
-    rev = EVMC_ISTANBUL;
+    rev = Revision::ISTANBUL;
     execute(code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 23);
     ASSERT_EQ(result.output_size, 6);
@@ -204,21 +204,21 @@ TEST_P(evm, selfdestruct)
     msg.recipient = 0x01_address;
     const auto& selfdestructs = host.recorded_selfdestructs[msg.recipient];
 
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     execute(selfdestruct(0x09));
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
     EXPECT_EQ(gas_used, 5003);
     ASSERT_EQ(selfdestructs.size(), 1);
     EXPECT_EQ(selfdestructs.back(), 0x09_address);
 
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     execute(selfdestruct(0x07));
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
     EXPECT_EQ(gas_used, 3);
     ASSERT_EQ(selfdestructs.size(), 2);
     EXPECT_EQ(selfdestructs.back(), 0x07_address);
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     execute(selfdestruct(0x08));
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
     EXPECT_EQ(gas_used, 30003);
@@ -235,7 +235,7 @@ TEST_P(evm, selfdestruct_with_balance)
 
     host.accounts[msg.recipient].set_balance(0);
 
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     execute(3, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 3);
     EXPECT_EQ(result.gas_left, 0);
@@ -243,7 +243,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses[0], msg.recipient);  // Selfdestruct.
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     execute(30003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 30003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 2);
@@ -258,7 +258,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses[0], beneficiary);  // Exists?
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     execute(5003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 5003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 2);
@@ -275,7 +275,7 @@ TEST_P(evm, selfdestruct_with_balance)
 
     host.accounts[msg.recipient].set_balance(1);
 
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     execute(3, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 3);
     EXPECT_EQ(result.gas_left, 0);
@@ -283,7 +283,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses[0], msg.recipient);  // Selfdestruct.
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     execute(30003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 30003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 2);
@@ -298,7 +298,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses[0], beneficiary);  // Exists?
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     execute(30003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 30003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 3);
@@ -321,7 +321,7 @@ TEST_P(evm, selfdestruct_with_balance)
 
     host.accounts[msg.recipient].set_balance(0);
 
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     execute(3, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 3);
     EXPECT_EQ(result.gas_left, 0);
@@ -329,7 +329,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses[0], msg.recipient);  // Selfdestruct.
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     execute(5003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 5003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 2);
@@ -343,7 +343,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses.size(), 0);
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     execute(5003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 5003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 2);
@@ -360,7 +360,7 @@ TEST_P(evm, selfdestruct_with_balance)
 
     host.accounts[msg.recipient].set_balance(1);
 
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     execute(3, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 3);
     EXPECT_EQ(result.gas_left, 0);
@@ -368,7 +368,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses[0], msg.recipient);  // Selfdestruct.
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     execute(5003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 5003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 2);
@@ -382,7 +382,7 @@ TEST_P(evm, selfdestruct_with_balance)
     EXPECT_EQ(host.recorded_account_accesses.size(), 0);
     host.recorded_account_accesses.clear();
 
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     execute(5003, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 5003);
     ASSERT_EQ(host.recorded_account_accesses.size(), 3);
@@ -400,7 +400,7 @@ TEST_P(evm, selfdestruct_with_balance)
 
 TEST_P(evm, selfdestruct_gas_refund)
 {
-    rev = EVMC_BERLIN;  // The last revision with gas refund.
+    rev = Revision::BERLIN;  // The last revision with gas refund.
     const auto code = selfdestruct(0xbe);
     execute(code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 7603);  // Cold access to 0xbe.
@@ -420,7 +420,7 @@ TEST_P(evm, selfdestruct_gas_refund)
 
 TEST_P(evm, selfdestruct_no_gas_refund)
 {
-    rev = EVMC_LONDON;  // Since London there is no gas refund.
+    rev = Revision::LONDON;  // Since London there is no gas refund.
     execute(selfdestruct(0xbe));
     EXPECT_GAS_USED(EVMC_SUCCESS, 7603);
     EXPECT_EQ(result.gas_refund, 0);
@@ -502,11 +502,11 @@ TEST_P(evm, extcodehash)
     host.accounts[{}].codehash = HASH;
     const auto code = push(0) + OP_EXTCODEHASH + ret_top();
 
-    rev = EVMC_BYZANTIUM;
+    rev = Revision::BYZANTIUM;
     execute(code);
     EXPECT_EQ(result.status_code, EVMC_UNDEFINED_INSTRUCTION);
 
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_EQ(gas_used, 418);
     ASSERT_EQ(result.output_size, 32);

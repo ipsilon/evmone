@@ -190,7 +190,7 @@ struct
 
 TEST_P(evm, memory_access)
 {
-    rev = EVMC_EXPERIMENTAL;
+    rev = Revision::EXPERIMENTAL;
     // This test checks if instructions accessing memory properly respond with out-of-gas
     // error for combinations of memory offset and memory size arguments.
 
@@ -257,7 +257,7 @@ TEST_P(evm, memory_access)
 
 TEST_P(evm, mcopy)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
     bytecode s;
     s += mstore(0, push(0x0123456789abcdef000000000000000000000000000000000000000000000000_u256)) +
          mcopy(32, 0, 8) + ret(32, 8);
@@ -308,7 +308,7 @@ TEST_P(evm, mcopy)
 
 TEST_P(evm, mcopy_memory_cost)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
     const auto code = mcopy(0, 0, 1);
     execute(18, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 18);

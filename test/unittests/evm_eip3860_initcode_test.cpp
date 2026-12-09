@@ -17,13 +17,13 @@ TEST_P(evm, create_initcode_limit)
     for (const auto& c : {create().input(0, calldataload(0)) + ret_top(),
              create2().input(0, calldataload(0)) + ret_top()})
     {
-        for (const auto r : {EVMC_PARIS, EVMC_SHANGHAI})
+        for (const auto r : {Revision::PARIS, Revision::SHANGHAI})
         {
             rev = r;
             for (const auto s : {initcode_size_limit, initcode_size_limit + 1})
             {
                 execute(c, evmc::uint256be{s});
-                if (rev >= EVMC_SHANGHAI && s > initcode_size_limit)
+                if (rev >= Revision::SHANGHAI && s > initcode_size_limit)
                 {
                     EXPECT_STATUS(EVMC_OUT_OF_GAS);
                 }
@@ -40,7 +40,7 @@ TEST_P(evm, create_initcode_limit)
 
 TEST_P(evm, create_initcode_gas_cost)
 {
-    rev = EVMC_SHANGHAI;
+    rev = Revision::SHANGHAI;
     const auto code = create().input(0, calldataload(0));
     execute(44300, code, evmc::uint256be{initcode_size_limit});
     EXPECT_GAS_USED(EVMC_SUCCESS, 44300);
@@ -50,7 +50,7 @@ TEST_P(evm, create_initcode_gas_cost)
 
 TEST_P(evm, create2_initcode_gas_cost)
 {
-    rev = EVMC_SHANGHAI;
+    rev = Revision::SHANGHAI;
     const auto code = create2().input(0, calldataload(0));
     execute(53519, code, evmc::uint256be{initcode_size_limit});
     EXPECT_GAS_USED(EVMC_SUCCESS, 53519);
