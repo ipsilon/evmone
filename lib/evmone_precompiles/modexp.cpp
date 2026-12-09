@@ -115,34 +115,6 @@ void store(std::span<uint8_t> r, std::span<const uint64_t> words) noexcept
     std::ranges::fill(r.subspan(0, pos), uint8_t{0});
 }
 
-/// Right-shifts a little-endian word array by k bits.
-/// Returns a subspan trimmed to significant (non-zero) words.
-std::span<const uint64_t> shr(
-    std::span<uint64_t> r, std::span<const uint64_t> x, unsigned k) noexcept
-{
-    const auto n = x.size();
-    assert(r.size() >= n);
-    assert(k < n * 64);
-    const auto word_shift = k / 64;
-    const auto bit_shift = k % 64;
-
-    // Shift words. std::copy requires d_first ∉ [first, last).
-    // When word_shift == 0 and r aliases x, it would be a self-copy — skip it.
-    if (word_shift != 0 || r.data() != x.data())
-        std::ranges::copy(x.subspan(word_shift), r.begin());
-    std::ranges::fill(r.subspan(n - word_shift), uint64_t{0});
-
-    // Shift remaining bits in place.
-    if (bit_shift != 0)
-    {
-        for (size_t i = 0; i < n - word_shift - 1; ++i)
-            r[i] = (r[i] >> bit_shift) | (r[i + 1] << (64 - bit_shift));
-        r[n - word_shift - 1] >>= bit_shift;
-    }
-
-    return trim(r.first(n));
-}
-
 /// Result of loading the modulus: the odd part, trailing zero count, and total word size.
 struct ModLoad
 {
@@ -169,11 +141,9 @@ ModLoad load_mod(std::span<uint64_t> storage, std::span<const uint8_t> data) noe
     const auto mod_tz = static_cast<unsigned>(tz_words * 64 + bit_shift);
     assert(mod_tz == tz_words * 64 + bit_shift);  // No overflow.
 
-    if (mod_tz == 0)
-        return {top, 0, top.size()};
-
-    // Right-shift in-place to extract the odd part.
-    return {shr(storage, top, mod_tz), mod_tz, top.size()};
+    const auto odd = top.subspan(tz_words);
+    intx::shr(odd, odd, bit_shift);
+    return {trim(odd), mod_tz, top.size()};
 }
 
 
