@@ -200,8 +200,7 @@ TEST(crypto, secp256k1_pt_add_same_y)
 {
     // G and the point (βx, y), with β a cube root of unity, have the same y coordinate.
     namespace ecc = evmone::crypto::ecc;
-    const AffinePoint p{0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256,
-        0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
+    const auto& p = G;
     const AffinePoint q{0xbcace2e99da01887ab0102b696902325872844067f15e98da7bba04400b88fcb_u256,
         0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
     const AffinePoint e{0xc994b69768832bcbff5e9ab39ae8d1d3763bbf1e531bed98fe51de5ee84f50fb_u256,

@@ -19,8 +19,7 @@ struct CurveAdx : WithAdx<Curve>
 template <typename C>
 const std::array<ecc::AffinePoint<C>, 256>& g_multiples() noexcept
 {
-    static const auto multiples =
-        ecc::odd_multiples<C, 256>(ecc::AffinePoint<C>{G.x.value(), G.y.value()});
+    static const auto multiples = ecc::odd_multiples<C, 256>(ecc::AffinePoint<C>{G});
     return multiples;
 }
 

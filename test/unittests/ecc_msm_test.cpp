@@ -18,8 +18,7 @@ namespace
 struct Secp256k1
 {
     using Curve = secp256k1::Curve;
-    static constexpr auto GX = secp256k1::G.x.value();
-    static constexpr auto GY = secp256k1::G.y.value();
+    static constexpr auto& G = secp256k1::G;
     /// The largest k of the points Q = ±kG.
     static constexpr uint64_t K_MAX = 40;
 };
@@ -27,8 +26,7 @@ struct Secp256k1
 struct Secp256r1
 {
     using Curve = secp256r1::Curve;
-    static constexpr auto GX = secp256r1::G.x.value();
-    static constexpr auto GY = secp256r1::G.y.value();
+    static constexpr auto& G = secp256r1::G;
     static constexpr uint64_t K_MAX = 2 * 256 + 2;
 };
 
@@ -70,10 +68,9 @@ TYPED_TEST(ecc_msm, odd_multiples_of_g)
     // Straus-Shamir one, including points Q = ±kG, and Q = ±λkG with the endomorphism, equal to
     // the multiples in the tables and scalars that cancel.
     using C = TypeParam::Curve;
-    using Fp = C::Fp;
     static constexpr auto N = C::ORDER;
     static constexpr bool GLV = requires { C::LAMBDA; };
-    const ecc::AffinePoint<C> G{Fp{TypeParam::GX}, Fp{TypeParam::GY}};
+    const ecc::AffinePoint<C> G{TypeParam::G};
     const auto g_multiples = ecc::odd_multiples<C, 256>(G);
 
     const auto to_affine = [](const ecc::JacobianPoint<C>& p) { return ecc::to_affine(p); };
