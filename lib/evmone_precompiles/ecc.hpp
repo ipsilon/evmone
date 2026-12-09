@@ -20,7 +20,6 @@ struct Constant : std::integral_constant<int, N>
     }
 };
 using zero_t = Constant<0>;
-using one_t = Constant<1>;
 
 /// The order specification (prime number) for a finite field.
 template <typename T>
@@ -167,23 +166,10 @@ public:
         return wrap(Fp.sub(0, a.value_));
     }
 
-    /// Division returns 0 when the divisor is 0. See ModArith::inv().
-    friend constexpr auto operator/(one_t, const FieldElement& a) noexcept
-    {
-        return wrap(Fp.inv(a.value_));
-    }
-
-    /// Division returns 0 when the divisor is 0. See ModArith::inv().
-    friend constexpr auto operator/(const FieldElement& a, const FieldElement& b) noexcept
-    {
-        return wrap(Fp.mul(a.value_, Fp.inv(b.value_)));
-    }
-
-    /// Named 1/x inversion method. Needed in the pairing templates.
-    /// Returns 0 when this element is 0. See ModArith::inv().
+    /// Returns the inverse of this element, or 0 for 0. See ModArith::inv().
     constexpr auto inv() const noexcept { return wrap(Fp.inv(value_)); }
 
-    /// Named one element. Needed in the pairing templates.
+    /// Returns the element 1.
     static constexpr auto one() noexcept { return wrap(ONE_INTERNAL); }
 };
 
@@ -290,7 +276,7 @@ template <typename Curve>
 AffinePoint<Curve> to_affine(const JacobianPoint<Curve>& p) noexcept
 {
     // This works correctly for the point at infinity (z == 0) because then z_inv == 0.
-    const auto z_inv = 1 / p.z;
+    const auto z_inv = p.z.inv();
     const auto zz_inv = sqr(z_inv);
     const auto zzz_inv = zz_inv * z_inv;
     return {p.x * zz_inv, p.y * zzz_inv};
@@ -578,7 +564,7 @@ template <typename Curve, size_t N>
 std::array<AffinePoint<Curve>, N> odd_multiples(const AffinePoint<Curve>& p) noexcept
 {
     auto [m, z] = odd_multiples_common_z<Curve, N>(p);
-    const auto z_inv = 1 / z;
+    const auto z_inv = z.inv();
     const auto zz_inv = sqr(z_inv);
     const auto zzz_inv = zz_inv * z_inv;
     for (auto& [x, y] : m)

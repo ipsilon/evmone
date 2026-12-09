@@ -215,7 +215,7 @@ std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> 
     const auto z = Curve::Fr{intx::be::unsafe::load<uint256>(hash.data())};
 
     // 5. Calculate u1 and u2.
-    const auto r_inv = 1 / r;
+    const auto r_inv = r.inv();
     const auto u1 = -z * r_inv;
     const auto u2 = s * r_inv;
     assert(u2 != 0);  // Because s != 0 and r_inv != 0.
