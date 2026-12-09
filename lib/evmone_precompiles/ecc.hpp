@@ -300,16 +300,14 @@ AffinePoint<Curve> to_affine(const JacobianPoint<Curve>& p) noexcept
 ///
 /// Computes P ⊕ Q for two points in Jacobian coordinates on the elliptic curve, where Q comes
 /// with its precomputed z2z2 = Z2² and z2z2z2 = Z2³ (the Chudnovsky coordinates).
-/// This procedure handles all inputs (e.g. doubling or points at infinity).
+/// Requires Q not to be the point at infinity. Handles P at infinity and P = ±Q.
 template <typename Curve>
 constexpr JacobianPoint<Curve> add(const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q,
     const typename Curve::Fp& z2z2, const typename Curve::Fp& z2z2z2) noexcept
 {
+    assert(q != 0);
     if (p == 0)
         return q;
-    if (q == 0)
-        // TODO: Untested and untestable via precompile call (for secp256k1 and secp256r1).
-        return p;
 
     // Use the "add-1998-cmo-2" formula for curve in Jacobian coordinates.
     // The cost is 11M + 3S + 6add + 1*2, and 1M + 1S for Z2² and Z2³.

@@ -16,6 +16,8 @@ template <typename Curve>
 constexpr JacobianPoint<Curve> add(
     const JacobianPoint<Curve>& p, const JacobianPoint<Curve>& q) noexcept
 {
+    if (q == 0)
+        return p;
     const auto z2z2 = sqr(q.z);
     return add(p, q, z2z2, q.z * z2z2);
 }
