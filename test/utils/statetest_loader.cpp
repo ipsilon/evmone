@@ -281,8 +281,8 @@ state::BlockInfo from_json_with_rev(
         const auto parent_base_fee = from_json<uint64_t>(j.at("parentBaseFee"));
         const auto parent_blob_base_fee =
             state::compute_blob_gas_price(blob_params, *parent_excess_blob_gas);
-        excess_blob_gas = state::calc_excess_blob_gas(rev, blob_params, parent_blob_gas_used,
-            *parent_excess_blob_gas, parent_base_fee, parent_blob_base_fee);
+        excess_blob_gas = state::calc_excess_blob_gas(to_revision(rev), blob_params,
+            parent_blob_gas_used, *parent_excess_blob_gas, parent_base_fee, parent_blob_base_fee);
     }
     else
         excess_blob_gas = load_or<uint64_t>(j, "currentExcessBlobGas", 0);

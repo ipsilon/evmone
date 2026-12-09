@@ -857,6 +857,15 @@ inline std::ostream& operator<<(std::ostream& os, evmc_revision rev)
     return os << evmc::to_string(rev);
 }
 
+namespace evmone
+{
+/// Converts @p rev from the revision type of the VM interface.
+constexpr Revision to_revision(evmc_revision rev) noexcept
+{
+    return static_cast<Revision>(rev);
+}
+}  // namespace evmone
+
 namespace std
 {
 /// Hash operator template specialization for evmc::address. Needed for unordered containers.

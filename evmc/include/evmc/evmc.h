@@ -32,6 +32,7 @@
 namespace evmone
 {
 class VMContext;
+enum class Revision : uint32_t;
 }  // namespace evmone
 
 extern "C" {
