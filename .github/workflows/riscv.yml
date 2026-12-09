@@ -27,14 +27,14 @@ jobs:
     runs-on: ubuntu-24.04-riscv
     timeout-minutes: 60
     env:
-      CC: clang-18
-      CXX: clang++-18
+      CC: clang-19
+      CXX: clang++-19
     steps:
       - uses: actions/checkout@v5
         with:
           submodules: recursive
-      - name: Install coverage tools
-        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends libclang-rt-18-dev llvm-18
+      - name: Install Clang
+        run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends clang-19 clang-tools-19 libclang-rt-19-dev llvm-19
       - uses: actions/cache/restore@v4
         id: hunter-cache
         with:
@@ -64,10 +64,10 @@ jobs:
         # The Codecov uploader has no riscv64 build, so the report is uploaded by the next job.
         working-directory: build
         run: |
-          llvm-profdata-18 merge -sparse *.profraw -o evmone.profdata
+          llvm-profdata-19 merge -sparse *.profraw -o evmone.profdata
           ARGS="lib/libevmone.so -object bin/evmone -object bin/evmone-unittests -instr-profile=evmone.profdata -ignore-filename-regex=include/evmc"
-          llvm-cov-18 export -format=lcov $ARGS -skip-expansions > coverage.lcov
-          llvm-cov-18 report $ARGS | tail -1
+          llvm-cov-19 export -format=lcov $ARGS -skip-expansions > coverage.lcov
+          llvm-cov-19 report $ARGS | tail -1
       - uses: actions/upload-artifact@v5
         with:
           name: riscv64-coverage

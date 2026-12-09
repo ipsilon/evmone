@@ -54,7 +54,7 @@ executors:
       CMAKE_BUILD_PARALLEL_LEVEL: 4
   linux-clang-min:
     docker:
-      - image: ethereum/cpp-build-env:21-clang-17
+      - image: chfast/cpp-build-env:25-clang-19
     resource_class: small
     environment:
       CMAKE_BUILD_PARALLEL_LEVEL: 2
