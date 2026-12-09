@@ -23,8 +23,8 @@ const std::array<ecc::AffinePoint<C>, 256>& g_multiples() noexcept
     return multiples;
 }
 
-// The implementations of the public functions for the curve C: Curve or CurveAdx.
-
+/// Computes the square root x^((P+1)/4) of x, where P is Curve::FIELD_PRIME.
+/// @return The square root of x if it exists, std::nullopt otherwise.
 template <typename C>
 std::optional<typename C::Fp> field_sqrt(const typename C::Fp& x) noexcept
 {
@@ -171,6 +171,8 @@ std::optional<typename C::Fp> field_sqrt(const typename C::Fp& x) noexcept
     return z;
 }
 
+/// Computes the y coordinate of the point with the x coordinate x and the y parity y_parity.
+// FIXME: Change to "uncompress_point".
 template <typename C>
 std::optional<typename C::Fp> calculate_y(const typename C::Fp& x, bool y_parity) noexcept
 {
@@ -238,12 +240,6 @@ std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> 
 }
 }  // namespace
 
-// FIXME: Change to "uncompress_point".
-std::optional<Curve::Fp> calculate_y(const Curve::Fp& x, bool y_parity) noexcept
-{
-    return calculate_y<Curve>(x, y_parity);
-}
-
 evmc::address to_address(std::span<const uint8_t, 64> pubkey) noexcept
 {
     const auto hashed = ethash::keccak256(pubkey.data(), pubkey.size());
@@ -276,10 +272,5 @@ std::optional<evmc::address> ecrecover(std::span<const uint8_t, 32> hash,
 {
     return secp256k1_ecdsa_recover(hash, r_bytes, s_bytes, parity, mode)
         .transform([](const auto& pubkey) { return to_address(pubkey); });
-}
-
-std::optional<Curve::Fp> field_sqrt(const Curve::Fp& x) noexcept
-{
-    return field_sqrt<Curve>(x);
 }
 }  // namespace evmone::crypto::secp256k1

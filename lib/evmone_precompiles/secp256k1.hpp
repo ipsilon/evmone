@@ -62,17 +62,6 @@ using AffinePoint = ecc::AffinePoint<Curve>;
 constexpr AffinePoint G{0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256,
     0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
 
-/// Square root for secp256k1 prime field.
-///
-/// Computes √x mod P by computing modular exponentiation x^((P+1)/4),
-/// where P is Curve::FIELD_PRIME.
-///
-/// @return Square root of x if it exists, std::nullopt otherwise.
-std::optional<Curve::Fp> field_sqrt(const Curve::Fp& x) noexcept;
-
-/// Calculate y coordinate of a point having x coordinate and y parity.
-std::optional<Curve::Fp> calculate_y(const Curve::Fp& x, bool y_parity) noexcept;
-
 /// Hash the secp256k1 uncompressed public key to Ethereum address.
 evmc::address to_address(std::span<const uint8_t, 64> pubkey) noexcept;
 
