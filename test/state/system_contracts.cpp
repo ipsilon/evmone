@@ -27,27 +27,27 @@ struct StorageSystemContract
 {
     using GetInputFn = bytes32(const BlockInfo&, const BlockHashes&) noexcept;
 
-    evmc_revision since = EVMC_MAX_REVISION;  ///< EVM revision in which added.
-    address addr;                             ///< Address of the system contract.
-    GetInputFn* get_input = nullptr;          ///< How to get the input for the system call.
+    Revision since = Revision::MAX;   ///< EVM revision in which added.
+    address addr;                     ///< Address of the system contract.
+    GetInputFn* get_input = nullptr;  ///< How to get the input for the system call.
 };
 
 /// Information about a registered "requests" system contract. They are executed at the block end
 /// and produce requests: typed sequence of bytes.
 struct RequestsSystemContract
 {
-    evmc_revision since = EVMC_MAX_REVISION;                ///< EVM revision in which added.
+    Revision since = Revision::MAX;                         ///< EVM revision in which added.
     address addr;                                           ///< Address of the system contract.
     Requests::Type request_type = Requests::Type::deposit;  ///< Type of requests produced.
 };
 
 /// Registered "storage" system contracts.
 constexpr std::array STORAGE_SYSTEM_CONTRACTS{
-    StorageSystemContract{EVMC_CANCUN, BEACON_ROOTS_ADDRESS,
+    StorageSystemContract{Revision::CANCUN, BEACON_ROOTS_ADDRESS,
         [](const BlockInfo& block, const BlockHashes&) noexcept {
             return block.parent_beacon_block_root;
         }},
-    StorageSystemContract{EVMC_PRAGUE, HISTORY_STORAGE_ADDRESS,
+    StorageSystemContract{Revision::PRAGUE, HISTORY_STORAGE_ADDRESS,
         [](const BlockInfo& block, const BlockHashes& block_hashes) noexcept {
             return block_hashes.get_block_hash(block.number - 1);
         }},
@@ -56,22 +56,22 @@ constexpr std::array STORAGE_SYSTEM_CONTRACTS{
 /// Registered "requests" system contracts.
 constexpr std::array REQUESTS_SYSTEM_CONTRACTS{
     RequestsSystemContract{
-        EVMC_PRAGUE,
+        Revision::PRAGUE,
         WITHDRAWAL_REQUEST_ADDRESS,
         Requests::Type::withdrawal,
     },
     RequestsSystemContract{
-        EVMC_PRAGUE,
+        Revision::PRAGUE,
         CONSOLIDATION_REQUEST_ADDRESS,
         Requests::Type::consolidation,
     },
     RequestsSystemContract{
-        EVMC_AMSTERDAM,
+        Revision::AMSTERDAM,
         BUILDER_DEPOSIT_CONTRACT_ADDRESS,
         Requests::Type::builder_deposit,
     },
     RequestsSystemContract{
-        EVMC_AMSTERDAM,
+        Revision::AMSTERDAM,
         BUILDER_EXIT_CONTRACT_ADDRESS,
         Requests::Type::builder_exit,
     },
@@ -85,7 +85,7 @@ static_assert(std::ranges::is_sorted(REQUESTS_SYSTEM_CONTRACTS, by_rev),
 
 
 evmc::Result execute_system_call(State& state, const BlockInfo& block,
-    const BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm, VMContext& vm_ctx,
+    const BlockHashes& block_hashes, Revision rev, evmc::VM& vm, VMContext& vm_ctx,
     const address& addr, bytes_view code, bytes_view input)
 {
     const evmc_message msg{
@@ -100,12 +100,12 @@ evmc::Result execute_system_call(State& state, const BlockInfo& block,
 
     const Transaction empty_tx{};
     Host host{rev, vm, vm_ctx, state, block, block_hashes, empty_tx};
-    return vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
+    return vm.execute(vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
 }
 }  // namespace
 
 StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& block,
-    const BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm, VMContext& vm_ctx)
+    const BlockHashes& block_hashes, Revision rev, evmc::VM& vm, VMContext& vm_ctx)
 {
     State state{state_view};
     for (const auto& [since, addr, get_input] : STORAGE_SYSTEM_CONTRACTS)
@@ -132,7 +132,7 @@ StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& 
 }
 
 std::variant<RequestsResult, std::error_code> system_call_block_end(const StateView& state_view,
-    const BlockInfo& block, const BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm,
+    const BlockInfo& block, const BlockHashes& block_hashes, Revision rev, evmc::VM& vm,
     VMContext& vm_ctx)
 {
     State state{state_view};

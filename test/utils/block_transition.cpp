@@ -37,7 +37,7 @@ public:
 
 TransitionResult apply_block(const TestState& state, evmc::VM& vm, VMContext& vm_ctx,
     const state::BlockInfo& block, const state::BlockHashes& block_hashes,
-    const std::vector<state::Transaction>& txs, evmc_revision rev, int64_t blob_gas_limit,
+    const std::vector<state::Transaction>& txs, Revision rev, int64_t blob_gas_limit,
     const BlockTransitionOptions& opts)
 {
     const bool trace_enabled = static_cast<bool>(opts.open_trace);
@@ -50,7 +50,7 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, VMContext& vm
     // access index.
     state::BalBuilder bal_builder;
     const auto apply = [&](size_t index, const state::StateDiff& diff) {
-        if (rev >= EVMC_AMSTERDAM)
+        if (rev >= Revision::AMSTERDAM)
             bal_builder.record_diff(static_cast<uint32_t>(index), diff, state);
         block_state.apply(diff);
     };
@@ -90,7 +90,7 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, VMContext& vm
 
             cumulative_gas_used += receipt.gas_used;
             receipt.cumulative_gas_used = cumulative_gas_used;
-            if (rev < EVMC_BYZANTIUM)
+            if (rev < Revision::BYZANTIUM)
                 receipt.post_state = state::mpt_hash(block_state);
 
             // Block gas accounting, with EIP-7778 applied in transition(). The execution
@@ -110,7 +110,7 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, VMContext& vm
     std::error_code requests_error;
     if (!opts.skip_system_calls)
     {
-        if (rev >= EVMC_PRAGUE)
+        if (rev >= Revision::PRAGUE)
         {
             if (auto opt_deposits = collect_deposit_requests(receipts); opt_deposits.has_value())
                 requests.emplace_back(std::move(*opt_deposits));

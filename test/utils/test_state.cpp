@@ -81,7 +81,7 @@ bytes32 TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
 
 [[nodiscard]] std::variant<state::TransactionReceipt, std::error_code> transition(TestState& state,
     const state::BlockInfo& block, const state::BlockHashes& block_hashes,
-    const state::Transaction& tx, evmc_revision rev, evmc::VM& vm, VMContext& vm_ctx,
+    const state::Transaction& tx, Revision rev, evmc::VM& vm, VMContext& vm_ctx,
     int64_t block_gas_left, int64_t block_state_gas_left, int64_t blob_gas_left)
 {
     const auto tx_props_or_error = state::validate_transaction(
@@ -95,7 +95,7 @@ bytes32 TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
     return receipt;
 }
 
-void finalize(TestState& state, evmc_revision rev, const address& coinbase,
+void finalize(TestState& state, Revision rev, const address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const state::Ommer> ommers,
     std::span<const state::Withdrawal> withdrawals)
 {
@@ -104,14 +104,14 @@ void finalize(TestState& state, evmc_revision rev, const address& coinbase,
 }
 
 void system_call_block_start(TestState& state, const state::BlockInfo& block,
-    const state::BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm, VMContext& vm_ctx)
+    const state::BlockHashes& block_hashes, Revision rev, evmc::VM& vm, VMContext& vm_ctx)
 {
     const auto diff = state::system_call_block_start(state, block, block_hashes, rev, vm, vm_ctx);
     state.apply(diff);
 }
 
 std::variant<std::vector<state::Requests>, std::error_code> system_call_block_end(TestState& state,
-    const state::BlockInfo& block, const state::BlockHashes& block_hashes, evmc_revision rev,
+    const state::BlockInfo& block, const state::BlockHashes& block_hashes, Revision rev,
     evmc::VM& vm, VMContext& vm_ctx)
 {
     auto result = state::system_call_block_end(state, block, block_hashes, rev, vm, vm_ctx);

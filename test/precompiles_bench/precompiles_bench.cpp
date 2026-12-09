@@ -26,7 +26,7 @@ using namespace evmone::test;
 using enum PrecompileId;
 
 /// The revision used for the precompile benchmarks.
-constexpr auto REV = EVMC_OSAKA;
+constexpr auto REV = evmone::Revision::OSAKA;
 
 using ExecuteFn = ExecutionResult(
     const uint8_t* input, size_t input_size, uint8_t* output, size_t output_size) noexcept;

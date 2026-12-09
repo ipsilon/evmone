@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "run.hpp"
+#include "utils.hpp"
 #include <evmc/hex.hpp>
 #include <evmc/mocked_host.hpp>
 #include <chrono>
@@ -55,12 +56,13 @@ auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, evmc_revision rev,
 }
 }  // namespace
 
-int run(VM& vm, VMContext& vm_ctx, evmc_revision rev, int64_t gas, bytes_view code,
-    bytes_view input, bool create, bool bench, std::ostream& out)
+int run(VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code, bytes_view input,
+    bool create, bool bench, std::ostream& out)
 {
     out << (create ? "Creating and executing on " : "Executing on ") << rev << " with " << gas
         << " gas limit\n";
 
+    const auto evmc_rev = to_evmc_revision(rev);
     MockedHost host;
 
     evmc_message msg{};
@@ -77,7 +79,7 @@ int run(VM& vm, VMContext& vm_ctx, evmc_revision rev, int64_t gas, bytes_view co
         create_msg.gas = create_gas;
 
         const auto create_result =
-            vm.execute(vm_ctx, host, rev, create_msg, code.data(), code.size());
+            vm.execute(vm_ctx, host, evmc_rev, create_msg, code.data(), code.size());
         if (create_result.status_code != EVMC_SUCCESS)
         {
             out << "Contract creation failed: " << create_result.status_code << "\n";
@@ -92,12 +94,12 @@ int run(VM& vm, VMContext& vm_ctx, evmc_revision rev, int64_t gas, bytes_view co
     }
     out << "\n";
 
-    const auto result = vm.execute(vm_ctx, host, rev, msg, exec_code.data(), exec_code.size());
+    const auto result = vm.execute(vm_ctx, host, evmc_rev, msg, exec_code.data(), exec_code.size());
     // The benchmark executions with the same VM context overwrite the output.
     const bytes output{result.output_data, result.output_size};
 
     if (bench)
-        tooling::bench(host, vm, vm_ctx, rev, msg, exec_code, result.gas_left, output, out);
+        tooling::bench(host, vm, vm_ctx, evmc_rev, msg, exec_code, result.gas_left, output, out);
 
     const auto gas_used = msg.gas - result.gas_left;
     out << "Result:   " << result.status_code << "\nGas used: " << gas_used << "\n";

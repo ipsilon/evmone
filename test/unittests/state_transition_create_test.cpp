@@ -61,7 +61,7 @@ TEST_F(state_transition, create2_max_nonce)
 
 TEST_F(state_transition, code_deployment_out_of_gas_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // 63/64 gas rule enabled
+    rev = Revision::TANGERINE_WHISTLE;  // 63/64 gas rule enabled
     block.base_fee = 0;
     const auto initcode = ret(0, 5000);  // create contract with a lot of zeros, deploy cost 1M
 
@@ -76,7 +76,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_tw)
 
 TEST_F(state_transition, code_deployment_out_of_gas_f)
 {
-    rev = EVMC_FRONTIER;
+    rev = Revision::FRONTIER;
     block.base_fee = 0;
     const auto initcode = ret(0, 1000);  // create contract with a lot of zeros
 
@@ -94,7 +94,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_f)
 
 TEST_F(state_transition, code_deployment_out_of_gas_storage_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // 63/64 gas rule enabled
+    rev = Revision::TANGERINE_WHISTLE;  // 63/64 gas rule enabled
     block.base_fee = 0;
     const auto initcode = sstore(0, 1)     // set storage
                           + ret(0, 5000);  // create contract with a lot of zeros
@@ -110,7 +110,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_storage_tw)
 
 TEST_F(state_transition, code_deployment_out_of_gas_storage_f)
 {
-    rev = EVMC_FRONTIER;
+    rev = Revision::FRONTIER;
     block.base_fee = 0;
     const auto initcode = sstore(0, 1)     // set storage
                           + ret(0, 1000);  // create contract with a lot of zeros
@@ -132,7 +132,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_storage_f)
 
 TEST_F(state_transition, code_deployment_out_of_gas_refund_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // 63/64 gas rule enabled
+    rev = Revision::TANGERINE_WHISTLE;  // 63/64 gas rule enabled
     block.base_fee = 0;
     const auto initcode = sstore(0, 1)     // set storage
                           + sstore(0, 0)   // gas refund
@@ -150,7 +150,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_refund_tw)
 
 TEST_F(state_transition, code_deployment_out_of_gas_refund_f)
 {
-    rev = EVMC_FRONTIER;
+    rev = Revision::FRONTIER;
     block.base_fee = 0;
     const auto initcode = sstore(0, 1)     // set storage
                           + sstore(0, 0)   // gas refund
@@ -183,7 +183,7 @@ TEST_F(state_transition, create_tx_collision)
 
 TEST_F(state_transition, create_tx_collision_storage)
 {
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
 
     // Test create address collision with an account only having storage (EIP-7610).
     const auto created = compute_create_address(Sender, pre[Sender].nonce);
@@ -207,7 +207,7 @@ TEST_F(state_transition, create_collision)
 
 TEST_F(state_transition, create_collision_storage)
 {
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
 
     // Test create address collision with an account only having storage (EIP-7610).
     tx.to = To;
@@ -292,7 +292,7 @@ TEST_F(state_transition, create2_prefunded_revert_storage_no_leak)
 
 TEST_F(state_transition, create_revert_sd)
 {
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     block.base_fee = 0;
     static constexpr auto CREATED = 0x8bbc3514477d75ec797bbe4e19d7961660bb849c_address;
 
@@ -307,7 +307,7 @@ TEST_F(state_transition, create_revert_sd)
 
 TEST_F(state_transition, create_revert_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     block.base_fee = 0;
     static constexpr auto CREATED = 0x8bbc3514477d75ec797bbe4e19d7961660bb849c_address;
 
@@ -335,7 +335,7 @@ TEST_F(state_transition, create_collision_empty_revert)
 
 TEST_F(state_transition, create_collision_empty_revert_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     block.base_fee = 0;
     static constexpr auto CREATED = 0x8bbc3514477d75ec797bbe4e19d7961660bb849c_address;
 
@@ -365,7 +365,7 @@ TEST_F(state_transition, touch_create_collision_empty_revert)
 
 TEST_F(state_transition, touch_create_collision_empty_revert_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     block.base_fee = 0;
     static constexpr auto CREATED = 0x11f72042f0f1c9d8a1aeffc3680d0b41dd7769a7_address;
     static constexpr auto REVERT_PROXY = 0x94_address;
@@ -399,7 +399,7 @@ TEST_F(state_transition, create2_rollback_preserves_access_list_slot_warmth)
 {
     // Rolling back the first CREATE2 must not cool the slots its address had warmed via the tx
     // access list, so the SSTORE in the second attempt still pays the warm price.
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
 
     // Initcode reverts on zero CALLVALUE, otherwise stores and deploys nothing.
     const auto revert_path = revert(0, 0);
@@ -429,7 +429,7 @@ TEST_F(state_transition, eip7954_create_tx_at_max_code_size)
 {
     // Amsterdam raises the deployed code size limit from 0x6000 to 0x10000 (EIP-7954).
     // A create transaction deploying code of exactly the new limit succeeds.
-    rev = EVMC_AMSTERDAM;
+    rev = Revision::AMSTERDAM;
     static constexpr auto code_size = 0x10000;  // MAX_CODE_SIZE_AMSTERDAM.
     tx.gas_limit = 110'000'000;  // Covers the ~100M code-deposit state gas (EIP-8037).
     block.gas_limit = tx.gas_limit;
@@ -443,7 +443,7 @@ TEST_F(state_transition, eip7954_create_tx_at_max_code_size)
 TEST_F(state_transition, eip7954_create_tx_above_max_code_size)
 {
     // Code one byte above the new 0x10000 limit is still rejected on Amsterdam (EIP-7954).
-    rev = EVMC_AMSTERDAM;
+    rev = Revision::AMSTERDAM;
     static constexpr auto code_size = 0x10000 + 1;
     tx.gas_limit = 110'000'000;  // Enough to deposit the code, so only the limit can reject it.
     block.gas_limit = tx.gas_limit;

@@ -10,7 +10,7 @@ using namespace evmone::test;
 
 TEST_F(state_transition, touch_empty_sd)
 {
-    rev = EVMC_SPURIOUS_DRAGON;  // touching enabled
+    rev = Revision::SPURIOUS_DRAGON;  // touching enabled
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
 
@@ -26,7 +26,7 @@ TEST_F(state_transition, touch_empty_sd)
 
 TEST_F(state_transition, touch_empty_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
 
@@ -41,7 +41,7 @@ TEST_F(state_transition, touch_empty_tw)
 
 TEST_F(state_transition, touch_nonexistent_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto NONEXISTENT = 0x4e_address;
 
@@ -55,7 +55,7 @@ TEST_F(state_transition, touch_nonexistent_tw)
 
 TEST_F(state_transition, touch_nonexistent_sd)
 {
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     block.base_fee = 0;
     static constexpr auto NONEXISTENT = 0x4e_address;
 
@@ -68,7 +68,7 @@ TEST_F(state_transition, touch_nonexistent_sd)
 
 TEST_F(state_transition, touch_nonempty_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto WITH_BALANCE = 0xba_address;
 
@@ -83,7 +83,7 @@ TEST_F(state_transition, touch_nonempty_tw)
 
 TEST_F(state_transition, touch_revert_empty)
 {
-    rev = EVMC_ISTANBUL;  // avoid handling account access (Berlin)
+    rev = Revision::ISTANBUL;  // avoid handling account access (Berlin)
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
 
@@ -99,7 +99,7 @@ TEST_F(state_transition, touch_revert_empty)
 
 TEST_F(state_transition, touch_revert_nonexistent_istanbul)
 {
-    rev = EVMC_ISTANBUL;  // avoid handling account access (Berlin)
+    rev = Revision::ISTANBUL;  // avoid handling account access (Berlin)
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
 
@@ -116,7 +116,7 @@ TEST_F(state_transition, touch_revert_cold_access_nonexistent)
 {
     // Accessing a non-existent account warms it up without creating it (EIP-2929).
     // Reverting the accessing frame must leave no state diff entry.
-    rev = EVMC_BERLIN;
+    rev = Revision::BERLIN;
     block.base_fee = 0;
     static constexpr auto NONEXISTENT = 0x4e_address;
 
@@ -132,7 +132,7 @@ TEST_F(state_transition, touch_revert_cold_access_nonexistent)
 
 TEST_F(state_transition, touch_revert_nonexistent_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
 
@@ -147,7 +147,7 @@ TEST_F(state_transition, touch_revert_nonexistent_tw)
 
 TEST_F(state_transition, touch_revert_nonempty_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto WITH_BALANCE = 0xba_address;
 
@@ -163,7 +163,7 @@ TEST_F(state_transition, touch_revert_nonempty_tw)
 
 TEST_F(state_transition, touch_revert_nonexistent_touch_again_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
     static constexpr auto REVERT_PROXY = 0x94_address;
@@ -180,7 +180,7 @@ TEST_F(state_transition, touch_revert_nonexistent_touch_again_tw)
 
 TEST_F(state_transition, touch_touch_revert_nonexistent_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
     static constexpr auto REVERT_PROXY = 0x94_address;
@@ -197,7 +197,7 @@ TEST_F(state_transition, touch_touch_revert_nonexistent_tw)
 
 TEST_F(state_transition, touch_revert_touch_revert_nonexistent_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
     static constexpr auto REVERT_PROXY = 0x94_address;
@@ -214,7 +214,7 @@ TEST_F(state_transition, touch_revert_touch_revert_nonexistent_tw)
 
 TEST_F(state_transition, touch_touch_revert_nonexistent_tw_2)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto EMPTY = 0xee_address;
 
@@ -229,7 +229,7 @@ TEST_F(state_transition, touch_touch_revert_nonexistent_tw_2)
 
 TEST_F(state_transition, touch_revert_selfdestruct_to_nonexistient_tw)
 {
-    rev = EVMC_TANGERINE_WHISTLE;  // no touching
+    rev = Revision::TANGERINE_WHISTLE;  // no touching
     block.base_fee = 0;
     static constexpr auto DESTRUCTOR = 0xde_address;
     static constexpr auto BENEFICIARY = 0xbe_address;
@@ -248,8 +248,8 @@ TEST_F(state_transition, touch_revert_selfdestruct_to_nonexistient_tw)
 TEST_F(state_transition, touch_revert_ripemd_frontier)
 {
     // Before Spurious Dragon the 0x03 quirk is off: the failed call's touch of 0x03 is reverted and
-    // 0x03 does not linger. Guards the >= EVMC_SPURIOUS_DRAGON lower bound.
-    rev = EVMC_FRONTIER;
+    // 0x03 does not linger. Guards the >= Revision::SPURIOUS_DRAGON lower bound.
+    rev = Revision::FRONTIER;
     block.base_fee = 0;
     tx.type = Transaction::Type::legacy;
     tx.to = To;
@@ -263,7 +263,7 @@ TEST_F(state_transition, touch_revert_ripemd_london)
 {
     // In range the quirk keeps the touch, so a pre-existing empty 0x03 leaf is swept by EIP-161
     // even though the touching call reverted. Guards that the quirk stays active up to the Merge.
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     block.base_fee = 0;
     tx.type = Transaction::Type::legacy;
     tx.to = To;
@@ -281,7 +281,7 @@ TEST_F(state_transition, touch_revert_ripemd_london)
 TEST_F(state_transition, touch_access_list_storage_only)
 {
     // Warming via the access list is not a touch.
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     static constexpr auto STORAGE_ONLY = 0x5a_address;
 
     tx.to = To;
@@ -297,7 +297,7 @@ TEST_F(state_transition, touch_access_list_storage_only)
 TEST_F(state_transition, touch_balance_storage_only)
 {
     // BALANCE loads the account, where the access list above only warms it.
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     static constexpr auto STORAGE_ONLY = 0x5a_address;
 
     tx.to = To;
@@ -312,7 +312,7 @@ TEST_F(state_transition, touch_balance_storage_only)
 TEST_F(state_transition, touch_revert_storage_only)
 {
     // The rollback must undo the touched flag, or the account is swept despite the revert.
-    rev = EVMC_ISTANBUL;  // Berlin's account access would journal the flag on its own.
+    rev = Revision::ISTANBUL;  // Berlin's account access would journal the flag on its own.
     block.base_fee = 0;
     static constexpr auto STORAGE_ONLY = 0x5a_address;
 
@@ -363,7 +363,7 @@ TEST_F(state_transition, touch_empty_after_reverted_create2)
 {
     // The CREATE2 over a pre-existing empty account reverts. Then a zero-value call touches the
     // account, so it ends empty and is deleted (EIP-161). Empty accounts exist before EIP-7523.
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     const auto initcode = revert(0, 0);
     const auto created = compute_create2_address(To, {}, initcode);
 

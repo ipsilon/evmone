@@ -64,11 +64,11 @@ void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
         j_result["currentDifficulty"] = hex0x(current_difficulty);
         block.difficulty = current_difficulty;
 
-        if (rev < EVMC_PARIS)  // Override prev_randao with difficulty pre-Merge
+        if (rev < Revision::PARIS)  // Override prev_randao with difficulty pre-Merge
             block.prev_randao = intx::be::store<bytes32>(intx::uint256{current_difficulty});
     }
 
-    if (rev >= EVMC_LONDON)
+    if (rev >= Revision::LONDON)
         j_result["currentBaseFee"] = hex0x(block.base_fee);
 
     const auto blob_gas_limit = static_cast<int64_t>(state::max_blob_gas_per_block(blob_params));
@@ -119,7 +119,7 @@ void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
         // No block reward from Paris (EIP-3675). A reward of 0 would still touch the coinbase,
         // which would then be read (EIP-7928).
         auto res = apply_block(state, vm, vm_ctx, block, block_hashes, txs, rev, blob_gas_limit,
-            {.block_reward = rev < EVMC_PARIS ? args.block_reward : std::nullopt,
+            {.block_reward = rev < Revision::PARIS ? args.block_reward : std::nullopt,
                 .skip_system_calls = args.pre_state_only,
                 .open_trace = args.open_trace});
 
@@ -180,7 +180,7 @@ void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
         j_result["logsHash"] = hex0x(logs_hash(txs_logs));
         j_result["stateRoot"] = hex0x(state::mpt_hash(post_state));
 
-        if (!args.pre_state_only && rev >= EVMC_AMSTERDAM)
+        if (!args.pre_state_only && rev >= Revision::AMSTERDAM)
         {
             j_result["blockAccessList"] = hex0x(res.block_access_list.rlp_encode());
             j_result["blockAccessListHash"] = hex0x(res.block_access_list.hash());
@@ -195,18 +195,18 @@ void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
 
     j_result["logsBloom"] = hex0x(bloom);
     j_result["receiptsRoot"] = hex0x(state::mpt_hash(receipts));
-    if (rev >= EVMC_SHANGHAI)
+    if (rev >= Revision::SHANGHAI)
         j_result["withdrawalsRoot"] = hex0x(state::mpt_hash(block.withdrawals));
 
     j_result["txRoot"] = hex0x(state::mpt_hash(transactions));
     j_result["gasUsed"] = hex0x(gas_used);
-    if (rev >= EVMC_CANCUN)
+    if (rev >= Revision::CANCUN)
     {
         j_result["blobGasUsed"] = hex0x(blob_gas_limit - blob_gas_left);
         if (block.excess_blob_gas.has_value())
             j_result["currentExcessBlobGas"] = hex0x(*block.excess_blob_gas);
     }
-    if (rev >= EVMC_PRAGUE)
+    if (rev >= Revision::PRAGUE)
     {
         // EIP-7685: General purpose execution layer requests
         j_result["requests"] = JSON::array();

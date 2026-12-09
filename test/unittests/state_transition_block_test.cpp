@@ -47,7 +47,7 @@ TEST_F(state_transition, known_block_hash_fake)
 
 TEST_F(state_transition, block_apply_ommers_reward)
 {
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
 
     static constexpr auto o1 = Ommer{0x0eeee1_address, 1};
     static constexpr auto o2 = Ommer{0x0eeee2_address, 3};
@@ -65,7 +65,7 @@ TEST_F(state_transition, block_apply_ommers_reward)
 
 TEST_F(state_transition, eip7516_blob_base_fee)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
 
     block.excess_blob_gas = 0xabcd00;
     // 0x1d is the result of ref implementation in EIP-4844

@@ -14,7 +14,7 @@ namespace evmone::state
 bool Host::account_exists(const address& addr) const noexcept
 {
     const auto& acc = m_state.get(addr);
-    return !acc.nonexistent && (m_rev < EVMC_SPURIOUS_DRAGON || !acc.is_empty());
+    return !acc.nonexistent && (m_rev < Revision::SPURIOUS_DRAGON || !acc.is_empty());
 }
 
 bytes32 Host::get_storage(const address& addr, const bytes32& key) const noexcept
@@ -140,7 +140,7 @@ bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcep
     m_state.journal_balance_change(beneficiary_acc);
     m_state.journal_balance_change(acc);
 
-    if (m_rev >= EVMC_CANCUN && !acc.just_created)
+    if (m_rev >= Revision::CANCUN && !acc.just_created)
     {
         // EIP-6780:
         // "SELFDESTRUCT is executed in a transaction that is not the same
@@ -148,7 +148,7 @@ bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcep
         acc.balance = 0;
         beneficiary_acc.balance += balance;  // Keep balance if acc is the beneficiary.
 
-        if (m_rev >= EVMC_AMSTERDAM)
+        if (m_rev >= Revision::AMSTERDAM)
             emit_transfer_log(m_logs, addr, beneficiary, balance);
 
         // Return "selfdestruct not registered".
@@ -156,7 +156,7 @@ bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcep
         return false;
     }
 
-    if (m_rev < EVMC_AMSTERDAM || beneficiary != addr)
+    if (m_rev < Revision::AMSTERDAM || beneficiary != addr)
     {
         // Transfer may happen multiple times per single account as account's balance
         // can be increased with a call following previous selfdestruct.
@@ -164,7 +164,7 @@ bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcep
         acc.balance = 0;  // Zero balance if acc is the beneficiary (before EIP-8246)
     }
 
-    if (m_rev >= EVMC_AMSTERDAM)
+    if (m_rev >= Revision::AMSTERDAM)
         emit_transfer_log(m_logs, addr, beneficiary, balance);
 
     // Mark the destruction if not done already.
@@ -194,7 +194,7 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
     assert(new_acc.nonce == 0);
     assert(!new_acc.just_created && !new_acc.code_changed);  // The create rollback clears them.
 
-    if (m_rev >= EVMC_SPURIOUS_DRAGON)
+    if (m_rev >= Revision::SPURIOUS_DRAGON)
         new_acc.nonce = 1;  // No need to journal: create revert will 0 the nonce.
 
     new_acc.just_created = true;
@@ -208,15 +208,15 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
     sender_acc.balance -= value;
     new_acc.balance += value;  // The new account may be prefunded.
 
-    if (m_rev >= EVMC_AMSTERDAM)
+    if (m_rev >= Revision::AMSTERDAM)
         emit_transfer_log(m_logs, msg.sender, msg.recipient, value);
 
     auto create_msg = msg;
     create_msg.input_data = nullptr;
     create_msg.input_size = 0;
     const bytes_view initcode{msg.input_data, msg.input_size};
-    auto result =
-        m_vm.execute(m_vm_ctx, *this, m_rev, create_msg, initcode.data(), initcode.size());
+    auto result = m_vm.execute(
+        m_vm_ctx, *this, to_evmc_revision(m_rev), create_msg, initcode.data(), initcode.size());
     if (result.status_code != EVMC_SUCCESS)
         return result;
 
@@ -225,16 +225,17 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
 
     const bytes_view code{result.output_data, result.output_size};
 
-    const size_t max_code_size = m_rev >= EVMC_AMSTERDAM ? MAX_CODE_SIZE_AMSTERDAM : MAX_CODE_SIZE;
-    if (m_rev >= EVMC_SPURIOUS_DRAGON && code.size() > max_code_size)
+    const size_t max_code_size =
+        m_rev >= Revision::AMSTERDAM ? MAX_CODE_SIZE_AMSTERDAM : MAX_CODE_SIZE;
+    if (m_rev >= Revision::SPURIOUS_DRAGON && code.size() > max_code_size)
         return evmc::Result{EVMC_FAILURE, {.left = msg.state_gas}};
 
     // Reject new contract code starting with the 0xEF byte (EIP-3541).
-    if (m_rev >= EVMC_LONDON && code.starts_with(0xEF))
+    if (m_rev >= Revision::LONDON && code.starts_with(0xEF))
         return evmc::Result{EVMC_CONTRACT_VALIDATION_FAILURE, {.left = msg.state_gas}};
 
     StateGas state_gas{result.state_gas};  // The initcode's state-gas for code deposit.
-    if (m_rev >= EVMC_AMSTERDAM)
+    if (m_rev >= Revision::AMSTERDAM)
     {
         // The code deposit splits into an execution-gas and a state-gas component (EIP-8037).
         const auto execution_cost = 6 * ((std::ssize(code) + 31) / 32);
@@ -250,7 +251,7 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
         gas_left -= cost;
         if (gas_left < 0)
         {
-            return (m_rev == EVMC_FRONTIER) ?
+            return (m_rev == Revision::FRONTIER) ?
                        evmc::Result{EVMC_SUCCESS, result.gas_left, result.gas_refund} :
                        evmc::Result{EVMC_FAILURE, {.left = msg.state_gas}};
         }
@@ -295,7 +296,7 @@ evmc::Result Host::execute_message(const evmc_message& msg) noexcept
             sender_acc.balance -= value;
             recipient_acc.balance += value;
 
-            if (m_rev >= EVMC_AMSTERDAM)
+            if (m_rev >= Revision::AMSTERDAM)
                 emit_transfer_log(m_logs, msg.sender, msg.recipient, value);
         }
     }
@@ -309,7 +310,7 @@ evmc::Result Host::execute_message(const evmc_message& msg) noexcept
     if (code.empty())  // Skip trivial execution.
         return evmc::Result{EVMC_SUCCESS, msg.gas, 0, {.left = msg.state_gas}};
 
-    return m_vm.execute(m_vm_ctx, *this, m_rev, msg, code.data(), code.size());
+    return m_vm.execute(m_vm_ctx, *this, to_evmc_revision(m_rev), msg, code.data(), code.size());
 }
 
 evmc::Result Host::call(const evmc_message& msg) noexcept
@@ -337,7 +338,7 @@ evmc::Result Host::call(const evmc_message& msg) noexcept
         // The 0x03 (RIPEMD-160) touch quirk: a touch on this address is
         // never reverted. It only matters when the account is empty, so gate it by rev range.
         static constexpr auto ADDR_03 = 0x03_address;
-        const bool is_03_touched = m_rev < EVMC_PARIS && m_rev >= EVMC_SPURIOUS_DRAGON &&
+        const bool is_03_touched = m_rev < Revision::PARIS && m_rev >= Revision::SPURIOUS_DRAGON &&
                                    m_state.get(ADDR_03).erase_if_empty;
 
         // Revert.
@@ -389,7 +390,7 @@ void Host::emit_log(const address& addr, const uint8_t* data, size_t data_size,
 
 evmc_access_status Host::access_account(const address& addr) noexcept
 {
-    if (m_rev < EVMC_BERLIN)
+    if (m_rev < Revision::BERLIN)
         return EVMC_ACCESS_COLD;  // Ignore before Berlin.
 
     if (is_precompile(m_rev, addr))  // Precompiles are always warm. Don't insert to state.

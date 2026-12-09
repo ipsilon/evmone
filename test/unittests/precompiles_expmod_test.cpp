@@ -463,7 +463,8 @@ TEST(expmod, analysis_oog)
     for (const auto& input_hex : inputs)
     {
         const auto input = evmc::from_spaced_hex(input_hex).value();
-        const auto [gas_cost, max_output_size] = evmone::state::expmod_analyze(input, EVMC_PRAGUE);
+        const auto [gas_cost, max_output_size] =
+            evmone::state::expmod_analyze(input, evmone::Revision::PRAGUE);
         EXPECT_GT(gas_cost, GAS_LIMIT);
     }
 }
@@ -503,7 +504,8 @@ TEST(expmod, incomplete_inputs)
     for (const auto& [input_hex, expected_result_hex] : inputs)
     {
         const auto input = evmc::from_spaced_hex(input_hex).value();
-        const auto [gas_cost, max_output_size] = evmone::state::expmod_analyze(input, EVMC_PRAGUE);
+        const auto [gas_cost, max_output_size] =
+            evmone::state::expmod_analyze(input, evmone::Revision::PRAGUE);
         ASSERT_LT(gas_cost, GAS_LIMIT);
         const auto output = std::make_unique_for_overwrite<uint8_t[]>(max_output_size);
         const auto [status, output_size] = evmone::state::expmod_execute(
@@ -522,7 +524,7 @@ TEST(expmod, huge_inputs_analysis)
     //
     // Must be pre-Osaka: EIP-7823 (Osaka) caps mod_len at 1024 bytes, so inputs with
     // larger moduli would return GasCostMax instead of the expected gas below GAS_LIMIT.
-    static constexpr auto REV = EVMC_PRAGUE;
+    static constexpr auto REV = evmone::Revision::PRAGUE;
     static constexpr auto GAS_LIMIT = 100'000'000;
     struct TestCase
     {

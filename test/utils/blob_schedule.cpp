@@ -4,20 +4,20 @@
 
 namespace evmone::test
 {
-state::BlobParams get_blob_params(evmc_revision rev) noexcept
+state::BlobParams get_blob_params(Revision rev) noexcept
 {
-    if (rev >= EVMC_AMSTERDAM)
+    if (rev >= Revision::AMSTERDAM)
         return {14, 21, 11684671};
-    if (rev >= EVMC_PRAGUE)
+    if (rev >= Revision::PRAGUE)
         return {6, 9, 5007716};
-    if (rev == EVMC_CANCUN)
+    if (rev == Revision::CANCUN)
         return {3, 6, 3338477};
     return {0, 0, 1};
 }
 
-state::BlobParams get_blob_params(evmc_revision rev, const BlobSchedule& blob_schedule)
+state::BlobParams get_blob_params(Revision rev, const BlobSchedule& blob_schedule)
 {
-    return get_blob_params(evmc::to_string(rev), blob_schedule, 0);
+    return get_blob_params(to_string(rev), blob_schedule, 0);
 }
 
 state::BlobParams get_blob_params(

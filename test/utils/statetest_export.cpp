@@ -10,16 +10,16 @@ namespace evmone::test
 namespace
 {
 /// Converts EVM revision to the fork name commonly used in tests.
-std::string_view to_test_fork_name(evmc_revision rev) noexcept
+std::string_view to_test_fork_name(Revision rev) noexcept
 {
     switch (rev)
     {
-    case EVMC_TANGERINE_WHISTLE:
+    case Revision::TANGERINE_WHISTLE:
         return "EIP150";
-    case EVMC_SPURIOUS_DRAGON:
+    case Revision::SPURIOUS_DRAGON:
         return "EIP158";
     default:
-        return evmc::to_string(rev);
+        return to_string(rev);
     }
 }
 }  // namespace
@@ -80,7 +80,7 @@ json::json to_json(const state::StateDiff& diff)
 }
 
 json::json to_state_test(std::string_view test_name, const state::BlockInfo& block,
-    state::Transaction& tx, const TestState& pre, evmc_revision rev,
+    state::Transaction& tx, const TestState& pre, Revision rev,
     const std::variant<state::TransactionReceipt, std::error_code>& res, const TestState& post)
 {
     using state::Transaction;

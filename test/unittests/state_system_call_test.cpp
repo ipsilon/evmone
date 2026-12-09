@@ -11,6 +11,7 @@
 #include <test/utils/test_state.hpp>
 
 using namespace evmc::literals;
+using namespace evmone;
 using namespace evmone::state;
 using namespace evmone::test;
 
@@ -27,10 +28,10 @@ protected:
 TEST_F(state_system_call, non_existient)
 {
     // Use MAX revision to invoke all activate system contracts.
-    system_call_block_start(state, {}, block_hashes, EVMC_MAX_REVISION, vm, *vm_ctx);
+    system_call_block_start(state, {}, block_hashes, Revision::MAX, vm, *vm_ctx);
     EXPECT_EQ(state.size(), 0) << "State must remain unchanged";
 
-    system_call_block_end(state, {}, block_hashes, EVMC_MAX_REVISION, vm, *vm_ctx);
+    system_call_block_end(state, {}, block_hashes, Revision::MAX, vm, *vm_ctx);
     EXPECT_EQ(state.size(), 0) << "State must remain unchanged";
 }
 
@@ -40,7 +41,7 @@ TEST_F(state_system_call, beacon_roots)
     state[BEACON_ROOTS_ADDRESS] = {
         .code = sstore(OP_NUMBER, calldataload(0)) + sstore(0, OP_CALLER)};
 
-    system_call_block_start(state, block, block_hashes, EVMC_CANCUN, vm, *vm_ctx);
+    system_call_block_start(state, block, block_hashes, Revision::CANCUN, vm, *vm_ctx);
 
     ASSERT_EQ(state.size(), 1);
     EXPECT_FALSE(state.contains(SYSTEM_ADDRESS));
@@ -61,7 +62,7 @@ TEST_F(state_system_call, history_storage)
     state[HISTORY_STORAGE_ADDRESS] = {
         .code = sstore(OP_NUMBER, calldataload(0)) + sstore(0, OP_CALLER)};
 
-    system_call_block_start(state, block, block_hashes, EVMC_PRAGUE, vm, *vm_ctx);
+    system_call_block_start(state, block, block_hashes, Revision::PRAGUE, vm, *vm_ctx);
 
     ASSERT_EQ(state.size(), 1);
     EXPECT_FALSE(state.contains(SYSTEM_ADDRESS));
@@ -83,7 +84,7 @@ TEST_F(state_system_call, withdrawal)
     // The consolidation system contract must not be empty and should not fail.
     state[CONSOLIDATION_REQUEST_ADDRESS].code = bytecode{OP_STOP};
 
-    const auto r = system_call_block_end(state, block, block_hashes, EVMC_PRAGUE, vm, *vm_ctx);
+    const auto r = system_call_block_end(state, block, block_hashes, Revision::PRAGUE, vm, *vm_ctx);
     ASSERT_TRUE(std::holds_alternative<std::vector<Requests>>(r));
     const auto& requests = std::get<std::vector<Requests>>(r);
 
@@ -111,7 +112,7 @@ TEST_F(state_system_call, consolidation)
     // The withdrawal system contract must not be empty and should not fail.
     state[WITHDRAWAL_REQUEST_ADDRESS].code = bytecode{OP_STOP};
 
-    const auto r = system_call_block_end(state, block, block_hashes, EVMC_PRAGUE, vm, *vm_ctx);
+    const auto r = system_call_block_end(state, block, block_hashes, Revision::PRAGUE, vm, *vm_ctx);
     ASSERT_TRUE(std::holds_alternative<std::vector<Requests>>(r));
     const auto& requests = std::get<std::vector<Requests>>(r);
 

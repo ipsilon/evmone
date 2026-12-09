@@ -4,72 +4,85 @@
 
 #include "utils.hpp"
 
+namespace evmone
+{
+std::string_view to_string(Revision rev) noexcept
+{
+    return evmc::to_string(to_evmc_revision(rev));
+}
+
+std::ostream& operator<<(std::ostream& os, Revision rev)
+{
+    return os << to_string(rev);
+}
+}  // namespace evmone
+
 namespace evmone::test
 {
 
-evmc_revision to_rev(std::string_view s)
+Revision to_rev(std::string_view s)
 {
     if (s == "Frontier")
-        return EVMC_FRONTIER;
+        return Revision::FRONTIER;
     if (s == "Homestead")
-        return EVMC_HOMESTEAD;
+        return Revision::HOMESTEAD;
     if (s == "TangerineWhistle" || s == "EIP150")
-        return EVMC_TANGERINE_WHISTLE;
+        return Revision::TANGERINE_WHISTLE;
     if (s == "SpuriousDragon" || s == "EIP158")
-        return EVMC_SPURIOUS_DRAGON;
+        return Revision::SPURIOUS_DRAGON;
     if (s == "Byzantium")
-        return EVMC_BYZANTIUM;
+        return Revision::BYZANTIUM;
     if (s == "Petersburg" || s == "ConstantinopleFix")
-        return EVMC_PETERSBURG;
+        return Revision::PETERSBURG;
     if (s == "Istanbul")
-        return EVMC_ISTANBUL;
+        return Revision::ISTANBUL;
     if (s == "Berlin")
-        return EVMC_BERLIN;
+        return Revision::BERLIN;
     if (s == "London" || s == "ArrowGlacier")
-        return EVMC_LONDON;
+        return Revision::LONDON;
     if (s == "Paris" || s == "Merge")
-        return EVMC_PARIS;
+        return Revision::PARIS;
     if (s == "Shanghai")
-        return EVMC_SHANGHAI;
+        return Revision::SHANGHAI;
     if (s == "Cancun")
-        return EVMC_CANCUN;
+        return Revision::CANCUN;
     if (s == "Prague")
-        return EVMC_PRAGUE;
+        return Revision::PRAGUE;
     if (s == "Osaka")
-        return EVMC_OSAKA;
+        return Revision::OSAKA;
     if (s == "Amsterdam")
-        return EVMC_AMSTERDAM;
+        return Revision::AMSTERDAM;
     if (s == "BPO1" || s == "BPO2")
-        return EVMC_OSAKA;
+        return Revision::OSAKA;
     if (s == "AmsterdamBPOIncrease" || s == "AmsterdamBPODecrease")
-        return EVMC_AMSTERDAM;
+        return Revision::AMSTERDAM;
     if (s == "OsakaToBPO1AtTime15k")
-        return EVMC_OSAKA;
+        return Revision::OSAKA;
     if (s == "BPO1ToBPO2AtTime15k")
-        return EVMC_OSAKA;
+        return Revision::OSAKA;
     if (s == "BPO2ToAmsterdamAtTime15k")
-        return EVMC_OSAKA;
+        return Revision::OSAKA;
     if (s == "AmsterdamToBPOIncreaseAtTime15k" || s == "AmsterdamToBPODecreaseAtTime15k")
-        return EVMC_AMSTERDAM;
+        return Revision::AMSTERDAM;
     if (s == "Experimental")
-        return EVMC_EXPERIMENTAL;
+        return Revision::EXPERIMENTAL;
     throw std::invalid_argument{"unknown revision: " + std::string{s}};
 }
 
 RevisionSchedule to_rev_schedule(std::string_view s)
 {
     if (s == "BerlinToLondonAt5")
-        return {EVMC_BERLIN, EVMC_LONDON, 5};
+        return {Revision::BERLIN, Revision::LONDON, 5};
     if (s == "ParisToShanghaiAtTime15k")
-        return {EVMC_PARIS, EVMC_SHANGHAI, 15'000};
+        return {Revision::PARIS, Revision::SHANGHAI, 15'000};
     if (s == "ShanghaiToCancunAtTime15k")
-        return {EVMC_SHANGHAI, EVMC_CANCUN, 15'000};
+        return {Revision::SHANGHAI, Revision::CANCUN, 15'000};
     if (s == "CancunToPragueAtTime15k")
-        return {EVMC_CANCUN, EVMC_PRAGUE, 15'000};
+        return {Revision::CANCUN, Revision::PRAGUE, 15'000};
     if (s == "PragueToOsakaAtTime15k")
-        return {EVMC_PRAGUE, EVMC_OSAKA, 15'000};
+        return {Revision::PRAGUE, Revision::OSAKA, 15'000};
     if (s == "BPO2ToAmsterdamAtTime15k")
-        return {EVMC_OSAKA, EVMC_AMSTERDAM, 15'000};
+        return {Revision::OSAKA, Revision::AMSTERDAM, 15'000};
 
     const auto single_rev = to_rev(s);
     return {single_rev, single_rev, 0};

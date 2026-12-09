@@ -98,7 +98,7 @@ public:
 
     StorageValue& get_storage(const address& addr, const bytes32& key);
 
-    StateDiff build_diff(evmc_revision rev) const;
+    StateDiff build_diff(Revision rev) const;
 
     /// Returns the state journal checkpoint. It can be later used to in rollback()
     /// to revert changes newer than the checkpoint.
@@ -137,15 +137,15 @@ public:
 ///
 /// Applies block reward to coinbase, withdrawals (post Shanghai) and deletes empty touched accounts
 /// (post Spurious Dragon).
-[[nodiscard]] StateDiff finalize(const StateView& state_view, evmc_revision rev,
-    const address& coinbase, std::optional<uint64_t> block_reward, std::span<const Ommer> ommers,
+[[nodiscard]] StateDiff finalize(const StateView& state_view, Revision rev, const address& coinbase,
+    std::optional<uint64_t> block_reward, std::span<const Ommer> ommers,
     std::span<const Withdrawal> withdrawals);
 
 /// Executes a valid transaction.
 ///
 /// @return Transaction receipt with state diff.
 TransactionReceipt transition(const StateView& state, const BlockInfo& block,
-    const BlockHashes& block_hashes, const Transaction& tx, evmc_revision rev, evmc::VM& vm,
+    const BlockHashes& block_hashes, const Transaction& tx, Revision rev, evmc::VM& vm,
     VMContext& vm_ctx, const TransactionProperties& tx_props);
 
 /// Validate a transaction.
@@ -153,6 +153,6 @@ TransactionReceipt transition(const StateView& state, const BlockInfo& block,
 /// @param block_state_gas_left  Remaining block state-gas (EIP-8037).
 /// @return The transaction's computed gas properties or a validation error.
 [[nodiscard]] std::variant<TransactionProperties, std::error_code> validate_transaction(
-    const StateView& state_view, const BlockInfo& block, const Transaction& tx, evmc_revision rev,
+    const StateView& state_view, const BlockInfo& block, const Transaction& tx, Revision rev,
     int64_t block_gas_left, int64_t block_state_gas_left, int64_t blob_gas_left) noexcept;
 }  // namespace evmone::state

@@ -21,8 +21,8 @@ void run_state_test(const StateTransitionTest& test, evmc::VM& vm, VMContext& vm
         validate_state(test.pre_state, rev);
         for (size_t case_index = 0; case_index != cases.size(); ++case_index)
         {
-            const auto in_case = report.at(evmc::to_string(rev), '/', case_index);
-            // if (rev != EVMC_FRONTIER)
+            const auto in_case = report.at(rev, '/', case_index);
+            // if (rev != Revision::FRONTIER)
             //     continue;
             // if (case_index != 3)
             //     continue;

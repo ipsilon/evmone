@@ -235,7 +235,7 @@ state::Withdrawal from_json<state::Withdrawal>(const json::json& j)
 }
 
 state::BlockInfo from_json_with_rev(
-    const json::json& j, evmc_revision rev, state::BlobParams blob_params)
+    const json::json& j, Revision rev, state::BlobParams blob_params)
 {
     // When prev_randao is not defined init it with the difficulty value.
     bytes32 prev_randao;
@@ -281,8 +281,8 @@ state::BlockInfo from_json_with_rev(
         const auto parent_base_fee = from_json<uint64_t>(j.at("parentBaseFee"));
         const auto parent_blob_base_fee =
             state::compute_blob_gas_price(blob_params, *parent_excess_blob_gas);
-        excess_blob_gas = state::calc_excess_blob_gas(to_revision(rev), blob_params,
-            parent_blob_gas_used, *parent_excess_blob_gas, parent_base_fee, parent_blob_base_fee);
+        excess_blob_gas = state::calc_excess_blob_gas(rev, blob_params, parent_blob_gas_used,
+            *parent_excess_blob_gas, parent_base_fee, parent_blob_base_fee);
     }
     else
         excess_blob_gas = load_or<uint64_t>(j, "currentExcessBlobGas", 0);
@@ -548,7 +548,7 @@ std::vector<StateTransitionTest> load_state_tests(std::istream& input)
     return json::json::parse(input).get<std::vector<StateTransitionTest>>();
 }
 
-void validate_state(const TestState& state, evmc_revision rev)
+void validate_state(const TestState& state, Revision rev)
 {
     for (const auto& [addr, acc] : state)
     {
@@ -558,13 +558,14 @@ void validate_state(const TestState& state, evmc_revision rev)
         // From Prague, allow code starting with the EIP-7702 delegation magic also when it is not
         // a valid delegation designation (of other size). Such code cannot be created, but tests
         // use it to check that it is executed as code and not as a delegation.
-        const bool allowedEF = (rev >= EVMC_PRAGUE && acc.code.starts_with(DELEGATION_MAGIC)) ||
-                               // exceptions to EIP-3541 rule existing on Mainnet
-                               acc.code == "EF"_hex || acc.code == "EFF09f918bf09f9fa9"_hex;
-        if (rev >= EVMC_LONDON && !allowedEF && !acc.code.empty() && acc.code[0] == 0xEF)
+        const bool allowedEF =
+            (rev >= Revision::PRAGUE && acc.code.starts_with(DELEGATION_MAGIC)) ||
+            // exceptions to EIP-3541 rule existing on Mainnet
+            acc.code == "EF"_hex || acc.code == "EFF09f918bf09f9fa9"_hex;
+        if (rev >= Revision::LONDON && !allowedEF && !acc.code.empty() && acc.code[0] == 0xEF)
             throw std::invalid_argument("unexpected code starting with 0xEF at " + hex0x(addr));
 
-        if (rev >= EVMC_PARIS && acc.code.empty() && acc.balance == 0 && acc.nonce == 0 &&
+        if (rev >= Revision::PARIS && acc.code.empty() && acc.balance == 0 && acc.nonce == 0 &&
             !acc.storage.empty())
             throw std::invalid_argument("empty account with non-empty storage at " + hex0x(addr));
 

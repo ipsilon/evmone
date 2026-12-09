@@ -30,12 +30,12 @@ constexpr int64_t num_words(size_t size_in_bytes) noexcept
     return static_cast<int64_t>((size_in_bytes + 31) / 32);
 }
 
-size_t compute_tx_data_tokens(evmc_revision rev, bytes_view data) noexcept
+size_t compute_tx_data_tokens(Revision rev, bytes_view data) noexcept
 {
     const auto num_zero_bytes = static_cast<size_t>(std::ranges::count(data, 0));
     const auto num_nonzero_bytes = data.size() - num_zero_bytes;
 
-    const size_t nonzero_byte_multiplier = rev >= EVMC_ISTANBUL ? 4 : 17;
+    const size_t nonzero_byte_multiplier = rev >= Revision::ISTANBUL ? 4 : 17;
     return (nonzero_byte_multiplier * num_nonzero_bytes) + num_zero_bytes;
 }
 
@@ -60,7 +60,7 @@ struct TransactionCost
 };
 
 /// Compute the transaction intrinsic gas 𝑔₀ (Yellow Paper, 6.2) and minimal gas (floor cost).
-TransactionCost compute_tx_intrinsic_cost(evmc_revision rev, const Transaction& tx) noexcept
+TransactionCost compute_tx_intrinsic_cost(Revision rev, const Transaction& tx) noexcept
 {
     static constexpr auto TX_BASE_COST = 21000;
     static constexpr auto TX_BASE_COST_AMSTERDAM = 12000;
@@ -88,7 +88,7 @@ TransactionCost compute_tx_intrinsic_cost(evmc_revision rev, const Transaction& 
     const auto is_create = !tx.to.has_value();
 
     const auto recipient_cost = [&] {
-        if (rev < EVMC_AMSTERDAM)  // EIP-2780.
+        if (rev < Revision::AMSTERDAM)  // EIP-2780.
             return 0;
         if (is_create)
             return instr::CREATE_ACCESS;       // Cold account access + account write.
@@ -97,10 +97,10 @@ TransactionCost compute_tx_intrinsic_cost(evmc_revision rev, const Transaction& 
         return instr::COLD_ACCOUNT_ACCESS_AMSTERDAM + (tx.value != 0 ? TX_VALUE_COST : 0);
     }();
     const auto base_cost =
-        ((rev >= EVMC_AMSTERDAM) ? TX_BASE_COST_AMSTERDAM : TX_BASE_COST) + recipient_cost;
+        ((rev >= Revision::AMSTERDAM) ? TX_BASE_COST_AMSTERDAM : TX_BASE_COST) + recipient_cost;
 
     const auto create_cost =
-        (is_create && rev >= EVMC_HOMESTEAD && rev < EVMC_AMSTERDAM) ? TX_CREATE_COST : 0;
+        (is_create && rev >= Revision::HOMESTEAD && rev < Revision::AMSTERDAM) ? TX_CREATE_COST : 0;
 
     const auto num_tokens = static_cast<int64_t>(compute_tx_data_tokens(rev, tx.data));
     const auto data_cost = num_tokens * DATA_TOKEN_COST;
@@ -109,36 +109,38 @@ TransactionCost compute_tx_intrinsic_cost(evmc_revision rev, const Transaction& 
     const auto access_list_num_bytes =
         static_cast<int64_t>(num_addresses * ACCESS_LIST_ADDRESS_BYTES +
                              num_storage_keys * ACCESS_LIST_STORAGE_KEY_BYTES);
-    const auto address_cost =
-        (rev >= EVMC_AMSTERDAM) ? ACCESS_LIST_ADDRESS_COST_AMSTERDAM : ACCESS_LIST_ADDRESS_COST;
-    const auto storage_key_cost = (rev >= EVMC_AMSTERDAM) ? ACCESS_LIST_STORAGE_KEY_COST_AMSTERDAM :
-                                                            ACCESS_LIST_STORAGE_KEY_COST;
+    const auto address_cost = (rev >= Revision::AMSTERDAM) ? ACCESS_LIST_ADDRESS_COST_AMSTERDAM :
+                                                             ACCESS_LIST_ADDRESS_COST;
+    const auto storage_key_cost = (rev >= Revision::AMSTERDAM) ?
+                                      ACCESS_LIST_STORAGE_KEY_COST_AMSTERDAM :
+                                      ACCESS_LIST_STORAGE_KEY_COST;
     const auto access_list_cost = static_cast<int64_t>(num_addresses) * address_cost +
                                   static_cast<int64_t>(num_storage_keys) * storage_key_cost;
 
-    const auto auth_cost =
-        (rev >= EVMC_AMSTERDAM) ? AUTHORIZATION_EXECUTION_COST : AUTHORIZATION_EMPTY_ACCOUNT_COST;
+    const auto auth_cost = (rev >= Revision::AMSTERDAM) ? AUTHORIZATION_EXECUTION_COST :
+                                                          AUTHORIZATION_EMPTY_ACCOUNT_COST;
     const auto auth_list_cost = static_cast<int64_t>(tx.authorization_list.size()) * auth_cost;
 
-    const auto initcode_cost =
-        (is_create && rev >= EVMC_SHANGHAI) ? INITCODE_WORD_COST * num_words(tx.data.size()) : 0;
+    const auto initcode_cost = (is_create && rev >= Revision::SHANGHAI) ?
+                                   INITCODE_WORD_COST * num_words(tx.data.size()) :
+                                   0;
 
     // Charge a flat cost per access-list byte (EIP-7981).
     const auto access_list_data_cost =
-        (rev >= EVMC_AMSTERDAM) ? access_list_num_bytes * TOTAL_COST_FLOOR_PER_BYTE : 0;
+        (rev >= Revision::AMSTERDAM) ? access_list_num_bytes * TOTAL_COST_FLOOR_PER_BYTE : 0;
 
     const auto intrinsic_cost = base_cost + create_cost + data_cost + access_list_data_cost +
                                 access_list_cost + auth_list_cost + initcode_cost;
 
     int64_t data_min_cost = 0;
-    if (rev >= EVMC_AMSTERDAM)  // Unified cost per byte (EIP-7976).
+    if (rev >= Revision::AMSTERDAM)  // Unified cost per byte (EIP-7976).
         data_min_cost = TOTAL_COST_FLOOR_PER_BYTE * static_cast<int64_t>(tx.data.size());
-    else if (rev >= EVMC_PRAGUE)  // Cost per token capturing num of zero-nonzero bytes (EIP-7623).
+    else if (rev >= Revision::PRAGUE)  // Cost per token capturing zero-nonzero bytes (EIP-7623).
         data_min_cost = TOTAL_COST_FLOOR_PER_TOKEN * num_tokens;
 
     // Compute the calldata floor cost (EIP-7623), including the access list data (EIP-7981).
     const auto min_cost =
-        (rev >= EVMC_PRAGUE) ? base_cost + data_min_cost + access_list_data_cost : 0;
+        (rev >= Revision::PRAGUE) ? base_cost + data_min_cost + access_list_data_cost : 0;
 
     return {intrinsic_cost, min_cost};
 }
@@ -154,7 +156,7 @@ struct AppliedAuthorization
 /// charges the state-dependent costs instead of the refund and records the applied authorizations
 /// to revert them on halt; returns nullopt when out of gas (EIP-2780).
 [[nodiscard]] std::optional<int64_t> process_authorization_list(State& state, const Transaction& tx,
-    evmc_revision rev, int64_t& gas_left, StateGas& state_gas,
+    Revision rev, int64_t& gas_left, StateGas& state_gas,
     std::vector<AppliedAuthorization>& applied)
 {
     int64_t delegation_refund = 0;
@@ -191,7 +193,7 @@ struct AppliedAuthorization
         if (auth.nonce != authority.nonce)
             continue;
 
-        if (rev >= EVMC_AMSTERDAM)  // The state-dependent costs replace the refund (EIP-2780).
+        if (rev >= Revision::AMSTERDAM)  // The state-dependent costs replace the refund (EIP-2780).
         {
             static constexpr auto AUTHORIZATION_STATE_GAS =
                 int64_t{DELEGATION_DESIGNATION_SIZE} * COST_PER_STATE_BYTE;
@@ -294,7 +296,7 @@ evmc_message build_message(const Transaction& tx, const TransactionProperties& t
 
 /// Applies the authorizations (EIP-7702), resolves the delegation and calls the top-level message.
 [[nodiscard]] evmc::Result process_top_level(
-    State& state, Host& host, evmc_revision rev, const Transaction& tx, evmc_message msg)
+    State& state, Host& host, Revision rev, const Transaction& tx, evmc_message msg)
 {
     const auto state_gas_limit = msg.state_gas;
     StateGas state_gas{{.left = state_gas_limit}};
@@ -312,19 +314,19 @@ evmc_message build_message(const Transaction& tx, const TransactionProperties& t
     const auto prepare_call = [&] {
         // Creating the recipient account costs state-gas, refilled if the call fails (EIP-8037).
         if (!tx.to.has_value())
-            return rev < EVMC_AMSTERDAM || host.account_exists(msg.recipient) ||
+            return rev < Revision::AMSTERDAM || host.account_exists(msg.recipient) ||
                    state_gas.charge(msg.gas, NEW_ACCOUNT_STATE_GAS);
 
         const auto delegate = get_delegate_address(host, *tx.to);
         if (!delegate.has_value())
-            return rev < EVMC_AMSTERDAM || tx.value == 0 || host.account_exists(*tx.to) ||
+            return rev < Revision::AMSTERDAM || tx.value == 0 || host.account_exists(*tx.to) ||
                    state_gas.charge(msg.gas, NEW_ACCOUNT_STATE_GAS);
 
         assert(host.account_exists(*tx.to));
         msg.code_address = *delegate;
         msg.flags |= EVMC_DELEGATED;
         const auto warm = host.access_account(msg.code_address) == EVMC_ACCESS_WARM;
-        if (rev < EVMC_AMSTERDAM)
+        if (rev < Revision::AMSTERDAM)
             return true;
         // The delegation target access (EIP-2780).
         msg.gas -= warm ? instr::WARM_ACCESS : instr::COLD_ACCOUNT_ACCESS_AMSTERDAM;
@@ -335,7 +337,7 @@ evmc_message build_message(const Transaction& tx, const TransactionProperties& t
     {
         // Out of gas before the call: the execution-gas is consumed, the state-gas is returned
         // and the authorizations are reverted (EIP-2780).
-        assert(rev >= EVMC_AMSTERDAM);
+        assert(rev >= Revision::AMSTERDAM);
         for (const auto& [authority, initial_code_hash] : applied)
         {
             --authority->nonce;
@@ -372,13 +374,13 @@ evmc_message build_message(const Transaction& tx, const TransactionProperties& t
 }
 }  // namespace
 
-StateDiff State::build_diff(evmc_revision rev) const
+StateDiff State::build_diff(Revision rev) const
 {
     StateDiff diff;
     diff.modified_accounts.reserve(m_modified.size());
     for (const auto& [addr, m] : m_modified)
     {
-        if (rev >= EVMC_AMSTERDAM && m.loaded)
+        if (rev >= Revision::AMSTERDAM && m.loaded)
         {
             // Loading is reading (EIP-7928): warming doesn't load and rollback doesn't unload.
             auto& keys = diff.reads.emplace_back(addr, std::vector<bytes32>{}).second;
@@ -399,7 +401,7 @@ StateDiff State::build_diff(evmc_revision rev) const
         }
         if (m.destructed)
         {
-            if (rev >= EVMC_AMSTERDAM && m.balance != 0)
+            if (rev >= Revision::AMSTERDAM && m.balance != 0)
             {
                 // Preserve the balance of the self-destructed account, no burn (EIP-8246).
                 diff.modified_accounts.emplace_back(StateDiff::Entry{addr, 0, m.balance});
@@ -411,7 +413,7 @@ StateDiff State::build_diff(evmc_revision rev) const
             }
             continue;
         }
-        if (m.erase_if_empty && rev >= EVMC_SPURIOUS_DRAGON && m.is_empty())
+        if (m.erase_if_empty && rev >= Revision::SPURIOUS_DRAGON && m.is_empty())
         {
             if (!m.just_created)  // Don't report just created accounts
                 diff.deleted_accounts.emplace_back(addr);
@@ -646,7 +648,7 @@ void State::rollback(size_t checkpoint)
 /// Validates transaction and computes the gas limits it provides to the EVM.
 /// @return  The transaction's computed gas properties or a validation error.
 std::variant<TransactionProperties, std::error_code> validate_transaction(
-    const StateView& state_view, const BlockInfo& block, const Transaction& tx, evmc_revision rev,
+    const StateView& state_view, const BlockInfo& block, const Transaction& tx, Revision rev,
     int64_t block_gas_left, int64_t block_state_gas_left, int64_t blob_gas_left) noexcept
 {
     if (tx.chain_id_protected() && tx.chain_id != block.chain_id)
@@ -655,13 +657,13 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
     switch (tx.type)  // Validate "special" transaction types.
     {
     case Transaction::Type::blob:
-        if (rev < EVMC_CANCUN)
+        if (rev < Revision::CANCUN)
             return make_error_code(TYPE_NOT_SUPPORTED);
         if (!tx.to.has_value())
             return make_error_code(CREATE_BLOB_TX);
         if (tx.blob_hashes.empty())
             return make_error_code(EMPTY_BLOB_HASHES_LIST);
-        if (rev >= EVMC_OSAKA && tx.blob_hashes.size() > MAX_TX_BLOB_COUNT)
+        if (rev >= Revision::OSAKA && tx.blob_hashes.size() > MAX_TX_BLOB_COUNT)
             return make_error_code(BLOB_GAS_LIMIT_EXCEEDED);
 
         assert(block.blob_base_fee.has_value());
@@ -675,7 +677,7 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
         break;
 
     case Transaction::Type::set_code:
-        if (rev < EVMC_PRAGUE)
+        if (rev < Revision::PRAGUE)
             return make_error_code(TYPE_NOT_SUPPORTED);
         if (!tx.to.has_value())
             return make_error_code(CREATE_SET_CODE_TX);
@@ -691,7 +693,7 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
     case Transaction::Type::set_code:
     case Transaction::Type::blob:
     case Transaction::Type::eip1559:
-        if (rev < EVMC_LONDON)
+        if (rev < Revision::LONDON)
             return make_error_code(TYPE_NOT_SUPPORTED);
 
         if (tx.max_priority_gas_price > tx.max_gas_price)
@@ -699,7 +701,7 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
         [[fallthrough]];
 
     case Transaction::Type::access_list:
-        if (rev < EVMC_BERLIN)
+        if (rev < Revision::BERLIN)
             return make_error_code(TYPE_NOT_SUPPORTED);
         [[fallthrough]];
 
@@ -708,13 +710,13 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
 
     assert(tx.max_priority_gas_price <= tx.max_gas_price);
 
-    if (rev == EVMC_OSAKA && tx.gas_limit > MAX_TX_GAS_LIMIT)
+    if (rev == Revision::OSAKA && tx.gas_limit > MAX_TX_GAS_LIMIT)
         return make_error_code(GAS_LIMIT_EXCEEDS_MAXIMUM);
 
-    if (rev >= EVMC_AMSTERDAM && tx.gas_limit > int64_t{MAX_TX_TOTAL_GAS_LIMIT})
+    if (rev >= Revision::AMSTERDAM && tx.gas_limit > int64_t{MAX_TX_TOTAL_GAS_LIMIT})
         return make_error_code(GAS_LIMIT_EXCEEDS_MAXIMUM);
 
-    if (rev < EVMC_AMSTERDAM)
+    if (rev < Revision::AMSTERDAM)
     {
         if (tx.gas_limit > block_gas_left)
             return make_error_code(GAS_ALLOWANCE_EXCEEDED);
@@ -751,8 +753,8 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
 
     // Initcode size is limited by EIP-3860, raised for Amsterdam by EIP-7954.
     const size_t max_initcode_size =
-        rev >= EVMC_AMSTERDAM ? MAX_INITCODE_SIZE_AMSTERDAM : MAX_INITCODE_SIZE;
-    if (rev >= EVMC_SHANGHAI && !tx.to.has_value() && tx.data.size() > max_initcode_size)
+        rev >= Revision::AMSTERDAM ? MAX_INITCODE_SIZE_AMSTERDAM : MAX_INITCODE_SIZE;
+    if (rev >= Revision::SHANGHAI && !tx.to.has_value() && tx.data.size() > max_initcode_size)
         return make_error_code(INITCODE_SIZE_EXCEEDED);
 
     // Compute and check if sender has enough balance for the theoretical maximum transaction cost.
@@ -770,7 +772,7 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
 
     // The transaction state-gas limit is all above the cap constant (EIP-8037).
     const auto state_gas_limit =
-        rev >= EVMC_AMSTERDAM ? std::max(tx.gas_limit - MAX_TX_GAS_LIMIT, int64_t{0}) : 0;
+        rev >= Revision::AMSTERDAM ? std::max(tx.gas_limit - MAX_TX_GAS_LIMIT, int64_t{0}) : 0;
 
     // Transaction gas limit with state-gas limit excluded must cover intrinsic and min cost.
     if (tx.gas_limit - state_gas_limit < std::max(intrinsic_cost, min_cost))
@@ -780,7 +782,7 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
     return TransactionProperties{execution_gas_limit, state_gas_limit, min_cost};
 }
 
-StateDiff finalize(const StateView& state_view, evmc_revision rev, const address& coinbase,
+StateDiff finalize(const StateView& state_view, Revision rev, const address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const Ommer> ommers,
     std::span<const Withdrawal> withdrawals)
 {
@@ -808,7 +810,7 @@ StateDiff finalize(const StateView& state_view, evmc_revision rev, const address
 }
 
 TransactionReceipt transition(const StateView& state_view, const BlockInfo& block,
-    const BlockHashes& block_hashes, const Transaction& tx, evmc_revision rev, evmc::VM& vm,
+    const BlockHashes& block_hashes, const Transaction& tx, Revision rev, evmc::VM& vm,
     VMContext& vm_ctx, const TransactionProperties& tx_props)
 {
     State state{state_view};
@@ -817,7 +819,7 @@ TransactionReceipt transition(const StateView& state_view, const BlockInfo& bloc
     assert(sender_acc.nonce < MAX_NONCE);  // Required for valid tx.
     ++sender_acc.nonce;                    // Bump sender nonce.
 
-    const auto base_fee = (rev >= EVMC_LONDON) ? block.base_fee : 0;
+    const auto base_fee = (rev >= Revision::LONDON) ? block.base_fee : 0;
     assert(tx.max_gas_price >= base_fee);                   // Required for valid tx.
     assert(tx.max_gas_price >= tx.max_priority_gas_price);  // Required for valid tx.
     const auto priority_gas_price =
@@ -855,14 +857,15 @@ TransactionReceipt transition(const StateView& state_view, const BlockInfo& bloc
             state.access_storage(a, key).access_status = EVMC_ACCESS_WARM;
     }
     // EIP-3651: Warm COINBASE.
-    if (rev >= EVMC_SHANGHAI)
+    if (rev >= Revision::SHANGHAI)
         host.access_account(block.coinbase);
 
     const auto result = process_top_level(state, host, rev, tx, message);
 
     const auto gas_used_b4_refund = tx.gas_limit - result.gas_left - result.state_gas.left;
 
-    const auto refund_limit = rev >= EVMC_LONDON ? gas_used_b4_refund / 5 : gas_used_b4_refund / 2;
+    const auto refund_limit =
+        rev >= Revision::LONDON ? gas_used_b4_refund / 5 : gas_used_b4_refund / 2;
     const auto refund = std::min(result.gas_refund, refund_limit);
     auto gas_used = gas_used_b4_refund - refund;
     assert(gas_used > 0);  // The refund is capped at a fraction of the gas used.
@@ -877,7 +880,7 @@ TransactionReceipt transition(const StateView& state_view, const BlockInfo& bloc
     // For block gas accounting, exclude refunds and enforce the min gas cost, raised by the
     // state gas so state-gas spending cannot discount it (EIP-7778, EIP-8037).
     const auto block_gas_used =
-        (rev >= EVMC_AMSTERDAM) ?
+        (rev >= Revision::AMSTERDAM) ?
             std::max(gas_used_b4_refund, tx_props.min_gas_cost + state_gas_used) :
             gas_used;
 
