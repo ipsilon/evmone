@@ -22,48 +22,6 @@ constexpr JacobianPoint<Curve> add(
     return add(p, q, z2z2, q.z * z2z2);
 }
 
-/// Elliptic curve point addition in affine coordinates.
-///
-/// Computes P ⊕ Q for two points in affine coordinates on the elliptic curve.
-/// This procedure handles all inputs (e.g. doubling or points at infinity).
-/// The produced result is also in affine coordinates. Therefore, this is useful only for one-off
-/// additions, as otherwise multiple additions would be inefficient due to repeated inversions.
-template <typename Curve>
-AffinePoint<Curve> add_affine(const AffinePoint<Curve>& p, const AffinePoint<Curve>& q) noexcept
-{
-    if (p == 0)
-        return q;
-    if (q == 0)
-        return p;
-
-    const auto& [x1, y1] = p;
-    const auto& [x2, y2] = q;
-
-    // Use classic formula for point addition.
-    // https://en.wikipedia.org/wiki/Elliptic_curve_point_multiplication#Point_operations
-
-    auto dx = x2 - x1;
-    auto dy = y2 - y1;
-    if (dx == 0)
-    {
-        if (dy != 0)    // For opposite points
-            return {};  // return the point at infinity.
-
-        // For coincident points find the slope of the tangent line.
-        const auto xx = sqr(x1);
-        dy = xx + xx + xx;
-        if constexpr (Curve::A != 0)
-            dy = dy + typename Curve::Fp{Curve::A};
-        dx = y1 + y1;
-        assert(dx != 0);  // 2-torsion (y=0): unreachable for prime-order curves.
-    }
-    const auto slope = dy / dx;
-
-    const auto xr = sqr(slope) - x1 - x2;
-    const auto yr = slope * (x1 - xr) - y1;
-    return {xr, yr};
-}
-
 /// Computes the scalar multiplication [c]P by double-and-add.
 template <typename Curve>
 JacobianPoint<Curve> mul(const AffinePoint<Curve>& p, const typename Curve::uint_type& c) noexcept

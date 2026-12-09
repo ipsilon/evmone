@@ -2,7 +2,6 @@
 // Copyright 2023 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-#include "ecc_reference.hpp"
 #include "evmone_precompiles/bn254.hpp"
 #include <gtest/gtest.h>
 #include <test/utils/utils.hpp>
@@ -125,9 +124,6 @@ TEST(crypto, bn254_add)
         ASSERT_TRUE(validate(*q));
         ASSERT_TRUE(e.has_value());
         ASSERT_TRUE(validate(*e));
-
-        const auto r = add_affine(*p, *q);
-        EXPECT_EQ(r, e);
 
         uint8_t out[64]{};
         ASSERT_TRUE(evmone::crypto::bn254::add(out, std::span<const uint8_t, 128>{input}));
