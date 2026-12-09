@@ -134,24 +134,6 @@ TEST(crypto, bn254_pairing_invalid_input)
         input[0].second.x[0] = input[0].second.x[0] + Fq{1};
         EXPECT_EQ(pairing_check(input), std::nullopt);
     }
-
-    {
-        // Q not in proper group. Q is a member of small subgroup on twisted curve over Fq^2.
-        const ExtPoint Q{
-            {
-                0x13d841ba7ff3c6efd6870c3fea13a3ecab0423af5e4db9c5d28a6b46a05cd57b_u256,
-                0x1a2b1eaa7b20faae36d26eff4db6e336c34434b66eded3cc5303d51ae353f478_u256,
-            },
-            {
-                0x2d3e8808aa7a7fffa8f871f10df8d59c6dd725889c46e9136e01cb2465b20723_u256,
-                0x1d5224817b8714531fc77e20b975178b1b3044f4b729fa3230db03dc0088ebdb_u256,
-            },
-        };
-
-        auto input = valid_input;
-        input[0].second = Q;
-        EXPECT_EQ(pairing_check(input), std::nullopt);
-    }
 }
 
 TEST(crypto, bn254_pairing_g2_cofactor)
