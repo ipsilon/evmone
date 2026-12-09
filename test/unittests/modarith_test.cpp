@@ -156,26 +156,11 @@ TYPED_TEST_SUITE(modarith_test, test_types);
 
 TYPED_TEST(modarith_test, to_from_internal)
 {
-    const typename TypeParam::uint v = 1;
-
-    const TypeParam s;
-    const auto x = s.to_internal(v);
-    EXPECT_EQ(s.from_internal(x), v);
-}
-
-TYPED_TEST(modarith_test, to_from_internal_0)
-{
-    const TypeParam s;
-    EXPECT_EQ(s.to_internal(0), 0);
-    EXPECT_EQ(s.from_internal(0), 0);
-}
-
-TYPED_TEST(modarith_test, to_from_internal_edges)
-{
-    // The conversions of the values around mod and of the ends of the internal range.
+    // The conversions of 0, 1, the values around mod and of the ends of the internal range.
     using Uint = TypeParam::uint;
     const TypeParam m;
-    for (const auto& x : {m.mod() - 1, m.mod(), m.mod() + 1, ~Uint{0}})
+    EXPECT_EQ(m.to_internal(0), 0);
+    for (const auto& x : {Uint{0}, Uint{1}, m.mod() - 1, m.mod(), m.mod() + 1, ~Uint{0}})
     {
         const auto xi = m.to_internal(x);
         EXPECT_TRUE(TypeParam::is_internal(xi)) << hex(x);
