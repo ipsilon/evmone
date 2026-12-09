@@ -47,9 +47,8 @@ template <const uint256& Mod>
 struct ModAdx : ModArithAdx<Mod>
 {
     using uint = uint256;
+    using ModArithAdx<Mod>::LAZY, ModArithAdx<Mod>::P256;
     static constexpr bool NEEDS_ADX = true;
-    static constexpr bool LAZY = Mod[3] < (uint64_t{1} << 62);
-    static constexpr bool P256 = &Mod == &SECP256R1_MOD;
 
     ModAdx() : ModArithAdx<Mod>{Mod} {}
 

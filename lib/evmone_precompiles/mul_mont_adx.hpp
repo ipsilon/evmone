@@ -884,6 +884,9 @@ class ModArithAdx : public ModArith<intx::uint256>
     /// The c of a pseudo-Mersenne M = 2²⁵⁶ - c, for the kernels that read it from memory.
     static constexpr auto PM_C = -M[0];
 
+    static constexpr auto M2 = M + M;
+
+public:
     /// Whether M is a pseudo-Mersenne 2²⁵⁶ - c, c < 2⁶⁴. The internal values are below M.
     static constexpr bool PSEUDO_MERSENNE = (M[1] & M[2] & M[3]) == ~uint64_t{0};
 
@@ -898,9 +901,6 @@ class ModArithAdx : public ModArith<intx::uint256>
 
     static_assert(PSEUDO_MERSENNE || P256 || LAZY, "no kernel for the modulus");
 
-    static constexpr auto M2 = M + M;
-
-public:
     constexpr explicit ModArithAdx(const intx::uint256& mod) noexcept : ModArith{mod}
     {
         assert(mod == M);
