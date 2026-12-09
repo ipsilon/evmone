@@ -53,15 +53,6 @@ target_compile_options(
     $<$<AND:$<CONFIG:Debug>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:-O1>
 )
 
-# GCC 15 clones ModArith::mul for the constant Fp arithmetic and does not inline the clone.
-# Whether the hot Fq2 multiplication calls it depends on the size of the whole file, so
-# unrelated changes move the pairing performance by up to 4% (#1836). Do not clone.
-# TODO: Revisit this, and raising inline-unit-growth, once the pairing code is stable.
-set_source_files_properties(
-    pairing/bn254/pairing.cpp PROPERTIES
-    COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU>:-fno-ipa-cp-clone>
-)
-
 # Build without the frame pointer on x86-64, so that the Montgomery kernels have rbp as the 15th
 # general-purpose register. Profiling with -pg needs the frame pointer.
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$" AND NOT " ${CMAKE_CXX_FLAGS} " MATCHES " -pg ")
