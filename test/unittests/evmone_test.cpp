@@ -94,7 +94,7 @@ TEST(evmone, execute_depth_above_1024)
         {
             // Exit on abort to write the coverage profile.
             std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
-            vm.execute(*vm_ctx, host, nullptr, EVMC_OSAKA, msg, nullptr, 0);
+            vm.execute(*vm_ctx, host, nullptr, evmone::Revision::OSAKA, msg, nullptr, 0);
         },
         "evmone: call depth above 1024");
 }

@@ -51,7 +51,7 @@ enum
      *
      * @see @ref versioning
      */
-    EVMC_ABI_VERSION = 21
+    EVMC_ABI_VERSION = 22
 };
 
 
@@ -894,139 +894,6 @@ typedef enum evmc_set_option_result (*evmc_set_option_fn)(struct evmc_vm* vm,
 
 
 /**
- * EVM revision.
- *
- * The revision of the EVM specification based on the Ethereum
- * upgrade / hard fork codenames.
- */
-enum evmc_revision
-{
-    /**
-     * The Frontier revision.
-     *
-     * The one Ethereum launched with.
-     */
-    EVMC_FRONTIER,
-
-    /**
-     * The Homestead revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-606
-     */
-    EVMC_HOMESTEAD,
-
-    /**
-     * The Tangerine Whistle revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-608
-     */
-    EVMC_TANGERINE_WHISTLE,
-
-    /**
-     * The Spurious Dragon revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-607
-     */
-    EVMC_SPURIOUS_DRAGON,
-
-    /**
-     * The Byzantium revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-609
-     */
-    EVMC_BYZANTIUM,
-
-    /**
-     * The Petersburg revision.
-     *
-     * Other names: Constantinople2, ConstantinopleFix.
-     *
-     * https://eips.ethereum.org/EIPS/eip-1716
-     */
-    EVMC_PETERSBURG,
-
-    /**
-     * The Istanbul revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-1679
-     */
-    EVMC_ISTANBUL,
-
-    /**
-     * The Berlin revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/berlin.md
-     */
-    EVMC_BERLIN,
-
-    /**
-     * The London revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/london.md
-     */
-    EVMC_LONDON,
-
-    /**
-     * The Paris revision (aka The Merge).
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/paris.md
-     */
-    EVMC_PARIS,
-
-    /**
-     * The Shanghai revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/shanghai.md
-     */
-    EVMC_SHANGHAI,
-
-    /**
-     * The Cancun revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/cancun.md
-     */
-    EVMC_CANCUN,
-
-    /**
-     * The Prague / Pectra revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-7600
-     */
-    EVMC_PRAGUE,
-
-    /**
-     * The Osaka / Fusaka revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-7607
-     */
-    EVMC_OSAKA,
-
-    /**
-     * The Amsterdam / Glamsterdam revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-7773
-     */
-    EVMC_AMSTERDAM,
-
-    /**
-     * The unspecified EVM revision used for EVM implementations to expose
-     * experimental features.
-     */
-    EVMC_EXPERIMENTAL,
-
-    /** The maximum EVM revision supported. */
-    EVMC_MAX_REVISION = EVMC_EXPERIMENTAL,
-
-    /**
-     * The latest known EVM revision with finalized specification.
-     *
-     * This is handy for EVM tools to always use the latest revision available.
-     */
-    EVMC_LATEST_STABLE_REVISION = EVMC_OSAKA
-};
-
-
-/**
  * Executes the given code using the input from the message.
  *
  * This function MAY be invoked multiple times for a single VM instance.
@@ -1052,7 +919,7 @@ typedef struct evmc_result (*evmc_execute_fn)(struct evmc_vm* vm,
                                               evmone::VMContext& vm_ctx,
                                               const struct evmc_host_interface* host,
                                               struct evmc_host_context* context,
-                                              enum evmc_revision rev,
+                                              evmone::Revision rev,
                                               const struct evmc_message* msg,
                                               uint8_t const* code,
                                               size_t code_size);

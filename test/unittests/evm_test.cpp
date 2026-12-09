@@ -672,8 +672,7 @@ TEST_P(evm, undefined_instructions)
             if (evmone::instr::gas_costs[r][opcode] != evmone::instr::undefined)
                 continue;
 
-            const auto res =
-                vm.execute(*vm_ctx, host, to_evmc_revision(r), {}, &opcode, sizeof(opcode));
+            const auto res = vm.execute(*vm_ctx, host, r, {}, &opcode, sizeof(opcode));
             EXPECT_EQ(res.status_code, EVMC_UNDEFINED_INSTRUCTION)
                 << " for opcode " << hex(opcode) << " on revision " << r;
         }
@@ -715,8 +714,7 @@ TEST_P(evm, abort)
     {
         const auto r = static_cast<Revision>(i);
         const auto opcode = uint8_t{0xfe};
-        const auto res =
-            vm.execute(*vm_ctx, host, to_evmc_revision(r), {}, &opcode, sizeof(opcode));
+        const auto res = vm.execute(*vm_ctx, host, r, {}, &opcode, sizeof(opcode));
         EXPECT_EQ(res.status_code, EVMC_INVALID_INSTRUCTION);
     }
 }

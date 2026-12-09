@@ -434,7 +434,7 @@ public:
 
     /// Record an account access.
     ///
-    /// This method is required by EIP-2929 introduced in ::EVMC_BERLIN. It will record the account
+    /// This method is required by EIP-2929 introduced in Berlin. It will record the account
     /// access in MockedHost::recorded_account_accesses and return previous access status.
     /// This methods returns ::EVMC_ACCESS_WARM for known addresses of precompiles.
     /// The EIP-2929 specifies that evmc_message::sender and evmc_message::recipient are always
@@ -467,7 +467,7 @@ public:
 
     /// Access the account's storage value at the given key.
     ///
-    /// This method is required by EIP-2929 introduced in ::EVMC_BERLIN. In records
+    /// This method is required by EIP-2929 introduced in Berlin. In records
     /// that the given account's storage key has been access and returns the
     /// previous access status. To mock storage access list (EIP-2930), you can
     /// pre-init account's storage values with the ::EVMC_ACCESS_WARM flag:

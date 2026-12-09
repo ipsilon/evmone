@@ -100,7 +100,7 @@ evmc::Result execute_system_call(State& state, const BlockInfo& block,
 
     const Transaction empty_tx{};
     Host host{rev, vm, vm_ctx, state, block, block_hashes, empty_tx};
-    return vm.execute(vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
+    return vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
 }
 }  // namespace
 

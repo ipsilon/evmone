@@ -21,9 +21,8 @@ constexpr auto create_address = 0xc9ea7ed000000000000000000000000000000001_addre
 /// The gas limit for contract creation.
 constexpr auto create_gas = 10'000'000;
 
-auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, evmc_revision rev,
-    const evmc_message& msg, bytes_view code, int64_t expected_gas_left, bytes_view expected_output,
-    std::ostream& out)
+auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, Revision rev, const evmc_message& msg,
+    bytes_view code, int64_t expected_gas_left, bytes_view expected_output, std::ostream& out)
 {
     {
         using clock = std::chrono::steady_clock;
@@ -62,7 +61,6 @@ int run(VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code, b
     out << (create ? "Creating and executing on " : "Executing on ") << rev << " with " << gas
         << " gas limit\n";
 
-    const auto evmc_rev = to_evmc_revision(rev);
     MockedHost host;
 
     evmc_message msg{};
@@ -79,7 +77,7 @@ int run(VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code, b
         create_msg.gas = create_gas;
 
         const auto create_result =
-            vm.execute(vm_ctx, host, evmc_rev, create_msg, code.data(), code.size());
+            vm.execute(vm_ctx, host, rev, create_msg, code.data(), code.size());
         if (create_result.status_code != EVMC_SUCCESS)
         {
             out << "Contract creation failed: " << create_result.status_code << "\n";
@@ -94,12 +92,12 @@ int run(VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code, b
     }
     out << "\n";
 
-    const auto result = vm.execute(vm_ctx, host, evmc_rev, msg, exec_code.data(), exec_code.size());
+    const auto result = vm.execute(vm_ctx, host, rev, msg, exec_code.data(), exec_code.size());
     // The benchmark executions with the same VM context overwrite the output.
     const bytes output{result.output_data, result.output_size};
 
     if (bench)
-        tooling::bench(host, vm, vm_ctx, evmc_rev, msg, exec_code, result.gas_left, output, out);
+        tooling::bench(host, vm, vm_ctx, rev, msg, exec_code, result.gas_left, output, out);
 
     const auto gas_used = msg.gas - result.gas_left;
     out << "Result:   " << result.status_code << "\nGas used: " << gas_used << "\n";

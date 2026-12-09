@@ -19,6 +19,6 @@ EVMC_EXPORT evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& ho
 
 /// EVMC-compatible execute() function.
 evmc_result execute(evmc_vm* vm, VMContext& vm_ctx, const evmc_host_interface* host,
-    evmc_host_context* ctx, evmc_revision rev, const evmc_message* msg, const uint8_t* code,
+    evmc_host_context* ctx, Revision rev, const evmc_message* msg, const uint8_t* code,
     size_t code_size) noexcept;
 }  // namespace evmone::advanced

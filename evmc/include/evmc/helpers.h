@@ -81,7 +81,7 @@ static inline struct evmc_result evmc_execute(struct evmc_vm* vm,
                                               evmone::VMContext& vm_ctx,
                                               const struct evmc_host_interface* host,
                                               struct evmc_host_context* context,
-                                              enum evmc_revision rev,
+                                              evmone::Revision rev,
                                               const struct evmc_message* msg,
                                               uint8_t const* code,
                                               size_t code_size)
@@ -136,47 +136,6 @@ static inline const char* evmc_status_code_to_string(enum evmc_status_code statu
         return "rejected";
     case EVMC_OUT_OF_MEMORY:
         return "out of memory";
-    }
-    return "<unknown>";
-}
-
-/** Returns the name of the ::evmc_revision. */
-static inline const char* evmc_revision_to_string(enum evmc_revision rev)
-{
-    switch (rev)
-    {
-    case EVMC_FRONTIER:
-        return "Frontier";
-    case EVMC_HOMESTEAD:
-        return "Homestead";
-    case EVMC_TANGERINE_WHISTLE:
-        return "TangerineWhistle";
-    case EVMC_SPURIOUS_DRAGON:
-        return "SpuriousDragon";
-    case EVMC_BYZANTIUM:
-        return "Byzantium";
-    case EVMC_PETERSBURG:
-        return "Petersburg";
-    case EVMC_ISTANBUL:
-        return "Istanbul";
-    case EVMC_BERLIN:
-        return "Berlin";
-    case EVMC_LONDON:
-        return "London";
-    case EVMC_PARIS:
-        return "Paris";
-    case EVMC_SHANGHAI:
-        return "Shanghai";
-    case EVMC_CANCUN:
-        return "Cancun";
-    case EVMC_PRAGUE:
-        return "Prague";
-    case EVMC_OSAKA:
-        return "Osaka";
-    case EVMC_AMSTERDAM:
-        return "Amsterdam";
-    case EVMC_EXPERIMENTAL:
-        return "Experimental";
     }
     return "<unknown>";
 }
