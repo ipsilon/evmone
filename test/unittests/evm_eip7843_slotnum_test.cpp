@@ -11,7 +11,7 @@ using namespace evmone::test;
 
 TEST_P(evm, slotnum_values)
 {
-    rev = EVMC_AMSTERDAM;
+    rev = Revision::AMSTERDAM;
     for (const auto slot_number : {0ull, 0x123456789abcdef0ull, 0xffffffffffffffffull})
     {
         host.tx_context.block_slot_number = slot_number;
@@ -23,7 +23,7 @@ TEST_P(evm, slotnum_values)
 
 TEST_P(evm, slotnum_gas_cost)
 {
-    rev = EVMC_AMSTERDAM;
+    rev = Revision::AMSTERDAM;
     host.tx_context.block_slot_number = 1;
     execute(bytecode{} + OP_SLOTNUM);
     EXPECT_STATUS(EVMC_SUCCESS);
@@ -33,7 +33,7 @@ TEST_P(evm, slotnum_gas_cost)
 TEST_P(evm, slotnum_undefined_before_amsterdam)
 {
     // SLOTNUM (opcode 0x4b) is introduced in Amsterdam; undefined in earlier forks.
-    for (const auto r : {EVMC_FRONTIER, EVMC_OSAKA})
+    for (const auto r : {Revision::FRONTIER, Revision::OSAKA})
     {
         rev = r;
         execute(bytecode{} + OP_SLOTNUM);

@@ -47,13 +47,14 @@ protected:
     void TearDown() override { vm.remove_tracers(); }
 
     std::string trace(
-        bytes_view code, int32_t depth = 0, uint32_t flags = 0, evmc_revision rev = EVMC_BERLIN)
+        bytes_view code, int32_t depth = 0, uint32_t flags = 0, Revision rev = Revision::BERLIN)
     {
         evmc_message msg{};
         msg.depth = depth;
         msg.flags = flags;
         msg.gas = 1000000;
-        m_baseline_vm.execute(*m_vm_ctx, host, rev, msg, code.data(), code.size());
+        m_baseline_vm.execute(
+            *m_vm_ctx, host, to_evmc_revision(rev), msg, code.data(), code.size());
         auto result = trace_stream.str();
         trace_stream.str({});
         return result;
@@ -332,7 +333,7 @@ TEST_F(tracing, trace_create_instruction)
     host.call_result.output_data = result_data.data();
     host.call_result.output_size = result_data.size();
 
-    EXPECT_EQ(trace(code, 0, 0, EVMC_BERLIN), R"(
+    EXPECT_EQ(trace(code, 0, 0, Revision::BERLIN), R"(
 {"pc":0,"op":96,"gas":"0xf4240","gasCost":"0x3","memSize":0,"stack":[],"depth":1,"refund":0,"opName":"PUSH1"}
 {"pc":2,"op":96,"gas":"0xf423d","gasCost":"0x3","memSize":0,"stack":["0xa"],"depth":1,"refund":0,"opName":"PUSH1"}
 {"pc":4,"op":96,"gas":"0xf423a","gasCost":"0x3","memSize":0,"stack":["0xa","0x0"],"depth":1,"refund":0,"opName":"PUSH1"}

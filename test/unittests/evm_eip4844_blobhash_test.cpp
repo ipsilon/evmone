@@ -12,14 +12,14 @@ using namespace evmone::test;
 
 TEST_P(evm, blobhash_undefined)
 {
-    rev = EVMC_SHANGHAI;
+    rev = Revision::SHANGHAI;
     execute(blobhash(0));
     EXPECT_STATUS(EVMC_UNDEFINED_INSTRUCTION);
 }
 
 TEST_P(evm, blobhash_empty)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
     execute(blobhash(0) + ret_top());
     EXPECT_OUTPUT_INT(0);
 
@@ -33,7 +33,7 @@ TEST_P(evm, blobhash_empty)
 
 TEST_P(evm, blobhash_one)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
 
     const std::array blob_hashes{
         0x01feeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeed_bytes32};
@@ -55,7 +55,7 @@ TEST_P(evm, blobhash_one)
 
 TEST_P(evm, blobhash_two)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
 
     const std::array blob_hashes{
         0x0100000000000000000000000000000000000000000000000000000000000001_bytes32,
@@ -81,7 +81,7 @@ TEST_P(evm, blobhash_two)
 
 TEST_P(evm, blobhash_invalid_hash_version)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
 
     // The BLOBHASH instruction does not care about the hash version,
     // it will return whatever is in the array.

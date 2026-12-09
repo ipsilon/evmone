@@ -25,6 +25,7 @@ using evmc::bytes_view;
 using evmc::from_hex;
 using evmc::from_spaced_hex;
 using evmc::hex;
+using evmone::Revision;
 
 /// The EVM revision schedule based on timestamps.
 struct RevisionSchedule

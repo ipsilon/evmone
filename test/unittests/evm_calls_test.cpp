@@ -57,7 +57,7 @@ TEST_P(evm, delegatecall_static)
 
 TEST_P(evm, delegatecall_oog_depth_limit)
 {
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     msg.depth = 1024;
     const auto code = bytecode{} + delegatecall(0).gas(16) + ret_top();
 
@@ -96,21 +96,22 @@ TEST_P(evm, create)
 TEST_P(evm, create_gas)
 {
     size_t c = 0;
-    for (const auto r : {EVMC_HOMESTEAD, EVMC_TANGERINE_WHISTLE})
+    for (const auto r : {Revision::HOMESTEAD, Revision::TANGERINE_WHISTLE})
     {
         ++c;
         rev = r;
         execute(50000, create());
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-        EXPECT_EQ(gas_used, rev == EVMC_HOMESTEAD ? 50000 : 49719) << rev;
+        EXPECT_EQ(gas_used, rev == Revision::HOMESTEAD ? 50000 : 49719) << rev;
         ASSERT_EQ(host.recorded_calls.size(), c);
-        EXPECT_EQ(host.recorded_calls.back().gas, rev == EVMC_HOMESTEAD ? 17991 : 17710) << rev;
+        EXPECT_EQ(host.recorded_calls.back().gas, rev == Revision::HOMESTEAD ? 17991 : 17710)
+            << rev;
     }
 }
 
 TEST_P(evm, create2)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     auto& account = host.accounts[msg.recipient];
     account.set_balance(1);
 
@@ -138,7 +139,7 @@ TEST_P(evm, create2)
 
 TEST_P(evm, create2_salt_cost)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     const auto code = create2().input(0, 0x20);
 
     execute(32021, code);
@@ -156,7 +157,7 @@ TEST_P(evm, create2_salt_cost)
 
 TEST_P(evm, create_balance_too_low)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     host.accounts[msg.recipient].set_balance(1);
     for (const auto op : {OP_CREATE, OP_CREATE2})
     {
@@ -169,7 +170,7 @@ TEST_P(evm, create_balance_too_low)
 
 TEST_P(evm, create_failure)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     for (const auto op : {OP_CREATE, OP_CREATE2})
     {
         const auto computed_addr = op == OP_CREATE ?
@@ -269,7 +270,7 @@ TEST_P(evm, call_with_value_depth_limit)
 
 TEST_P(evm, call_depth_limit)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     msg.depth = 1024;
 
     for (const auto op :
@@ -316,7 +317,7 @@ TEST_P(evm, call_output)
 
 TEST_P(evm, call_high_gas)
 {
-    rev = EVMC_HOMESTEAD;
+    rev = Revision::HOMESTEAD;
     host.accounts[0xaa_address] = {};
 
     for (const auto call_opcode : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL})
@@ -356,7 +357,7 @@ TEST_P(evm, call_new_account_creation_cost)
     msg.recipient = msg_dst;
 
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     host.accounts[msg.recipient].set_balance(0);
     execute(code, "00"_hex);
     EXPECT_GAS_USED(EVMC_SUCCESS, 25000 + 739);
@@ -370,7 +371,7 @@ TEST_P(evm, call_new_account_creation_cost)
     host.recorded_account_accesses.clear();
     host.recorded_calls.clear();
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     host.accounts[msg.recipient].set_balance(1);
     execute(code, "0000000000000000000000000000000000000000000000000000000000000001"_hex);
     EXPECT_GAS_USED(EVMC_SUCCESS, 25000 + 9000 + 739);
@@ -388,7 +389,7 @@ TEST_P(evm, call_new_account_creation_cost)
     host.recorded_account_accesses.clear();
     host.recorded_calls.clear();
 
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     host.accounts[msg.recipient].set_balance(0);
     execute(code, "00"_hex);
     EXPECT_GAS_USED(EVMC_SUCCESS, 739);
@@ -404,7 +405,7 @@ TEST_P(evm, call_new_account_creation_cost)
     host.recorded_account_accesses.clear();
     host.recorded_calls.clear();
 
-    rev = EVMC_SPURIOUS_DRAGON;
+    rev = Revision::SPURIOUS_DRAGON;
     host.accounts[msg.recipient].set_balance(1);
     execute(code, "0000000000000000000000000000000000000000000000000000000000000001"_hex);
     EXPECT_GAS_USED(EVMC_SUCCESS, 25000 + 9000 + 739);
@@ -571,7 +572,7 @@ TEST_P(evm, call_oog_after_depth_check)
         EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
     }
 
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     const auto code = 7 * push(0) + OP_CALL + OP_SELFDESTRUCT;
     execute(721, code);
     EXPECT_EQ(result.status_code, EVMC_OUT_OF_GAS);
@@ -644,7 +645,7 @@ TEST_P(evm, call_value)
 
 TEST_P(evm, create_oog_after)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     for (const auto op : {OP_CREATE, OP_CREATE2})
     {
         const auto code = 4 * push(0) + op + OP_SELFDESTRUCT;
@@ -759,7 +760,7 @@ TEST_P(evm, returndatacopy_outofrange_highbits)
 
 TEST_P(evm, call_gas_refund_propagation)
 {
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     host.accounts[msg.recipient].set_balance(1);
     host.call_result.status_code = EVMC_SUCCESS;
     host.call_result.gas_refund = 1;
@@ -776,7 +777,7 @@ TEST_P(evm, call_gas_refund_propagation)
 
 TEST_P(evm, call_gas_refund_aggregation_different_calls)
 {
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     host.accounts[msg.recipient].set_balance(1);
     host.call_result.status_code = EVMC_SUCCESS;
     host.call_result.gas_refund = 1;
@@ -791,7 +792,7 @@ TEST_P(evm, call_gas_refund_aggregation_different_calls)
 
 TEST_P(evm, call_gas_refund_aggregation_same_calls)
 {
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
     // The first CREATE pushes its address, which the second CREATE then pops as its value argument,
     // the balance must cover it.
     host.accounts[msg.recipient].balance =
@@ -811,7 +812,7 @@ TEST_P(evm, call_gas_refund_aggregation_same_calls)
 
 TEST_P(evm, call_delegated_account)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
     constexpr auto callee = 0xca11ee_address;
     constexpr auto delegate = 0xde1e_address;
     const auto magic = bytes{0xef, 0x01, 0x00};
@@ -862,7 +863,8 @@ TEST_P(evm, vm_context_isolation)
     // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
     const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
     msg.gas = 100'000;
-    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+    result =
+        vm.execute(*vm_ctx, reentrant_host, to_evmc_revision(rev), msg, code.data(), code.size());
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
@@ -894,7 +896,8 @@ TEST_P(evm, vm_context_nested_call)
     // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
     const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
     msg.gas = 100'000;
-    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+    result =
+        vm.execute(*vm_ctx, reentrant_host, to_evmc_revision(rev), msg, code.data(), code.size());
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);

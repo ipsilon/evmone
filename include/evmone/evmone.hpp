@@ -145,6 +145,9 @@ enum class Revision : uint32_t
 
     /// The last revision.
     MAX = EXPERIMENTAL,
+
+    /// The latest revision with finalized specification.
+    LATEST_STABLE = OSAKA,
 };
 
 class VMContext;

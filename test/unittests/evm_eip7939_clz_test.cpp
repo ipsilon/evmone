@@ -12,7 +12,7 @@ using namespace evmone::test;
 
 TEST_P(evm, clz_pre_osaka)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
     const auto code = bytecode{OP_CLZ};
 
     execute(code);
@@ -21,14 +21,14 @@ TEST_P(evm, clz_pre_osaka)
 
 TEST_P(evm, clz_gas)
 {
-    rev = EVMC_OSAKA;
+    rev = Revision::OSAKA;
     execute(bytecode{} + OP_PUSH0 + OP_CLZ);
     EXPECT_GAS_USED(EVMC_SUCCESS, 2 + 5);
 }
 
 TEST_P(evm, clz_osaka)
 {
-    rev = EVMC_OSAKA;
+    rev = Revision::OSAKA;
     const std::vector<std::pair<bytecode, intx::uint256>> cases{
         {0, 256},
         {1, 255},
@@ -50,7 +50,7 @@ TEST_P(evm, clz_osaka)
 
 TEST_P(evm, clz_stack_underflow)
 {
-    rev = EVMC_OSAKA;
+    rev = Revision::OSAKA;
     execute(OP_CLZ);
     EXPECT_STATUS(EVMC_STACK_UNDERFLOW);
 }
