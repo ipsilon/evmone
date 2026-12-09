@@ -61,13 +61,7 @@ struct ExtFieldElem
     constexpr ValueT& operator[](size_t i) noexcept { return coeffs[i]; }
     constexpr const ValueT& operator[](size_t i) const noexcept { return coeffs[i]; }
 
-    /// Returns the I-th coefficient, for the structured bindings, e.g. auto& [a0, a1] = a.
-    template <size_t I>
-    constexpr ValueT& get() noexcept
-    {
-        return std::get<I>(coeffs);
-    }
-
+    /// Returns the I-th coefficient, for the structured bindings, e.g. const auto& [a0, a1] = a.
     template <size_t I>
     constexpr const ValueT& get() const noexcept
     {
