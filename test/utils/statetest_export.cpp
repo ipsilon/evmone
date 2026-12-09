@@ -7,23 +7,6 @@
 
 namespace evmone::test
 {
-namespace
-{
-/// Converts EVM revision to the fork name commonly used in tests.
-std::string_view to_test_fork_name(Revision rev) noexcept
-{
-    switch (rev)
-    {
-    case Revision::TANGERINE_WHISTLE:
-        return "EIP150";
-    case Revision::SPURIOUS_DRAGON:
-        return "EIP158";
-    default:
-        return to_string(rev);
-    }
-}
-}  // namespace
-
 json::json to_json(const TestState& state)
 {
     json::json j = json::json::object();
@@ -170,7 +153,7 @@ json::json to_state_test(std::string_view test_name, const state::BlockInfo& blo
     }
 
 
-    auto& jpost = jt["post"][to_test_fork_name(rev)][0];
+    auto& jpost = jt["post"][to_string(rev)][0];
     jpost["indexes"] = {{"data", 0}, {"gas", 0}, {"value", 0}};
     jpost["hash"] = hex0x(mpt_hash(post));
 
