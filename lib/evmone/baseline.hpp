@@ -12,7 +12,6 @@ namespace evmone
 {
 using evmc::bytes_view;
 class ExecutionState;
-class VM;
 
 namespace baseline
 {

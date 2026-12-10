@@ -55,8 +55,8 @@ auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, Revision rev, cons
 }
 }  // namespace
 
-int run(VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code, bytes_view input,
-    bool create, bool bench, std::ostream& out)
+int run(evmc::VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code,
+    bytes_view input, bool create, bool bench, std::ostream& out)
 {
     out << (create ? "Creating and executing on " : "Executing on ") << rev << " with " << gas
         << " gas limit\n";

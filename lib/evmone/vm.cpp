@@ -19,7 +19,7 @@ namespace
 void destroy(evmc_vm* vm) noexcept
 {
     assert(vm != nullptr);
-    delete static_cast<VM*>(vm);
+    VMDeleter{}(static_cast<VM*>(vm));
 }
 
 evmc_set_option_result set_option(evmc_vm* c_vm, char const* c_name, char const* c_value) noexcept
@@ -78,11 +78,20 @@ VM::VM() noexcept
     }
 {}
 
+VMPtr create_vm() noexcept
+{
+    return VMPtr{new VM};
+}
+
+void VMDeleter::operator()(VM* vm) const noexcept
+{
+    delete vm;
+}
 }  // namespace evmone
 
 extern "C" {
 EVMC_EXPORT evmc_vm* evmc_create_evmone() noexcept
 {
-    return new evmone::VM{};
+    return evmone::create_vm().release();
 }
 }
