@@ -844,15 +844,15 @@ TEST_P(evm, vm_context_isolation)
     // with another VM context. This must not change the stack or memory of the first execution.
     struct ReentrantHost : evmc::MockedHost
     {
-        evmc::VM* vm = nullptr;
+        evmone::VM* vm = nullptr;
         evmone::VMContextPtr vm_ctx = evmone::create_vm_context();
         const bytecode code = ret(0xfe);  // Writes 0xfe to the bottom of the stack and to memory.
         evmc::Result result;
 
         evmc::Result call(const evmc_message& call_msg) noexcept override
         {
-            result = vm->execute(
-                *vm_ctx, *this, Revision::BYZANTIUM, {.gas = 100'000}, code.data(), code.size());
+            result =
+                evmone::execute(*vm, *vm_ctx, *this, Revision::BYZANTIUM, {.gas = 100'000}, code);
             return MockedHost::call(call_msg);
         }
     };
@@ -863,7 +863,7 @@ TEST_P(evm, vm_context_isolation)
     // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
     const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
     msg.gas = 100'000;
-    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+    result = evmone::execute(vm, *vm_ctx, reentrant_host, rev, msg, code);
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
@@ -875,15 +875,15 @@ TEST_P(evm, vm_context_nested_call)
     // at the depth of the CALL. This must not change the stack or memory of the first execution.
     struct ReentrantHost : evmc::MockedHost
     {
-        evmc::VM* vm = nullptr;
+        evmone::VM* vm = nullptr;
         evmone::VMContext* vm_ctx = nullptr;
         const bytecode code = ret(0xfe);  // Writes 0xfe to the bottom of the stack and to memory.
         evmc::Result result;
 
         evmc::Result call(const evmc_message& call_msg) noexcept override
         {
-            result = vm->execute(*vm_ctx, *this, Revision::BYZANTIUM,
-                {.depth = call_msg.depth, .gas = 100'000}, code.data(), code.size());
+            result = evmone::execute(*vm, *vm_ctx, *this, Revision::BYZANTIUM,
+                {.depth = call_msg.depth, .gas = 100'000}, code);
             return MockedHost::call(call_msg);
         }
     };
@@ -895,7 +895,7 @@ TEST_P(evm, vm_context_nested_call)
     // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
     const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
     msg.gas = 100'000;
-    result = vm.execute(*vm_ctx, reentrant_host, rev, msg, code.data(), code.size());
+    result = evmone::execute(vm, *vm_ctx, reentrant_host, rev, msg, code);
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);

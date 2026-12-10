@@ -8,7 +8,6 @@
 #include <evmc/hex.hpp>
 
 #include <functional>
-#include <initializer_list>
 #include <ostream>
 #include <string_view>
 #include <utility>
@@ -588,108 +587,6 @@ public:
         return static_cast<DerivedClass*>(h);
     }
 };
-
-
-/// @copybrief evmc_vm
-///
-/// This is a RAII wrapper for evmc_vm, and object of this type
-/// automatically destroys the VM instance.
-class VM
-{
-public:
-    VM() noexcept = default;
-
-    /// Converting constructor from evmc_vm.
-    explicit VM(evmc_vm* vm) noexcept : m_instance{vm} {}
-
-    /// Destructor responsible for automatically destroying the VM instance.
-    ~VM() noexcept
-    {
-        if (m_instance != nullptr)
-            m_instance->destroy(m_instance);
-    }
-
-    VM(const VM&) = delete;
-    VM& operator=(const VM&) = delete;
-
-    /// Move constructor.
-    VM(VM&& other) noexcept : m_instance{other.m_instance} { other.m_instance = nullptr; }
-
-    /// Move assignment operator.
-    VM& operator=(VM&& other) noexcept
-    {
-        this->~VM();
-        m_instance = other.m_instance;
-        other.m_instance = nullptr;
-        return *this;
-    }
-
-    /// The constructor that captures a VM instance and configures the instance
-    /// with the provided list of options.
-    inline VM(evmc_vm* vm,
-              std::initializer_list<std::pair<const char*, const char*>> options) noexcept;
-
-    /// Checks if contains a valid pointer to the VM instance.
-    explicit operator bool() const noexcept { return m_instance != nullptr; }
-
-    /// Checks whenever the VM instance is ABI compatible with the current EVMC API.
-    bool is_abi_compatible() const noexcept { return m_instance->abi_version == EVMC_ABI_VERSION; }
-
-    /// @copydoc evmc_vm::name
-    char const* name() const noexcept { return m_instance->name; }
-
-    /// @copydoc evmc_vm::version
-    char const* version() const noexcept { return m_instance->version; }
-
-    /// @copydoc evmc_set_option()
-    evmc_set_option_result set_option(const char name[], const char value[]) noexcept
-    {
-        return evmc_set_option(m_instance, name, value);
-    }
-
-    /// @copydoc evmc_execute()
-    Result execute(evmone::VMContext& vm_ctx,
-                   const evmc_host_interface& host,
-                   evmc_host_context* ctx,
-                   evmone::Revision rev,
-                   const evmc_message& msg,
-                   const uint8_t* code,
-                   size_t code_size) noexcept
-    {
-        return Result{
-            m_instance->execute(m_instance, vm_ctx, &host, ctx, rev, &msg, code, code_size)};
-    }
-
-    /// Convenient variant of the VM::execute() that takes reference to evmc::Host class.
-    Result execute(evmone::VMContext& vm_ctx,
-                   Host& host,
-                   evmone::Revision rev,
-                   const evmc_message& msg,
-                   const uint8_t* code,
-                   size_t code_size) noexcept
-    {
-        return execute(vm_ctx, Host::get_interface(), host.to_context(), rev, msg, code, code_size);
-    }
-
-    /// Returns the pointer to C EVMC struct representing the VM.
-    ///
-    /// Gives access to the C EVMC VM struct to allow advanced interaction with the VM not supported
-    /// by the C++ interface. Use as the last resort.
-    /// This object still owns the VM after returning the pointer. The returned pointer MAY be null.
-    evmc_vm* get_raw_pointer() const noexcept { return m_instance; }
-
-private:
-    evmc_vm* m_instance = nullptr;
-};
-
-inline VM::VM(evmc_vm* vm,
-              std::initializer_list<std::pair<const char*, const char*>> options) noexcept
-  : m_instance{vm}
-{
-    // This constructor is implemented outside of the class definition to workaround a doxygen bug.
-    for (const auto& option : options)
-        set_option(option.first, option.second);
-}
 
 
 namespace internal

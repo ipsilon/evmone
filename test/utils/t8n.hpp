@@ -4,6 +4,7 @@
 #pragma once
 
 #include <evmc/evmc.hpp>
+#include <evmone/evmone.hpp>
 #include <functional>
 #include <iosfwd>
 #include <optional>
@@ -48,5 +49,5 @@ struct T8NArgs
 ///
 /// @param vm    The VM instance. The command may modify/overwrite its config (depends on args).
 /// @param args  The command arguments.
-void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args);
+void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args);
 }  // namespace evmone::tooling

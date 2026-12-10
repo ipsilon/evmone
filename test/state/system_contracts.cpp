@@ -7,6 +7,7 @@
 #include "host.hpp"
 #include "state_view.hpp"
 #include <evmone/constants.hpp>
+#include <evmone/vm.hpp>
 
 namespace evmone::state
 {
@@ -85,8 +86,8 @@ static_assert(std::ranges::is_sorted(REQUESTS_SYSTEM_CONTRACTS, by_rev),
 
 
 evmc::Result execute_system_call(State& state, const BlockInfo& block,
-    const BlockHashes& block_hashes, Revision rev, evmc::VM& vm, VMContext& vm_ctx,
-    const address& addr, bytes_view code, bytes_view input)
+    const BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx, const address& addr,
+    bytes_view code, bytes_view input)
 {
     const evmc_message msg{
         .kind = EVMC_CALL,
@@ -100,12 +101,12 @@ evmc::Result execute_system_call(State& state, const BlockInfo& block,
 
     const Transaction empty_tx{};
     Host host{rev, vm, vm_ctx, state, block, block_hashes, empty_tx};
-    return vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
+    return evmone::execute(vm, vm_ctx, host, rev, msg, code);
 }
 }  // namespace
 
 StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& block,
-    const BlockHashes& block_hashes, Revision rev, evmc::VM& vm, VMContext& vm_ctx)
+    const BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx)
 {
     State state{state_view};
     for (const auto& [since, addr, get_input] : STORAGE_SYSTEM_CONTRACTS)
@@ -132,7 +133,7 @@ StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& 
 }
 
 std::variant<RequestsResult, std::error_code> system_call_block_end(const StateView& state_view,
-    const BlockInfo& block, const BlockHashes& block_hashes, Revision rev, evmc::VM& vm,
+    const BlockInfo& block, const BlockHashes& block_hashes, Revision rev, VM& vm,
     VMContext& vm_ctx)
 {
     State state{state_view};

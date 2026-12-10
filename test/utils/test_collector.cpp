@@ -48,7 +48,7 @@ void ignore_test_files(
 }
 
 void collect_tests(std::vector<TestCase>& cases, const fs::path& root, const RunOptions& options,
-    evmc::VM& vm, VMContext& vm_ctx)
+    VM& vm, VMContext& vm_ctx)
 {
     // A file named directly is its own collection; the ignored paths are relative to the
     // directory holding it, as they are to a directory named directly.
@@ -66,8 +66,8 @@ void collect_tests(std::vector<TestCase>& cases, const fs::path& root, const Run
     }
 }
 
-int test(evmc::VM& vm, VMContext& vm_ctx, std::span<const fs::path> roots,
-    const RunOptions& options, std::ostream& out)
+int test(VM& vm, VMContext& vm_ctx, std::span<const fs::path> roots, const RunOptions& options,
+    std::ostream& out)
 {
     std::vector<TestCase> cases;
     for (const auto& root : roots)

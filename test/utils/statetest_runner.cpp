@@ -12,7 +12,7 @@
 
 namespace evmone::test
 {
-void run_state_test(const StateTransitionTest& test, evmc::VM& vm, VMContext& vm_ctx,
+void run_state_test(const StateTransitionTest& test, VM& vm, VMContext& vm_ctx,
     const StateTestOptions& options, TestReport& report)
 {
     report.start_case(test.name);

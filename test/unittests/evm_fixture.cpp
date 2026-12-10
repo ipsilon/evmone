@@ -3,17 +3,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "evm_fixture.hpp"
-#include <evmone/evmone.h>
 
 namespace evmone::test
 {
 namespace
 {
-evmc::VM advanced_vm;
-evmc::VM baseline_vm;
-evmc::VM bnocgoto_vm;
+VMPtr advanced_vm;
+VMPtr baseline_vm;
+VMPtr bnocgoto_vm;
 
-const char* print_vm_name(const testing::TestParamInfo<evmc::VM*>& info) noexcept
+const char* print_vm_name(const testing::TestParamInfo<VMPtr*>& info) noexcept
 {
     if (info.param == &advanced_vm)
         return "advanced";
@@ -30,9 +29,11 @@ INSTANTIATE_TEST_SUITE_P(
 
 void evm::SetUpTestSuite()
 {
-    advanced_vm = evmc::VM{evmc_create_evmone(), {{"advanced", ""}}};
-    baseline_vm = evmc::VM{evmc_create_evmone()};
-    bnocgoto_vm = evmc::VM{evmc_create_evmone(), {{"cgoto", "no"}}};
+    advanced_vm = create_vm();
+    advanced_vm->set_option(advanced_vm.get(), "advanced", "");
+    baseline_vm = create_vm();
+    bnocgoto_vm = create_vm();
+    bnocgoto_vm->set_option(bnocgoto_vm.get(), "cgoto", "no");
     vm_ctx = create_vm_context();
 }
 

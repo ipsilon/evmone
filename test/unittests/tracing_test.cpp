@@ -5,7 +5,6 @@
 #include "test/utils/bytecode.hpp"
 #include <evmc/evmc.hpp>
 #include <evmc/mocked_host.hpp>
-#include <evmone/evmone.h>
 #include <evmone/evmone.hpp>
 #include <evmone/instructions_traits.hpp>
 #include <evmone/tracing.hpp>
@@ -20,7 +19,7 @@ namespace
 class tracing : public Test
 {
 private:
-    static inline evmc::VM m_baseline_vm;
+    static inline evmone::VMPtr m_baseline_vm;
     static inline evmone::VMContextPtr m_vm_ctx;
 
 protected:
@@ -31,7 +30,7 @@ protected:
 
     static void SetUpTestSuite()
     {
-        m_baseline_vm = evmc::VM{evmc_create_evmone()};
+        m_baseline_vm = evmone::create_vm();
         m_vm_ctx = evmone::create_vm_context();
     }
 
@@ -41,7 +40,7 @@ protected:
         m_vm_ctx = {};
     }
 
-    tracing() : vm{*static_cast<evmone::VM*>(m_baseline_vm.get_raw_pointer())} {}
+    tracing() : vm{*m_baseline_vm} {}
 
     // The tracers refer to this test, and the next test starts without tracers.
     void TearDown() override { vm.remove_tracers(); }
@@ -53,7 +52,7 @@ protected:
         msg.depth = depth;
         msg.flags = flags;
         msg.gas = 1000000;
-        m_baseline_vm.execute(*m_vm_ctx, host, rev, msg, code.data(), code.size());
+        evmone::execute(vm, *m_vm_ctx, host, rev, msg, code);
         auto result = trace_stream.str();
         trace_stream.str({});
         return result;
@@ -115,8 +114,8 @@ protected:
 
 TEST_F(tracing, no_tracer)
 {
-    const evmc::VM new_vm{evmc_create_evmone()};
-    EXPECT_EQ(static_cast<evmone::VM*>(new_vm.get_raw_pointer())->get_tracer(), nullptr);
+    const auto new_vm = evmone::create_vm();
+    EXPECT_EQ(new_vm->get_tracer(), nullptr);
 }
 
 TEST_F(tracing, one_tracer)

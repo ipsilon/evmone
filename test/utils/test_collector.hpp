@@ -24,10 +24,10 @@ void ignore_test_files(std::vector<std::filesystem::path>& files, const std::fil
 /// is not a directory. The tests hold @p options, @p vm and @p vm_ctx by reference, so they
 /// must outlive them.
 void collect_tests(std::vector<TestCase>& cases, const std::filesystem::path& root,
-    const RunOptions& options, evmc::VM& vm, VMContext& vm_ctx);
+    const RunOptions& options, VM& vm, VMContext& vm_ctx);
 
 /// Runs the Ethereum tests collected under every path in @p roots, reporting to @p out.
 /// Returns the process exit code.
-[[nodiscard]] int test(evmc::VM& vm, VMContext& vm_ctx,
-    std::span<const std::filesystem::path> roots, const RunOptions& options, std::ostream& out);
+[[nodiscard]] int test(VM& vm, VMContext& vm_ctx, std::span<const std::filesystem::path> roots,
+    const RunOptions& options, std::ostream& out);
 }  // namespace evmone::test

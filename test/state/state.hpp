@@ -145,8 +145,8 @@ public:
 ///
 /// @return Transaction receipt with state diff.
 TransactionReceipt transition(const StateView& state, const BlockInfo& block,
-    const BlockHashes& block_hashes, const Transaction& tx, Revision rev, evmc::VM& vm,
-    VMContext& vm_ctx, const TransactionProperties& tx_props);
+    const BlockHashes& block_hashes, const Transaction& tx, Revision rev, VM& vm, VMContext& vm_ctx,
+    const TransactionProperties& tx_props);
 
 /// Validate a transaction.
 ///

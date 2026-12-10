@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "t8n.hpp"
+#include <evmone/vm.hpp>
 #include <nlohmann/json.hpp>
 #include <test/state/ethash_difficulty.hpp>
 #include <test/state/requests.hpp>
@@ -20,7 +21,7 @@ namespace evmone::tooling
 using JSON = nlohmann::json;
 using namespace evmone::test;
 
-void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
+void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args)
 {
     const auto rev = args.rev;
 
@@ -86,7 +87,7 @@ void t8n(evmc::VM& vm, VMContext& vm_ctx, const T8NArgs& args)
         const auto j_txs = JSON::parse(*args.txs);
 
         if (!args.opcode_count_file.empty())
-            vm.set_option("opcode.count", args.opcode_count_file.c_str());
+            vm.set_option(&vm, "opcode.count", args.opcode_count_file.c_str());
 
         j_result["receipts"] = JSON::array();
         j_result["rejected"] = JSON::array();

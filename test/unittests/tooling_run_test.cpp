@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "vm_fixture.hpp"
-#include <evmone/evmone.h>
 #include <gmock/gmock.h>
 #include <test/utils/bytecode.hpp>
 #include <test/utils/run.hpp>
@@ -20,7 +19,7 @@ TEST_F(tooling_run, execute)
 {
     const auto code = push(1);
     std::ostringstream out;
-    const auto rc = run(vm, *vm_ctx, Revision::OSAKA, 100, code, {}, false, false, out);
+    const auto rc = run(*vm, *vm_ctx, Revision::OSAKA, 100, code, {}, false, false, out);
     EXPECT_EQ(rc, 0);
     EXPECT_THAT(out.str(), HasSubstr("Executing"));
     EXPECT_THAT(out.str(), HasSubstr("Osaka"));
@@ -32,7 +31,7 @@ TEST_F(tooling_run, create)
 {
     const auto code = mstore(0, 0x5f) + ret(31, 1);
     std::ostringstream out;
-    const auto rc = run(vm, *vm_ctx, Revision::OSAKA, 100, code, {}, true, false, out);
+    const auto rc = run(*vm, *vm_ctx, Revision::OSAKA, 100, code, {}, true, false, out);
     EXPECT_EQ(rc, 0);
     EXPECT_THAT(out.str(), HasSubstr("Creating"));
     EXPECT_THAT(out.str(), HasSubstr("Osaka"));

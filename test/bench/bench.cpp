@@ -6,8 +6,6 @@
 #include "helpers.hpp"
 #include "synthetic_benchmarks.hpp"
 #include <benchmark/benchmark.h>
-#include <evmc/evmc.hpp>
-#include <evmone/evmone.h>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -19,7 +17,7 @@ using namespace benchmark;
 
 namespace evmone::test
 {
-std::map<std::string_view, evmc::VM> registered_vms;
+std::map<std::string_view, VMPtr> registered_vms;
 
 namespace
 {
@@ -102,15 +100,15 @@ std::vector<BenchmarkCase> load_benchmarks_from_dir(  // NOLINT(misc-no-recursio
 
 void register_benchmarks(std::span<const BenchmarkCase> benchmark_cases)
 {
-    evmc::VM* advanced_vm = nullptr;
-    evmc::VM* baseline_vm = nullptr;
-    evmc::VM* basel_cg_vm = nullptr;
+    VM* advanced_vm = nullptr;
+    VM* baseline_vm = nullptr;
+    VM* basel_cg_vm = nullptr;
     if (const auto it = registered_vms.find("advanced"); it != registered_vms.end())
-        advanced_vm = &it->second;
+        advanced_vm = it->second.get();
     if (const auto it = registered_vms.find("baseline"); it != registered_vms.end())
-        baseline_vm = &it->second;
+        baseline_vm = it->second.get();
     if (const auto it = registered_vms.find("bnocgoto"); it != registered_vms.end())
-        basel_cg_vm = &it->second;
+        basel_cg_vm = it->second.get();
 
     for (const auto& b : benchmark_cases)
     {
@@ -162,7 +160,7 @@ void register_benchmarks(std::span<const BenchmarkCase> benchmark_cases)
             {
                 const auto name = bench_name(std::string{vm_name} + "/total/" + case_name);
                 RegisterBenchmark(name, [&vm, &b, &input](State& state) {
-                    bench_evmc_execute(state, vm, b.code, input.input, input.expected_output);
+                    bench_evmc_execute(state, *vm, b.code, input.input, input.expected_output);
                 })->Unit(kMicrosecond);
             }
         }
@@ -250,9 +248,11 @@ int main(int argc, char** argv)
         if (ec != 0)
             return ec;
 
-        registered_vms["advanced"] = evmc::VM{evmc_create_evmone(), {{"advanced", ""}}};
-        registered_vms["baseline"] = evmc::VM{evmc_create_evmone()};
-        registered_vms["bnocgoto"] = evmc::VM{evmc_create_evmone(), {{"cgoto", "no"}}};
+        auto& advanced_vm = registered_vms["advanced"] = evmone::create_vm();
+        advanced_vm->set_option(advanced_vm.get(), "advanced", "");
+        registered_vms["baseline"] = evmone::create_vm();
+        auto& bnocgoto_vm = registered_vms["bnocgoto"] = evmone::create_vm();
+        bnocgoto_vm->set_option(bnocgoto_vm.get(), "cgoto", "no");
         register_benchmarks(benchmark_cases);
         register_synthetic_benchmarks();
         RunSpecifiedBenchmarks();

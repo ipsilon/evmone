@@ -69,7 +69,7 @@ struct TransitionResult
 /// Block-level validity is assumed, but individual transactions may be rejected.
 ///
 /// @param blob_gas_limit  The per-block blob-gas budget set by the protocol maximum.
-[[nodiscard]] TransitionResult apply_block(const TestState& state, evmc::VM& vm, VMContext& vm_ctx,
+[[nodiscard]] TransitionResult apply_block(const TestState& state, VM& vm, VMContext& vm_ctx,
     const state::BlockInfo& block, const state::BlockHashes& block_hashes,
     const std::vector<state::Transaction>& txs, Revision rev, int64_t blob_gas_limit,
     const BlockTransitionOptions& opts = {});

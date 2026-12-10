@@ -6,6 +6,7 @@
 #include "utils.hpp"
 #include <evmc/hex.hpp>
 #include <evmc/mocked_host.hpp>
+#include <evmone/vm.hpp>
 #include <chrono>
 #include <ostream>
 
@@ -21,7 +22,7 @@ constexpr auto create_address = 0xc9ea7ed000000000000000000000000000000001_addre
 /// The gas limit for contract creation.
 constexpr auto create_gas = 10'000'000;
 
-auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, Revision rev, const evmc_message& msg,
+auto bench(MockedHost& host, VM& vm, VMContext& vm_ctx, Revision rev, const evmc_message& msg,
     bytes_view code, int64_t expected_gas_left, bytes_view expected_output, std::ostream& out)
 {
     {
@@ -34,7 +35,7 @@ auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, Revision rev, cons
 
         // Probe run: execute once again the already warm code to estimate a single run time.
         const auto probe_start = clock::now();
-        const auto result = vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
+        const auto result = evmone::execute(vm, vm_ctx, host, rev, msg, code);
         const auto bench_start = clock::now();
         const auto probe_time = bench_start - probe_start;
 
@@ -46,7 +47,7 @@ auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, Revision rev, cons
         // Benchmark loop.
         const auto num_iterations = std::max(static_cast<int>(target_bench_time / probe_time), 1);
         for (int i = 0; i < num_iterations; ++i)
-            vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
+            evmone::execute(vm, vm_ctx, host, rev, msg, code);
         const auto bench_time = (clock::now() - bench_start) / num_iterations;
 
         out << "Time:     " << std::chrono::duration_cast<unit>(bench_time).count() << unit_name
@@ -55,8 +56,8 @@ auto bench(MockedHost& host, evmc::VM& vm, VMContext& vm_ctx, Revision rev, cons
 }
 }  // namespace
 
-int run(evmc::VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code,
-    bytes_view input, bool create, bool bench, std::ostream& out)
+int run(VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view code, bytes_view input,
+    bool create, bool bench, std::ostream& out)
 {
     out << (create ? "Creating and executing on " : "Executing on ") << rev << " with " << gas
         << " gas limit\n";
@@ -76,8 +77,7 @@ int run(evmc::VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view c
         create_msg.recipient = create_address;
         create_msg.gas = create_gas;
 
-        const auto create_result =
-            vm.execute(vm_ctx, host, rev, create_msg, code.data(), code.size());
+        const auto create_result = evmone::execute(vm, vm_ctx, host, rev, create_msg, code);
         if (create_result.status_code != EVMC_SUCCESS)
         {
             out << "Contract creation failed: " << create_result.status_code << "\n";
@@ -92,7 +92,7 @@ int run(evmc::VM& vm, VMContext& vm_ctx, Revision rev, int64_t gas, bytes_view c
     }
     out << "\n";
 
-    const auto result = vm.execute(vm_ctx, host, rev, msg, exec_code.data(), exec_code.size());
+    const auto result = evmone::execute(vm, vm_ctx, host, rev, msg, exec_code);
     // The benchmark executions with the same VM context overwrite the output.
     const bytes output{result.output_data, result.output_size};
 
