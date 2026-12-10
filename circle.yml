@@ -787,6 +787,10 @@ jobs:
           name: "Check unittests"
           working_directory: ~/build
           command: (! qemu-x86_64 bin/evmone-unittests 2>&1) | grep "CPU does not support"
+      - run:
+          name: "Run unittests on a CPU without BMI2 and ADX"
+          working_directory: ~/build
+          command: QEMU_CPU=Nehalem qemu-x86_64 bin/evmone-unittests
 
   riscv32:
     executor: linux-gcc-latest
