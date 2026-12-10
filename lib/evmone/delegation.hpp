@@ -5,7 +5,7 @@
 
 #include <evmc/bytes.hpp>
 #include <evmc/evmc.hpp>
-#include <evmc/utils.h>
+#include <evmone/evmone.hpp>
 
 namespace evmone
 {
@@ -28,6 +28,6 @@ constexpr bool is_code_delegated(bytes_view code) noexcept
 }
 
 /// Get EIP-7702 delegate address from the code of addr, if it is delegated.
-EVMC_EXPORT std::optional<evmc::address> get_delegate_address(
+EVMONE_EXPORT std::optional<evmc::address> get_delegate_address(
     const evmc::HostInterface& host, const evmc::address& addr) noexcept;
 }  // namespace evmone

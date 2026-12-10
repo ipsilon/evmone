@@ -3,12 +3,12 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include <evmc/utils.h>
+#include <evmone/evmone.hpp>
 
 namespace evmone
 {
 /// Prints the message to stderr and aborts the process.
-[[noreturn, gnu::cold]] EVMC_EXPORT void fatal_error(const char* message) noexcept;
+[[noreturn, gnu::cold]] EVMONE_EXPORT void fatal_error(const char* message) noexcept;
 
 /// Aborts the process with the message if the condition is false.
 /// Unlike assert(), it is checked in all builds: use it for violations of the API contract

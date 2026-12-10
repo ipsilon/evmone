@@ -3,9 +3,15 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include <evmc/utils.h>
 #include <cstdint>
 #include <memory>
+
+/// Exports a function from the evmone shared library.
+#if defined(_MSC_VER) || defined(__MINGW32__)
+#define EVMONE_EXPORT __declspec(dllexport)
+#else
+#define EVMONE_EXPORT __attribute__((visibility("default")))
+#endif
 
 namespace evmone
 {
@@ -155,7 +161,7 @@ class VMContext;
 struct VMContextDeleter
 {
     // TODO(GCC-13): Make it static.
-    EVMC_EXPORT void operator()(VMContext* vm_ctx) const noexcept;
+    EVMONE_EXPORT void operator()(VMContext* vm_ctx) const noexcept;
 };
 
 /// The owning pointer to a VM context.
@@ -165,5 +171,5 @@ using VMContextPtr = std::unique_ptr<VMContext, VMContextDeleter>;
 ///
 /// Any evmone VM can execute with the context. Executions with different contexts may run at
 /// the same time if at most one of them has tracing enabled. A context should be reused.
-EVMC_EXPORT VMContextPtr create_vm_context() noexcept;
+EVMONE_EXPORT VMContextPtr create_vm_context() noexcept;
 }  // namespace evmone

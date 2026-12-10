@@ -5,7 +5,7 @@
 
 #include <evmc/bytes.hpp>
 #include <evmc/evmc.h>
-#include <evmc/utils.h>
+#include <evmone/evmone.hpp>
 #include <intx/intx.hpp>
 #include <memory>
 #include <ostream>
@@ -61,10 +61,10 @@ private:
 ///
 /// @param out  Report output stream.
 /// @return     Histogram tracer object.
-EVMC_EXPORT std::unique_ptr<Tracer> create_histogram_tracer(std::ostream& out);
+EVMONE_EXPORT std::unique_ptr<Tracer> create_histogram_tracer(std::ostream& out);
 
-EVMC_EXPORT std::unique_ptr<Tracer> create_instruction_counter(std::string_view out_file_path);
+EVMONE_EXPORT std::unique_ptr<Tracer> create_instruction_counter(std::string_view out_file_path);
 
-EVMC_EXPORT std::unique_ptr<Tracer> create_instruction_tracer(std::ostream& out);
+EVMONE_EXPORT std::unique_ptr<Tracer> create_instruction_tracer(std::ostream& out);
 
 }  // namespace evmone
