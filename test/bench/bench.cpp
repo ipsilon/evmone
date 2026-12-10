@@ -249,10 +249,10 @@ int main(int argc, char** argv)
             return ec;
 
         auto& advanced_vm = registered_vms["advanced"] = evmone::create_vm();
-        advanced_vm->set_option(advanced_vm.get(), "advanced", "");
+        advanced_vm->execute = evmone::advanced::execute;
         registered_vms["baseline"] = evmone::create_vm();
         auto& bnocgoto_vm = registered_vms["bnocgoto"] = evmone::create_vm();
-        bnocgoto_vm->set_option(bnocgoto_vm.get(), "cgoto", "no");
+        bnocgoto_vm->cgoto = false;
         register_benchmarks(benchmark_cases);
         register_synthetic_benchmarks();
         RunSpecifiedBenchmarks();

@@ -17,7 +17,7 @@ void state_transition::SetUpTestSuite()
 {
     vm = create_vm();
     tracing_vm = create_vm();
-    tracing_vm->set_option(tracing_vm.get(), "trace", "1");
+    tracing_vm->add_tracer(create_instruction_tracer(std::clog));
     vm_ctx = create_vm_context();
 }
 

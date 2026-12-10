@@ -42,9 +42,9 @@ TransitionResult apply_block(const TestState& state, VM& vm, VMContext& vm_ctx,
     const BlockTransitionOptions& opts)
 {
     const bool trace_enabled = static_cast<bool>(opts.open_trace);
-    // This actually appends a new tracer on each set_option().
+    // Each apply_block() call adds another tracer to the VM.
     if (trace_enabled)
-        vm.set_option(&vm, "trace", "1");
+        vm.add_tracer(create_instruction_tracer(std::clog));
 
     TestState block_state(state);
 
