@@ -253,7 +253,7 @@ constexpr std::array<instruction_exec_fn, 256> instruction_implementations = [] 
 }();
 }  // namespace
 
-EVMC_EXPORT const OpTable& get_op_table(Revision rev) noexcept
+EVMONE_EXPORT const OpTable& get_op_table(Revision rev) noexcept
 {
     static constexpr auto op_tables = [] noexcept {
         instr::RevisionArray<OpTable> tables{};

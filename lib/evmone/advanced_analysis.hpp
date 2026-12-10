@@ -7,7 +7,6 @@
 #include "instructions.hpp"
 #include "instructions_opcodes.hpp"
 #include <evmc/evmc.hpp>
-#include <evmc/utils.h>
 #include <intx/intx.hpp>
 #include <array>
 #include <cstdint>
@@ -152,8 +151,8 @@ inline int find_jumpdest(const AdvancedCodeAnalysis& analysis, int offset) noexc
                -1;
 }
 
-EVMC_EXPORT AdvancedCodeAnalysis analyze(Revision rev, bytes_view code) noexcept;
+EVMONE_EXPORT AdvancedCodeAnalysis analyze(Revision rev, bytes_view code) noexcept;
 
-EVMC_EXPORT const OpTable& get_op_table(Revision rev) noexcept;
+EVMONE_EXPORT const OpTable& get_op_table(Revision rev) noexcept;
 
 }  // namespace evmone::advanced
