@@ -52,6 +52,10 @@ void mul_amm_256(std::span<uint64_t, 4> r, std::span<const uint64_t, 4> x,
     if (t_carry)
         sub(t, mod);
 
-    std::ranges::copy(t, r.begin());
+    // TODO(GCC): The copy is unrolled because GCC vectorizes it otherwise, and its 16-byte loads
+    //   of t[] then wait for the 8-byte stores, which cannot be forwarded.
+#pragma GCC unroll N
+    for (size_t i = 0; i != N; ++i)
+        r[i] = t[i];
 }
 }  // namespace evmone::crypto
