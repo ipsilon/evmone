@@ -250,9 +250,9 @@ int main(int argc, const char* const* argv) noexcept
             app.parse(argc, argv);
 
             if (trace)
-                vm->set_option(vm.get(), "trace", "");
+                vm->add_tracer(evmone::create_instruction_tracer(std::clog));
             if (histogram)
-                vm->set_option(vm.get(), "histogram", "");
+                vm->add_tracer(evmone::create_histogram_tracer(std::clog));
 
             if (run_cmd)
             {

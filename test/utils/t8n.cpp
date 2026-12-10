@@ -87,7 +87,7 @@ void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args)
         const auto j_txs = JSON::parse(*args.txs);
 
         if (!args.opcode_count_file.empty())
-            vm.set_option(&vm, "opcode.count", args.opcode_count_file.c_str());
+            vm.add_tracer(create_instruction_counter(args.opcode_count_file));
 
         j_result["receipts"] = JSON::array();
         j_result["rejected"] = JSON::array();

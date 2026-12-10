@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <evmc/mocked_host.hpp>
+#include <evmone/advanced_execution.hpp>
 #include <evmone/evmone.hpp>
 #include <evmone/vm.hpp>
 #include <test/utils/bytecode.hpp>
@@ -64,7 +65,7 @@ static const auto vm_ctx = evmone::create_vm_context();
 static const evmone::VMPtr external_vms[] = {
     [] {
         auto vm = evmone::create_vm();
-        vm->set_option(vm.get(), "advanced", "");
+        vm->execute = evmone::advanced::execute;
         return vm;
     }(),
 };

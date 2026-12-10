@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "evm_fixture.hpp"
+#include <evmone/advanced_execution.hpp>
 
 namespace evmone::test
 {
@@ -30,10 +31,10 @@ INSTANTIATE_TEST_SUITE_P(
 void evm::SetUpTestSuite()
 {
     advanced_vm = create_vm();
-    advanced_vm->set_option(advanced_vm.get(), "advanced", "");
+    advanced_vm->execute = advanced::execute;
     baseline_vm = create_vm();
     bnocgoto_vm = create_vm();
-    bnocgoto_vm->set_option(bnocgoto_vm.get(), "cgoto", "no");
+    bnocgoto_vm->cgoto = false;
     vm_ctx = create_vm_context();
 }
 
