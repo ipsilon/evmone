@@ -36,6 +36,7 @@ constexpr void sub(std::span<uint64_t> x, std::span<const uint64_t> y) noexcept
 [[gnu::always_inline]] constexpr uint64_t mul(
     std::span<uint64_t> r, std::span<const uint64_t> x, uint64_t y) noexcept
 {
+    // TODO(clang-22): Clang 22 inlines it without always_inline.
     assert(r.size() == x.size());
 
     uint64_t c = 0;
@@ -51,6 +52,7 @@ constexpr void sub(std::span<uint64_t> x, std::span<const uint64_t> y) noexcept
 [[gnu::always_inline]] constexpr uint64_t addmul(std::span<uint64_t> r, std::span<const uint64_t> p,
     std::span<const uint64_t> x, uint64_t y, uint64_t c = 0) noexcept
 {
+    // TODO(clang-22): Clang 22 inlines it without always_inline.
     assert(r.size() == p.size());
     assert(r.size() == x.size());
 
