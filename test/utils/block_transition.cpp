@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "block_transition.hpp"
+#include <evmone/vm.hpp>
 #include <test/state/errors.hpp>
 #include <test/state/state.hpp>
 #include <test/state/system_contracts.hpp>
@@ -35,14 +36,15 @@ public:
 };
 }  // namespace
 
-TransitionResult apply_block(const TestState& state, evmc::VM& vm, VMContext& vm_ctx,
+TransitionResult apply_block(const TestState& state, VM& vm, VMContext& vm_ctx,
     const state::BlockInfo& block, const state::BlockHashes& block_hashes,
     const std::vector<state::Transaction>& txs, Revision rev, int64_t blob_gas_limit,
     const BlockTransitionOptions& opts)
 {
     const bool trace_enabled = static_cast<bool>(opts.open_trace);
+    // This actually appends a new tracer on each set_option().
     if (trace_enabled)
-        vm.set_option("trace", "1");  // This actually appends a new tracer on each set_option().
+        vm.set_option(&vm, "trace", "1");
 
     TestState block_state(state);
 

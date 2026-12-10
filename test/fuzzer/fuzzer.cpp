@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <evmc/mocked_host.hpp>
-#include <evmone/evmone.h>
 #include <evmone/evmone.hpp>
+#include <evmone/vm.hpp>
 #include <test/utils/bytecode.hpp>
 #include <test/utils/utils.hpp>
 #include <cstring>
@@ -57,12 +57,16 @@ template <typename T1, typename T2>
 static auto print_input = std::getenv("PRINT");
 
 /// The reference VM: evmone Baseline
-static auto ref_vm = evmc::VM{evmc_create_evmone()};
+static const auto ref_vm = evmone::create_vm();
 
 static const auto vm_ctx = evmone::create_vm_context();
 
-static evmc::VM external_vms[] = {
-    evmc::VM{evmc_create_evmone(), {{"advanced", ""}}},
+static const evmone::VMPtr external_vms[] = {
+    [] {
+        auto vm = evmone::create_vm();
+        vm->set_option(vm.get(), "advanced", "");
+        return vm;
+    }(),
 };
 
 
@@ -317,18 +321,17 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t data_size) noe
         std::cout << "chainid: " << in.host.tx_context.chain_id << "\n";
     }
 
-    const auto ref_res =
-        ref_vm.execute(*vm_ctx, ref_host, in.rev, in.msg, code.data(), code.size());
+    const auto ref_res = evmone::execute(*ref_vm, *vm_ctx, ref_host, in.rev, in.msg, code);
     const auto ref_status = check_and_normalize(ref_res.status_code);
     // The next executions with the same VM context overwrite the output.
     const bytes ref_output{ref_res.output_data, ref_res.output_size};
     if (ref_status == EVMC_FAILURE)
         ASSERT_EQ(ref_res.gas_left, 0);
 
-    for (auto& vm : external_vms)
+    for (const auto& vm : external_vms)
     {
         auto host = in.host;  // Copy Host.
-        const auto res = vm.execute(*vm_ctx, host, in.rev, in.msg, code.data(), code.size());
+        const auto res = evmone::execute(*vm, *vm_ctx, host, in.rev, in.msg, code);
 
         const auto status = check_and_normalize(res.status_code);
         ASSERT_EQ(status, ref_status);

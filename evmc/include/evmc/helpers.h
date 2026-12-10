@@ -59,20 +59,6 @@ static inline void evmc_destroy(struct evmc_vm* vm)
 }
 
 /**
- * Sets the option for the VM, if the feature is supported by the VM.
- *
- * @see evmc_set_option_fn
- */
-static inline enum evmc_set_option_result evmc_set_option(struct evmc_vm* vm,
-                                                          char const* name,
-                                                          char const* value)
-{
-    if (vm->set_option)
-        return vm->set_option(vm, name, value);
-    return EVMC_SET_OPTION_INVALID_NAME;
-}
-
-/**
  * Executes code in the VM instance.
  *
  * @see evmc_execute_fn.

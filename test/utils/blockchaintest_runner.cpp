@@ -221,8 +221,7 @@ std::string print_state(const TestState& s)
 }
 }  // namespace
 
-void run_blockchain_test(
-    const BlockchainTest& test, evmc::VM& vm, VMContext& vm_ctx, TestReport& report)
+void run_blockchain_test(const BlockchainTest& test, VM& vm, VMContext& vm_ctx, TestReport& report)
 {
     const auto rev_schedule = to_rev_schedule(test.network);
     report.start_case(test.name);

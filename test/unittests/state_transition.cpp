@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "state_transition.hpp"
+#include <evmone/vm.hpp>
 #include <test/state/system_contracts.hpp>
 #include <test/utils/mpt_hash.hpp>
 #include <test/utils/statetest.hpp>
@@ -14,8 +15,9 @@ namespace evmone::test
 {
 void state_transition::SetUpTestSuite()
 {
-    vm = evmc::VM{evmc_create_evmone()};
-    tracing_vm = evmc::VM{evmc_create_evmone(), {{"trace", "1"}}};
+    vm = create_vm();
+    tracing_vm = create_vm();
+    tracing_vm->set_option(tracing_vm.get(), "trace", "1");
     vm_ctx = create_vm_context();
 }
 
@@ -68,7 +70,7 @@ void state_transition::TearDown()
 
     auto state = pre;
     const auto trace = !expect.trace.empty();
-    auto& selected_vm = trace ? tracing_vm : vm;
+    auto& selected_vm = trace ? *tracing_vm : *vm;
 
     /// Optionally enable trace capturing in form of a RAII object.
     std::optional<TraceCapture> trace_capture;

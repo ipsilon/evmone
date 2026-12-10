@@ -4,7 +4,7 @@
 #pragma once
 
 #include "tracing.hpp"
-#include <evmc/evmc.h>
+#include <evmc/evmc.hpp>
 
 #if defined(_MSC_VER) && !defined(__clang__)
 #define EVMONE_CGOTO_SUPPORTED 0
@@ -39,4 +39,13 @@ public:
 
     [[nodiscard]] Tracer* get_tracer() const noexcept { return m_first_tracer.get(); }
 };
+
+/// Executes the message with the interpreter that the VM configuration selects.
+/// Requires msg.depth ≤ 1024. The VM context rules of evmc_execute_fn apply.
+inline evmc::Result execute(VM& vm, VMContext& vm_ctx, evmc::Host& host, Revision rev,
+    const evmc_message& msg, evmc::bytes_view code) noexcept
+{
+    return evmc::Result{vm.execute(&vm, vm_ctx, &evmc::Host::get_interface(), host.to_context(),
+        rev, &msg, code.data(), code.size())};
+}
 }  // namespace evmone

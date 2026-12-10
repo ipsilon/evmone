@@ -5,6 +5,7 @@
 
 #include <evmc/mocked_host.hpp>
 #include <evmone/evmone.hpp>
+#include <evmone/vm.hpp>
 #include <gtest/gtest.h>
 #include <intx/intx.hpp>
 #include <test/utils/bytecode.hpp>
@@ -30,7 +31,7 @@
 namespace evmone::test
 {
 /// The "evm" test fixture with generic unit tests for the evmone VMs.
-class evm : public testing::TestWithParam<evmc::VM*>
+class evm : public testing::TestWithParam<VMPtr*>
 {
 protected:
     static void SetUpTestSuite();
@@ -40,7 +41,7 @@ protected:
     static bool is_advanced() noexcept;
 
     /// The VM handle.
-    evmc::VM& vm;
+    VM& vm;
 
     /// The EVM revision for unit test execution. Byzantium by default.
     Revision rev = Revision::BYZANTIUM;
@@ -63,7 +64,7 @@ protected:
     /// The VM context, shared by the VMs.
     static inline VMContextPtr vm_ctx;
 
-    evm() noexcept : vm{*GetParam()} {}
+    evm() noexcept : vm{**GetParam()} {}
 
 
     /// Executes the supplied code.
@@ -85,7 +86,7 @@ protected:
             host.access_account(msg.recipient);
         }
 
-        result = vm.execute(*vm_ctx, host, rev, msg, code.data(), code.size());
+        result = evmone::execute(vm, *vm_ctx, host, rev, msg, code);
         output = {result.output_data, result.output_size};
         gas_used = msg.gas - result.gas_left;
     }

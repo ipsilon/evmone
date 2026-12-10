@@ -16,7 +16,7 @@
 
 namespace evmone::test
 {
-extern std::map<std::string_view, evmc::VM> registered_vms;
+extern std::map<std::string_view, VMPtr> registered_vms;
 
 /// Decorates a dynamically registered benchmark name with the location of the registration.
 /// CodSpeed identifies benchmarks by the "source_file::name" URI, which the BENCHMARK() macro
@@ -39,8 +39,8 @@ constexpr auto default_gas_limit = 500'000'000;
 
 
 template <typename AnalysisT>
-using ExecuteFn = evmc::Result(evmc::VM& vm, VMContext& vm_ctx, const AnalysisT&,
-    const evmc_message&, Revision, evmc::Host&, bytes_view);
+using ExecuteFn = evmc::Result(VM& vm, VMContext& vm_ctx, const AnalysisT&, const evmc_message&,
+    Revision, evmc::Host&, bytes_view);
 
 template <typename AnalysisT>
 using AnalyseFn = AnalysisT(Revision, bytes_view);
@@ -65,7 +65,7 @@ inline FakeCodeAnalysis evmc_analyse(Revision /*rev*/, bytes_view /*code*/)
 }
 
 
-inline evmc::Result advanced_execute(evmc::VM& /*vm*/, VMContext& vm_ctx,
+inline evmc::Result advanced_execute(VM& /*vm*/, VMContext& vm_ctx,
     const advanced::AdvancedCodeAnalysis& analysis, const evmc_message& msg, Revision rev,
     evmc::Host& host, bytes_view code)
 {
@@ -73,20 +73,18 @@ inline evmc::Result advanced_execute(evmc::VM& /*vm*/, VMContext& vm_ctx,
         vm_ctx, evmc::Host::get_interface(), host.to_context(), rev, msg, code, analysis)};
 }
 
-inline evmc::Result baseline_execute(evmc::VM& c_vm, VMContext& vm_ctx,
+inline evmc::Result baseline_execute(VM& vm, VMContext& vm_ctx,
     const baseline::CodeAnalysis& analysis, const evmc_message& msg, Revision rev, evmc::Host& host,
     [[maybe_unused]] bytes_view code)
 {
-    auto& vm = *static_cast<evmone::VM*>(c_vm.get_raw_pointer());
     return evmc::Result{baseline::execute(
         vm, vm_ctx, evmc::Host::get_interface(), host.to_context(), rev, msg, analysis)};
 }
 
-inline evmc::Result evmc_execute(evmc::VM& vm, VMContext& vm_ctx,
-    const FakeCodeAnalysis& /*analysis*/, const evmc_message& msg, Revision rev, evmc::Host& host,
-    bytes_view code) noexcept
+inline evmc::Result evmc_execute(VM& vm, VMContext& vm_ctx, const FakeCodeAnalysis& /*analysis*/,
+    const evmc_message& msg, Revision rev, evmc::Host& host, bytes_view code) noexcept
 {
-    return vm.execute(vm_ctx, host, rev, msg, code.data(), code.size());
+    return evmone::execute(vm, vm_ctx, host, rev, msg, code);
 }
 
 
@@ -108,7 +106,7 @@ inline void bench_analyse(benchmark::State& state, Revision rev, bytes_view code
 
 
 template <typename AnalysisT, ExecuteFn<AnalysisT> execute_fn, AnalyseFn<AnalysisT> analyse_fn>
-inline void bench_execute(benchmark::State& state, evmc::VM& vm, bytes_view code, bytes_view input,
+inline void bench_execute(benchmark::State& state, VM& vm, bytes_view code, bytes_view input,
     bytes_view expected_output) noexcept
 {
     constexpr auto rev = default_revision;
@@ -164,7 +162,7 @@ inline constexpr auto bench_advanced_execute =
 inline constexpr auto bench_baseline_execute =
     bench_execute<baseline::CodeAnalysis, baseline_execute, baseline_analyse>;
 
-inline void bench_evmc_execute(benchmark::State& state, evmc::VM& vm, bytes_view code,
+inline void bench_evmc_execute(benchmark::State& state, VM& vm, bytes_view code,
     bytes_view input = {}, bytes_view expected_output = {})
 {
     bench_execute<FakeCodeAnalysis, evmc_execute, evmc_analyse>(
