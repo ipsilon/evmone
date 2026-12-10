@@ -156,6 +156,20 @@ enum class Revision : uint32_t
     LATEST_STABLE = AMSTERDAM,
 };
 
+class VM;
+
+struct VMDeleter
+{
+    // TODO(GCC-13): Make it static.
+    EVMONE_EXPORT void operator()(VM* vm) const noexcept;
+};
+
+/// The owning pointer to a VM.
+using VMPtr = std::unique_ptr<VM, VMDeleter>;
+
+/// Creates an evmone VM. The result is never null.
+EVMONE_EXPORT VMPtr create_vm() noexcept;
+
 class VMContext;
 
 struct VMContextDeleter
