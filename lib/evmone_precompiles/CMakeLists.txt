@@ -31,7 +31,6 @@ target_sources(
     modexp.hpp
     modexp.cpp
     mulmod.hpp
-    mulmod.cpp
     ripemd160.hpp
     ripemd160.cpp
     secp256k1.hpp
