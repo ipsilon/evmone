@@ -62,11 +62,4 @@ constexpr void sub(std::span<uint64_t> x, std::span<const uint64_t> y) noexcept
     return c;
 }
 
-/// Almost Montgomery Multiplication for 256-bit (4-word) operands.
-/// Computes r = x * y * R^-1 mod m.
-/// Arguments x and y must be already in the "almost" Montgomery form.
-/// Result r must not alias x or y.
-void mul_amm_256(std::span<uint64_t, 4> r, std::span<const uint64_t, 4> x,
-    std::span<const uint64_t, 4> y, std::span<const uint64_t, 4> mod, uint64_t mod_inv) noexcept;
-
 }  // namespace evmone::crypto

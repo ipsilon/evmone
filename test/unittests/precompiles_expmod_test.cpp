@@ -296,8 +296,7 @@ TEST_P(expmod, inputs)
         // | trailing zeros, so its windows exercise both the first (b^1) and last
         // (b^(2^w-1)) precomputed odd powers, the zero run in between being wide enough to
         // keep them in separate windows, traversed by squarings alone. Modulus is the
-        // secp256k1 field prime: odd, 4 words, so these also cover the mul_amm<4>
-        // specialization.
+        // secp256k1 field prime: odd, 4 words, so these also cover amm_small<4>().
         // exp_bits=6, w=1: plain binary square-and-multiply, no table.
         {"03", "24", "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
             "00000000000000000000000000000000000000000000000002153e468b91c6d1"},
@@ -316,8 +315,7 @@ TEST_P(expmod, inputs)
             "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
             "40ea9ce0f6a2c94a7bec98114179d8e1a21287312a25c1fdd7bf46e3d723984a"},
         // Same exponent as the w=5 case above, with a 5-word modulus: the cases above only
-        // ever run through the mul_amm<4> specialization, this covers the generic
-        // std::dynamic_extent instantiation at w > 1.
+        // ever run through amm_small<4>(), this covers the generic mul_amm() at w > 1.
         {"03", "207c000000000000000000000000000000000000000000000000000000000000",
             "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
             "aa50260a96f69a722fc965bbfec20c21195eda68068b20e9899976f80ed8f6d4f6816bec10fc4ee6"},
@@ -422,7 +420,8 @@ TEST_P(expmod, large_inputs)
     expect_last_byte(run({0x02}, {0x01}, make_val(1024, 0x03)), 2);
 
     // Dense values: (2^N - 2)^2 mod (2^N - 1) = 1. Tests AMM reduction at various sizes.
-    for (const auto n : {size_t{64}, size_t{128}, size_t{256}, size_t{512}, size_t{1024}})
+    for (const auto n : {size_t{8}, size_t{16}, size_t{24}, size_t{32}, size_t{64}, size_t{128},
+             size_t{256}, size_t{512}, size_t{1024}})
         expect_last_byte(
             run(make_val(n, 0xff, 0xfe, 0xff), {0x02}, make_val(n, 0xff, 0xff, 0xff)), 1);
 

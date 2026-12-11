@@ -261,6 +261,86 @@ public:
     }
 };
 
+/// Adds s[I]⋅y to a[P+I] for the I..., with the carry word c in. Returns the carry word.
+template <size_t P, size_t K, size_t... I>
+[[gnu::always_inline]] inline uint64_t addmul_words(std::array<uint64_t, K>& a, const uint64_t* s,
+    [[maybe_unused]] uint64_t y, uint64_t c, std::index_sequence<I...>) noexcept
+{
+    ((std::tie(c, a[P + I]) = addmul(a[P + I], s[I], y, c)), ...);
+    return c;
+}
+
+/// Subtracts m[I] from a[P+I] for the I...
+template <size_t P, size_t K, size_t... I>
+[[gnu::always_inline]] inline void sub_words(
+    std::array<uint64_t, K>& a, const uint64_t* m, std::index_sequence<I...>) noexcept
+{
+    bool borrow = false;
+    ((std::tie(a[P + I], borrow) = subc(a[P + I], m[I], borrow)), ...);
+}
+
+/// Copies s[S..S+C-1] to d[D..D+C-1].
+template <size_t D, size_t S, size_t C, typename Dst, typename Src>
+[[gnu::always_inline]] inline void copy_words(Dst& d, const Src& s) noexcept
+{
+    // TODO(GCC): The copy is unrolled because GCC vectorizes a loop or std::copy_n, and its
+    //   16-byte loads of the window then wait for the 8-byte stores, which cannot be forwarded.
+    [&]<size_t... I>(std::index_sequence<I...>) { ((d[D + I] = s[S + I]), ...); }(
+        std::make_index_sequence<C>{});
+}
+
+/// Row r of the CIOS method on the lowest W words of x[] and m[]: adds x[]⋅y[r] and then q⋅m[]
+/// for q = a[r]⋅m_inv, which makes the word r of the sum 0. That word is not stored.
+template <size_t W, size_t r, size_t K>
+[[gnu::always_inline]] inline void low_chunk_row(std::array<uint64_t, K>& a, const uint64_t* x,
+    const uint64_t* y, const uint64_t* m, uint64_t m_inv) noexcept
+{
+    const auto h = addmul_words<r>(a, x, y[r], 0, std::make_index_sequence<W>{});
+    const auto q = a[r] * m_inv;
+    // The low word of m[0]⋅q + a[r] is 0, so it carries out exactly when a[r] != 0.
+    assert(m[0] * q + a[r] == 0);
+    auto c = umul(m[0], q)[1] + uint64_t{a[r] != 0};
+    c = addmul_words<r + 1>(a, m + 1, q, c, std::make_index_sequence<W - 1>{});
+    // The top words of both products go in together with a[r+W], the carry of the row before.
+    assert(a[r + W] <= 1);
+    bool carry = false;
+    std::tie(a[r + W], carry) = addc(h, c, a[r + W] != 0);
+    a[r + W + 1] = carry;
+}
+
+template <size_t W, size_t K, size_t... I>
+[[gnu::always_inline]] inline void low_chunk_rows(std::array<uint64_t, K>& a, const uint64_t* x,
+    const uint64_t* y, const uint64_t* m, uint64_t m_inv, std::index_sequence<I...>) noexcept
+{
+    (low_chunk_row<W, I>(a, x, y, m, m_inv), ...);
+}
+
+/// Performs the Almost Montgomery Multiplication as mul_amm() for N ≤ 4 words with the Coarsely
+/// Integrated Operand Scanning (CIOS) method.
+///
+/// See Ç. K. Koç, T. Acar, B. S. Kaliski Jr., "Analyzing and Comparing Montgomery Multiplication
+/// Algorithms", IEEE Micro 16(3), 1996, https://doi.org/10.1109/40.502403.
+template <size_t N>
+[[gnu::always_inline]] inline void amm_small(
+    uint64_t* r, const uint64_t* x, const uint64_t* y, const uint64_t* m, uint64_t m_inv) noexcept
+{
+    static_assert(N <= 4);
+    assert(m[0] * m_inv + 1 == 0);  // Negative mod inverse identity.
+
+    // CIOS shifts the accumulator down by a word after each row; here row r works on a[r..]
+    // instead, so the low N words of the sum are 0, not stored, and the result is in a[N..2N].
+    // The window a[] is a std::array indexed by constants, which the compilers can keep in
+    // registers.
+    std::array<uint64_t, 2 * N + 1> a{};
+    low_chunk_rows<N>(a, x, y, m, m_inv, std::make_index_sequence<N>{});
+    assert(a[2 * N] <= 1);
+    assert(a[2 * N] == 0 || less({&a[N], N}, {m, N}));  // The top word set => a[N..2N-1] < m.
+    // CIOS subtracts m from any result ≥ m, the AMM only from a result ≥ R.
+    if (a[2 * N] != 0) [[unlikely]]
+        sub_words<N>(a, m, std::make_index_sequence<N>{});
+    copy_words<0, N, N>(r, a);
+}
+
 /// Performs the Almost Montgomery Multiplication (AMM).
 ///
 /// The AMM is a relaxed version of the Montgomery multiplication producing a result in Montgomery
@@ -278,10 +358,9 @@ public:
 /// https://eprint.iacr.org/2011/239.pdf
 ///
 /// Computes r = x * y * R^-1 mod m (Almost Montgomery Multiplication).
-/// r must not alias x or y.
-template <size_t N = std::dynamic_extent>
-void mul_amm(std::span<uint64_t, N> r, std::span<const uint64_t, N> x,
-    std::span<const uint64_t, N> y, std::span<const uint64_t, N> mod, uint64_t mod_inv) noexcept
+/// r must not alias x or y. mod_inv must be −mod[0]⁻¹ mod 2⁶⁴.
+void mul_amm(std::span<uint64_t> r, std::span<const uint64_t> x, std::span<const uint64_t> y,
+    std::span<const uint64_t> mod, uint64_t mod_inv) noexcept
 {
     // Use Coarsely Integrated Operand Scanning (CIOS) method with the "almost" reduction.
     const auto n = r.size();
@@ -329,16 +408,6 @@ void mul_amm(std::span<uint64_t, N> r, std::span<const uint64_t, N> x,
     assert(!r_carry || less(r, mod));  // r_carry => r < mod.
     if (r_carry)
         sub(r, mod);
-}
-
-/// Almost Montgomery Multiplication specialized for 4-word (256-bit) operands.
-/// Delegates to mul_amm_256 in mulmod.cpp.
-template <>
-[[gnu::always_inline]] inline void mul_amm<4>(std::span<uint64_t, 4> r,
-    std::span<const uint64_t, 4> x, std::span<const uint64_t, 4> y,
-    std::span<const uint64_t, 4> mod, uint64_t mod_inv) noexcept
-{
-    mul_amm_256(r, x, y, mod, mod_inv);
 }
 
 /// Maximum window width used by the windowed method in modexp_odd.
@@ -399,11 +468,19 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     std::ranges::copy(base, u.subspan(n).begin());
     rem(base_mont, u, mod, rem_scratch);
 
-    // Double-buffer exponentiation loop, parameterized by mul_amm size.
+    // Double-buffer exponentiation loop, parameterized by the number of words N, fixed up to 4.
     const auto exp_loop = [&]<size_t N> {
         auto r_cur = std::span<uint64_t, N>{result};
         auto r_tmp = std::span<uint64_t, N>{u.first(n)};
         const auto m = std::span<const uint64_t, N>{mod};
+
+        const auto amm = [m, mod_inv](std::span<uint64_t, N> r, std::span<const uint64_t, N> x,
+                             std::span<const uint64_t, N> y) noexcept {
+            if constexpr (N == std::dynamic_extent)
+                mul_amm(r, x, y, m, mod_inv);
+            else
+                amm_small<N>(r.data(), x.data(), y.data(), m.data(), mod_inv);
+        };
 
         // base_mont^v, for odd v.
         const auto precomputed = [table, n](size_t v) noexcept {
@@ -413,9 +490,9 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
         // Fill the precomputed table (precomputed(1) is already set).
         if (table_size > 1)
         {
-            mul_amm<N>(r_tmp, precomputed(1), precomputed(1), m, mod_inv);  // r_tmp = base_mont^2.
+            amm(r_tmp, precomputed(1), precomputed(1));  // r_tmp = base_mont^2.
             for (size_t v = 3; v < 2 * table_size; v += 2)
-                mul_amm<N>(precomputed(v), precomputed(v - 2), r_tmp, m, mod_inv);
+                amm(precomputed(v), precomputed(v - 2), r_tmp);
         }
 
         // The widest window of at most w bits ending at bit `hi`, which must be set. Trailing
@@ -435,7 +512,7 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
         while (pos != 0)
         {
             --pos;
-            mul_amm<N>(r_tmp, r_cur, r_cur, m, mod_inv);  // Square for this bit.
+            amm(r_tmp, r_cur, r_cur);  // Square for this bit.
             std::swap(r_cur, r_tmp);
             if (!exp[pos])
                 continue;
@@ -443,10 +520,10 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
             const auto [v, lo] = window(pos);
             for (auto b = lo; b != pos; ++b)  // One more square for each remaining window bit.
             {
-                mul_amm<N>(r_tmp, r_cur, r_cur, m, mod_inv);
+                amm(r_tmp, r_cur, r_cur);
                 std::swap(r_cur, r_tmp);
             }
-            mul_amm<N>(r_tmp, r_cur, precomputed(v), m, mod_inv);
+            amm(r_tmp, r_cur, precomputed(v));
             std::swap(r_cur, r_tmp);
             pos = lo;
         }
@@ -454,17 +531,31 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
         // Convert from Montgomery form: multiply by 1. Reuses precomputed(1) storage.
         std::ranges::fill(base_mont, uint64_t{0});
         base_mont[0] = 1;
-        mul_amm<N>(r_tmp, r_cur, std::span<const uint64_t, N>{base_mont}, m, mod_inv);
+        amm(r_tmp, r_cur, std::span<const uint64_t, N>{base_mont});
 
         // If the result ended up in scratch, copy to result.
         if (r_tmp.data() != result.data())
             std::ranges::copy(r_tmp, result.begin());
     };
 
-    if (n == 4)
+    switch (n)
+    {
+    case 1:
+        exp_loop.operator()<1>();
+        break;
+    case 2:
+        exp_loop.operator()<2>();
+        break;
+    case 3:
+        exp_loop.operator()<3>();
+        break;
+    case 4:
         exp_loop.operator()<4>();
-    else
+        break;
+    default:
         exp_loop.operator()<std::dynamic_extent>();
+        break;
+    }
 
     // Reduce if necessary: AMM can produce mod <= r < 2*mod.
     if (!less(result, mod))
