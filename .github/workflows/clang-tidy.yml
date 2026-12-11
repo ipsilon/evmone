@@ -1,0 +1,95 @@
+# evmone: Fast Ethereum Virtual Machine implementation
+# Copyright 2026 The evmone Authors.
+# SPDX-License-Identifier: Apache-2.0
+
+name: clang-tidy
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+jobs:
+  clang-tidy:
+    runs-on: ubuntu-24.04
+    container:
+      image: chfast/cpp-build-env:26-clang-23
+      # The image's user cannot write to the workspace the runner mounts.
+      options: --user root
+    timeout-minutes: 60
+    env:
+      CTCACHE_DIR: /tmp/ctcache
+      # Hash comments too, otherwise editing a NOLINT reuses the old result.
+      CTCACHE_KEEP_COMMENTS: 1
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          submodules: recursive
+      - name: Check clang-tidy version
+        id: version
+        # The version is part of the cache keys: ctcache does not hash the analyzer itself.
+        run: |
+          clang-tidy --version
+          echo "hash=$(clang-tidy --version | sha256sum | cut -c1-16)" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        with:
+          path: /tmp/ctcache
+          key: clang-tidy-${{ steps.version.outputs.hash }}-${{ github.run_id }}
+          restore-keys: clang-tidy-${{ steps.version.outputs.hash }}-
+      - name: Setup clang-tidy-cache
+        run: |
+          mkdir -p $CTCACHE_DIR
+          find $CTCACHE_DIR -type f -mtime +7 -delete
+          # ctcache 1.2.0, pinned by commit because tags are mutable.
+          curl -L --fail --retry 3 -o /usr/local/bin/clang-tidy-cache https://raw.githubusercontent.com/matus-chochlik/ctcache/e33c063ca6e52b48bcefbc45d46d8c150ffa81ca/src/ctcache/clang_tidy_cache.py
+          chmod 0755 /usr/local/bin/clang-tidy-cache
+          # run-clang-tidy takes a single executable.
+          printf '#!/bin/sh\nexec clang-tidy-cache clang-tidy "$@"\n' > /usr/local/bin/clang-tidy-cached
+          chmod 0755 /usr/local/bin/clang-tidy-cached
+          clang-tidy-cache --zero-stats
+      - uses: actions/cache/restore@v4
+        id: hunter-cache
+        with:
+          path: ~/.hunter/_Base/Cache
+          key: hunter-clang-tidy-${{ steps.version.outputs.hash }}-${{ hashFiles('cmake/Hunter/*.cmake') }}
+      - name: Configure
+        # Nothing is built, so the compile commands must not use precompiled headers or module maps.
+        run: >
+          cmake -S . -B build -G Ninja
+          -DCMAKE_BUILD_TYPE=None
+          -DCMAKE_COMPILE_WARNING_AS_ERROR=TRUE
+          -DEVMONE_TESTING=ON
+          -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+          -DCMAKE_DISABLE_PRECOMPILE_HEADERS=ON
+          -DCMAKE_CXX_SCAN_FOR_MODULES=OFF
+      - uses: actions/cache/save@v4
+        if: steps.hunter-cache.outputs.cache-hit != 'true'
+        with:
+          path: ~/.hunter/_Base/Cache
+          key: ${{ steps.hunter-cache.outputs.cache-primary-key }}
+      - name: Build blst
+        # The build downloads blst, whose header the precompiles include.
+        run: cmake --build build --target blst
+      - name: clang-tidy
+        # Checks the project's sources, not the evmc submodule or the fetched dependencies.
+        run: >
+          run-clang-tidy-23 -p build -quiet -hide-progress
+          -clang-tidy-binary /usr/local/bin/clang-tidy-cached
+          "^$PWD/(lib|test|tools)/"
+      - name: clang-tidy cache stats
+        if: always()
+        run: clang-tidy-cache --print-stats
+      - uses: actions/cache/save@v4
+        if: always()
+        with:
+          path: /tmp/ctcache
+          key: clang-tidy-${{ steps.version.outputs.hash }}-${{ github.run_id }}
