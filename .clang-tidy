@@ -1,5 +1,5 @@
 FormatStyle: file
-HeaderFilterRegex: 'lib/evmone/|test/state/'
+HeaderFilterRegex: 'include/evmone/|lib/evmone/|test/state/'
 WarningsAsErrors: '*'
 Checks:
   - "bugprone-*"

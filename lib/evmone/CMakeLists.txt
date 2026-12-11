@@ -5,6 +5,7 @@
 include(LibraryTools)
 
 add_library(evmone
+    ${include_dir}/evmone/common.hpp
     ${include_dir}/evmone/evmone.h
     ${include_dir}/evmone/evmone.hpp
     advanced_analysis.cpp
