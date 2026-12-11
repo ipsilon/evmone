@@ -417,11 +417,13 @@ expmod_parse_input(
     const auto exp_len = intx::be::unsafe::load<uint32_t>(&input[LEN_SIZE + LEN32_OFF]);
     assert(intx::be::unsafe::load<uint32_t>(&input[2 * LEN_SIZE + LEN32_OFF]) == mod_len);
 
-    const size_t mod_off = base_len + exp_len;  // Cannot overflow if gas cost computed before.
-    const size_t payload_max_size = mod_off + mod_len;  // Input may contain extra bytes.
-    const std::span payload{
-        input + HEADER_SIZE, std::min(input_size - HEADER_SIZE, payload_max_size)};
-    const auto mod_explicit = payload.subspan(std::min(mod_off, payload.size()));
+    // The sum of the 32-bit lengths may not fit in 32 bits.
+    const auto mod_off = uint64_t{base_len} + exp_len;
+    const auto payload_max_size = mod_off + mod_len;  // Input may contain extra bytes.
+    const std::span payload{input + HEADER_SIZE,
+        static_cast<size_t>(std::min<uint64_t>(input_size - HEADER_SIZE, payload_max_size))};
+    const auto mod_explicit =
+        payload.subspan(static_cast<size_t>(std::min<uint64_t>(mod_off, payload.size())));
 
     // Handle the mod being zero early.
     // This serves two purposes:
