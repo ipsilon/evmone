@@ -118,6 +118,25 @@ TEST(statetest_loader, load_multi_test)
     EXPECT_EQ(tests[1].name, "T2");
 }
 
+TEST(statetest_loader, load_multi_tx_y_parity)
+{
+    // A typed transaction in a state test may name its signature's v as yParity.
+    std::istringstream s{R"({
+      "test": {
+        "pre": {},
+        "transaction": {"maxFeePerGas": "1", "maxPriorityFeePerGas": "0", "sender": "",
+          "to": "", "data": [""], "gasLimit": ["0"], "value": ["0"], "nonce": "0",
+          "yParity": "0x1"},
+        "post": {},
+        "env": {"currentNumber": "0", "currentTimestamp": "0",
+          "currentGasLimit": "0", "currentCoinbase": ""}
+      }
+    })"};
+    const auto st = std::move(load_state_tests(s).at(0));
+    EXPECT_EQ(st.multi_tx.type, test::TestMultiTransaction::Type::eip1559);
+    EXPECT_EQ(st.multi_tx.v, 1);
+}
+
 TEST(statetest_loader, load_minimal_test)
 {
     std::istringstream s{R"({
