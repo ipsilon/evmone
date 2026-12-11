@@ -8,6 +8,15 @@
 
 namespace evmone::state
 {
+namespace
+{
+/// Returns the bytes of the transaction destination address, empty for a contract creation.
+bytes_view destination(const Transaction& tx) noexcept
+{
+    return tx.to.has_value() ? bytes_view{tx.to->bytes, sizeof(*tx.to)} : bytes_view{};
+}
+}  // namespace
+
 [[nodiscard]] bytes rlp_encode(const Log& log)
 {
     return rlp::encode_tuple(log.addr, log.topics, log.data);
@@ -22,7 +31,7 @@ namespace evmone::state
     {
         // rlp [nonce, gas_price, gas_limit, to, value, data, v, r, s];
         return rlp::encode_tuple(tx.nonce, tx.max_gas_price, static_cast<uint64_t>(tx.gas_limit),
-            tx.to.has_value() ? tx.to.value() : bytes_view(), tx.value, tx.data, tx.v, tx.r, tx.s);
+            destination(tx), tx.value, tx.data, tx.v, tx.r, tx.s);
     }
     else if (tx.type == Transaction::Type::access_list)
     {
@@ -30,8 +39,7 @@ namespace evmone::state
         // rlp [chain_id, nonce, gas_price, gas_limit, to, value, data, access_list, v, r, s];
         return bytes{0x01} +  // Transaction type (eip2930 type == 1)
                rlp::encode_tuple(tx.chain_id, tx.nonce, tx.max_gas_price,
-                   static_cast<uint64_t>(tx.gas_limit),
-                   tx.to.has_value() ? tx.to.value() : bytes_view(), tx.value, tx.data,
+                   static_cast<uint64_t>(tx.gas_limit), destination(tx), tx.value, tx.data,
                    tx.access_list, tx.v, tx.r, tx.s);
     }
     else if (tx.type == Transaction::Type::eip1559)
@@ -41,8 +49,7 @@ namespace evmone::state
         // data, access_list, sig_parity, r, s];
         return bytes{0x02} +  // Transaction type (eip1559 type == 2)
                rlp::encode_tuple(tx.chain_id, tx.nonce, tx.max_priority_gas_price, tx.max_gas_price,
-                   static_cast<uint64_t>(tx.gas_limit),
-                   tx.to.has_value() ? tx.to.value() : bytes_view(), tx.value, tx.data,
+                   static_cast<uint64_t>(tx.gas_limit), destination(tx), tx.value, tx.data,
                    tx.access_list, tx.v, tx.r, tx.s);
     }
     else if (tx.type == Transaction::Type::blob)
@@ -52,8 +59,7 @@ namespace evmone::state
         // data, access_list, max_fee_per_blob_gas, blob_versioned_hashes, sig_parity, r, s];
         return bytes{std::to_underlying(Transaction::Type::blob)} +
                rlp::encode_tuple(tx.chain_id, tx.nonce, tx.max_priority_gas_price, tx.max_gas_price,
-                   static_cast<uint64_t>(tx.gas_limit),
-                   tx.to.has_value() ? tx.to.value() : bytes_view(), tx.value, tx.data,
+                   static_cast<uint64_t>(tx.gas_limit), destination(tx), tx.value, tx.data,
                    tx.access_list, tx.max_blob_gas_price, tx.blob_hashes, tx.v, tx.r, tx.s);
     }
     else
@@ -64,8 +70,7 @@ namespace evmone::state
         // data, access_list, authorization_list, sig_parity, r, s];
         return bytes{0x04} +  // Transaction type (set_code type == 4)
                rlp::encode_tuple(tx.chain_id, tx.nonce, tx.max_priority_gas_price, tx.max_gas_price,
-                   static_cast<uint64_t>(tx.gas_limit),
-                   tx.to.has_value() ? tx.to.value() : bytes_view(), tx.value, tx.data,
+                   static_cast<uint64_t>(tx.gas_limit), destination(tx), tx.value, tx.data,
                    tx.access_list, tx.authorization_list, tx.v, tx.r, tx.s);
     }
 }

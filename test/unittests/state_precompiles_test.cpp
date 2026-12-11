@@ -3,9 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <gtest/gtest.h>
+#include <test/state/hash_utils.hpp>
 #include <test/state/precompiles.hpp>
 
-using namespace evmc;
 using namespace evmone;
 using namespace evmone::state;
 

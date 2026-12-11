@@ -26,7 +26,7 @@ bytes32 compute_authorization_signing_hash(const Authorization& auth) noexcept
 }
 }  // namespace
 
-std::optional<address> recover_authority(const Authorization& auth) noexcept
+std::optional<Address> recover_authority(const Authorization& auth) noexcept
 {
     if (auth.y_parity > 1)
         return std::nullopt;

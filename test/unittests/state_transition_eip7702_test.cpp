@@ -6,7 +6,7 @@
 #include "state_transition.hpp"
 #include <evmone/constants.hpp>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace intx;
 using namespace evmone::test;
 
@@ -86,7 +86,7 @@ TEST_F(state_transition, eip7702_set_code_transaction_authority_with_invalid_des
     rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
-    const auto authority_code = bytes{0xef, 0x01, 0x00} + bytes{0x0bad_address} + bytes{0x00};
+    const auto authority_code = bytecode{"ef0100" + hex(0x0bad_address) + "00"};
     pre[AUTHORITY] = {.code = authority_code};
     pre[delegate] = {.code = bytecode{OP_STOP}};
     tx.to = To;
@@ -335,7 +335,7 @@ TEST_F(state_transition, eip7702_transaction_to_invalid_designation)
     rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
-    pre[To] = {.code = bytes{0xef, 0x01, 0x00} + bytes{delegate} + bytes{0x00}};
+    pre[To] = {.code = bytecode{"ef0100" + hex(delegate) + "00"}};
     pre[delegate] = {.code = sstore(1, 1)};
     tx.to = To;
 

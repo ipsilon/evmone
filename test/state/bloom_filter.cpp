@@ -35,7 +35,7 @@ BloomFilter compute_bloom_filter(std::span<const Log> logs) noexcept
     BloomFilter res;
     for (const auto& log : logs)
     {
-        add_to(res, log.addr);
+        add_to(res, {log.addr.bytes, sizeof(log.addr)});
         for (const auto& topic : log.topics)
             add_to(res, topic);
     }

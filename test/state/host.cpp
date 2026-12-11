@@ -12,25 +12,25 @@
 
 namespace evmone::state
 {
-bool Host::account_exists(const address& addr) const noexcept
+bool Host::account_exists(const evmc::address& addr) const noexcept
 {
-    const auto& acc = m_state.get(addr);
+    const auto& acc = m_state.get(to_address(addr));
     return !acc.nonexistent && (m_rev < Revision::SPURIOUS_DRAGON || !acc.is_empty());
 }
 
-bytes32 Host::get_storage(const address& addr, const bytes32& key) const noexcept
+bytes32 Host::get_storage(const evmc::address& addr, const bytes32& key) const noexcept
 {
-    return m_state.get_storage(addr, key).current;
+    return m_state.get_storage(to_address(addr), key).current;
 }
 
 evmc_storage_status Host::set_storage(
-    const address& addr, const bytes32& key, const bytes32& value) noexcept
+    const evmc::address& addr, const bytes32& key, const bytes32& value) noexcept
 {
     // Follow EVMC documentation https://evmc.ethereum.org/storagestatus.html#autotoc_md3
     // and EIP-2200 specification https://eips.ethereum.org/EIPS/eip-2200.
 
-    assert(!m_state.get(addr).nonexistent);
-    auto& storage_slot = m_state.get_storage(addr, key);
+    assert(!m_state.get(to_address(addr)).nonexistent);
+    auto& storage_slot = m_state.get_storage(to_address(addr), key);
     const auto& current = storage_slot.current;
     const auto& original = storage_slot.original;
 
@@ -72,14 +72,14 @@ evmc_storage_status Host::set_storage(
     return status;
 }
 
-uint256be Host::get_balance(const address& addr) const noexcept
+uint256be Host::get_balance(const evmc::address& addr) const noexcept
 {
-    return intx::be::store<uint256be>(m_state.get(addr).balance);
+    return intx::be::store<uint256be>(m_state.get(to_address(addr)).balance);
 }
 
-uint64_t Host::get_nonce(const address& addr) const noexcept
+uint64_t Host::get_nonce(const evmc::address& addr) const noexcept
 {
-    return m_state.get(addr).nonce;
+    return m_state.get(to_address(addr)).nonce;
 }
 
 namespace
@@ -106,37 +106,39 @@ namespace
 }
 }  // namespace
 
-size_t Host::get_code_size(const address& addr) const noexcept
+size_t Host::get_code_size(const evmc::address& addr) const noexcept
 {
-    const auto raw_code = m_state.get_code(addr);
+    const auto raw_code = m_state.get_code(to_address(addr));
     return raw_code.size();
 }
 
-bytes32 Host::get_code_hash(const address& addr) const noexcept
+bytes32 Host::get_code_hash(const evmc::address& addr) const noexcept
 {
-    const auto& acc = m_state.get(addr);
+    const auto& acc = m_state.get(to_address(addr));
     if (acc.is_empty())
         return {};
 
     return acc.code_hash;
 }
 
-size_t Host::copy_code(const address& addr, size_t code_offset, uint8_t* buffer_data,
+size_t Host::copy_code(const evmc::address& addr, size_t code_offset, uint8_t* buffer_data,
     size_t buffer_size) const noexcept
 {
-    const auto code = m_state.get_code(addr);
+    const auto code = m_state.get_code(to_address(addr));
     const auto code_slice = code.substr(std::min(code_offset, code.size()));
     const auto num_bytes = std::min(buffer_size, code_slice.size());
     std::copy_n(code_slice.begin(), num_bytes, buffer_data);
     return num_bytes;
 }
 
-bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcept
+bool Host::selfdestruct(const evmc::address& addr, const evmc::address& beneficiary) noexcept
 {
-    auto& acc = m_state.get(addr);
+    const auto& address = to_address(addr);
+    const auto& beneficiary_address = to_address(beneficiary);
+    auto& acc = m_state.get(address);
     assert(!acc.nonexistent);
     const auto balance = acc.balance;
-    auto& beneficiary_acc = m_state.touch(beneficiary);
+    auto& beneficiary_acc = m_state.touch(beneficiary_address);
 
     m_state.journal_balance_change(beneficiary_acc);
     m_state.journal_balance_change(acc);
@@ -150,7 +152,7 @@ bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcep
         beneficiary_acc.balance += balance;  // Keep balance if acc is the beneficiary.
 
         if (m_rev >= Revision::AMSTERDAM)
-            emit_transfer_log(m_logs, addr, beneficiary, balance);
+            emit_transfer_log(m_logs, address, beneficiary_address, balance);
 
         // Return "selfdestruct not registered".
         // In practice this affects only refunds before Cancun.
@@ -166,7 +168,7 @@ bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcep
     }
 
     if (m_rev >= Revision::AMSTERDAM)
-        emit_transfer_log(m_logs, addr, beneficiary, balance);
+        emit_transfer_log(m_logs, address, beneficiary_address, balance);
 
     // Mark the destruction if not done already.
     if (!acc.destructed)
@@ -181,9 +183,10 @@ bool Host::selfdestruct(const address& addr, const address& beneficiary) noexcep
 evmc::Result Host::create(const evmc_message& msg) noexcept
 {
     assert(msg.kind == EVMC_CREATE || msg.kind == EVMC_CREATE2);
-    assert(msg.recipient != address{});  // Must be computed already.
+    assert(msg.recipient != evmc::address{});  // Must be computed already.
 
-    auto [new_acc, created] = m_state.get_or_create(msg.recipient);
+    const auto& recipient = to_address(msg.recipient);
+    auto [new_acc, created] = m_state.get_or_create(recipient);
     if (!created)
     {
         // TODO: Add EVMC errors for creation failures.
@@ -200,7 +203,8 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
 
     new_acc.just_created = true;
 
-    auto& sender_acc = m_state.get(msg.sender);  // TODO: Duplicated account lookup.
+    const auto& sender = to_address(msg.sender);
+    auto& sender_acc = m_state.get(sender);  // TODO: Duplicated account lookup.
     assert(!sender_acc.nonexistent);
     const auto value = intx::be::load<intx::uint256>(msg.value);
     assert(sender_acc.balance >= value && "EVM must guarantee balance");
@@ -210,7 +214,7 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
     new_acc.balance += value;  // The new account may be prefunded.
 
     if (m_rev >= Revision::AMSTERDAM)
-        emit_transfer_log(m_logs, msg.sender, msg.recipient, value);
+        emit_transfer_log(m_logs, sender, recipient, value);
 
     auto create_msg = msg;
     create_msg.input_data = nullptr;
@@ -274,21 +278,23 @@ evmc::Result Host::execute_message(const evmc_message& msg) noexcept
 
     if (msg.kind == EVMC_CALL)
     {
+        const auto& recipient = to_address(msg.recipient);
         if (evmc::is_zero(msg.value))
         {
-            m_state.touch(msg.recipient);
+            m_state.touch(recipient);
         }
         else
         {
             // We skip touching if we send value, because account cannot end up empty.
             // It will either have value, or code that transfers this value out, or will be
             // selfdestructed anyway.
-            auto& recipient_acc = m_state.get_or_create(msg.recipient).first;
+            auto& recipient_acc = m_state.get_or_create(recipient).first;
 
             // Transfer value: sender → recipient.
             // The sender's balance is already checked therefore the sender account must exist.
             const auto value = intx::be::load<intx::uint256>(msg.value);
-            auto& sender_acc = m_state.get(msg.sender);
+            const auto& sender = to_address(msg.sender);
+            auto& sender_acc = m_state.get(sender);
             assert(!sender_acc.nonexistent);
             assert(sender_acc.balance >= value);
             m_state.journal_balance_change(sender_acc);
@@ -297,16 +303,17 @@ evmc::Result Host::execute_message(const evmc_message& msg) noexcept
             recipient_acc.balance += value;
 
             if (m_rev >= Revision::AMSTERDAM)
-                emit_transfer_log(m_logs, msg.sender, msg.recipient, value);
+                emit_transfer_log(m_logs, sender, recipient, value);
         }
     }
 
     // Calls to precompile address via EIP-7702 delegation execute empty code instead of precompile.
-    if ((msg.flags & EVMC_DELEGATED) == 0 && is_precompile(m_rev, msg.code_address))
+    const auto& code_address = to_address(msg.code_address);
+    if ((msg.flags & EVMC_DELEGATED) == 0 && is_precompile(m_rev, code_address))
         return call_precompile(m_rev, msg, m_vm_ctx.precompile_output);
 
     // TODO: get_code() performs the account lookup. Add a way to get an account with code?
-    const auto code = m_state.get_code(msg.code_address);
+    const auto code = m_state.get_code(code_address);
     if (code.empty())  // Skip trivial execution.
         return evmc::Result{EVMC_SUCCESS, msg.gas, 0, {.left = msg.state_gas}};
 
@@ -318,7 +325,7 @@ evmc::Result Host::call(const evmc_message& msg) noexcept
     if (msg.depth != 0 && (msg.kind == EVMC_CREATE || msg.kind == EVMC_CREATE2))
     {
         // Bump the creator's nonce (already done for depth 0). Not reverted if creation fails.
-        auto& sender_acc = m_state.get(msg.sender);
+        auto& sender_acc = m_state.get(to_address(msg.sender));
         assert(!sender_acc.nonexistent);
         assert(sender_acc.nonce != MAX_NONCE);
         m_state.journal_bump_nonce(sender_acc);
@@ -362,8 +369,8 @@ evmc_tx_context Host::get_tx_context() const noexcept
 
     return evmc_tx_context{
         .tx_gas_price = intx::be::store<uint256be>(effective_gas_price),  // By EIP-1559.
-        .tx_origin = m_tx.sender,
-        .block_coinbase = m_block.coinbase,
+        .tx_origin = to_evmc_address(m_tx.sender),
+        .block_coinbase = to_evmc_address(m_block.coinbase),
         .block_number = m_block.number,
         .block_timestamp = m_block.timestamp,
         .block_gas_limit = m_block.gas_limit,
@@ -382,21 +389,22 @@ bytes32 Host::get_block_hash(int64_t block_number) const noexcept
     return m_block_hashes.get_block_hash(block_number);
 }
 
-void Host::emit_log(const address& addr, const uint8_t* data, size_t data_size,
+void Host::emit_log(const evmc::address& addr, const uint8_t* data, size_t data_size,
     const bytes32 topics[], size_t topics_count) noexcept
 {
-    m_logs.push_back({addr, {data, data_size}, {topics, topics + topics_count}});
+    m_logs.push_back({to_address(addr), {data, data_size}, {topics, topics + topics_count}});
 }
 
-evmc_access_status Host::access_account(const address& addr) noexcept
+evmc_access_status Host::access_account(const evmc::address& addr) noexcept
 {
     if (m_rev < Revision::BERLIN)
         return EVMC_ACCESS_COLD;  // Ignore before Berlin.
 
-    if (is_precompile(m_rev, addr))  // Precompiles are always warm. Don't insert to state.
+    const auto& address = to_address(addr);
+    if (is_precompile(m_rev, address))  // Precompiles are always warm. Don't insert to state.
         return EVMC_ACCESS_WARM;
 
-    auto& acc = m_state.access(addr);
+    auto& acc = m_state.access(address);
     if (acc.access_status == EVMC_ACCESS_WARM)
         return EVMC_ACCESS_WARM;
 
@@ -405,9 +413,9 @@ evmc_access_status Host::access_account(const address& addr) noexcept
     return EVMC_ACCESS_COLD;
 }
 
-evmc_access_status Host::access_storage(const address& addr, const bytes32& key) noexcept
+evmc_access_status Host::access_storage(const evmc::address& addr, const bytes32& key) noexcept
 {
-    auto& storage_slot = m_state.access_storage(addr, key);
+    auto& storage_slot = m_state.access_storage(to_address(addr), key);
     if (storage_slot.access_status == EVMC_ACCESS_WARM)
         return EVMC_ACCESS_WARM;  // Nothing changes, skip journaling.
     m_state.journal_storage_change(storage_slot);
@@ -416,17 +424,18 @@ evmc_access_status Host::access_storage(const address& addr, const bytes32& key)
 }
 
 
-evmc::bytes32 Host::get_transient_storage(const address& addr, const bytes32& key) const noexcept
+evmc::bytes32 Host::get_transient_storage(
+    const evmc::address& addr, const bytes32& key) const noexcept
 {
-    const auto& acc = m_state.get(addr);
+    const auto& acc = m_state.get(to_address(addr));
     const auto it = acc.transient_storage.find(key);
     return it != acc.transient_storage.end() ? it->second : bytes32{};
 }
 
 void Host::set_transient_storage(
-    const address& addr, const bytes32& key, const bytes32& value) noexcept
+    const evmc::address& addr, const bytes32& key, const bytes32& value) noexcept
 {
-    auto& acc = m_state.get(addr);
+    auto& acc = m_state.get(to_address(addr));
     assert(!acc.nonexistent);
     auto& slot = acc.transient_storage[key];
     m_state.journal_transient_storage_change(slot);

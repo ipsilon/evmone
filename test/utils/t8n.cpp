@@ -151,7 +151,7 @@ void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args)
                 j_receipt["gasUsed"] = hex0x(static_cast<uint64_t>(receipt.gas_used));
                 j_receipt["cumulativeGasUsed"] = hex0x(receipt.cumulative_gas_used);
                 j_receipt["blockHash"] = hex0x(bytes32{});
-                j_receipt["contractAddress"] = hex0x(address{});
+                j_receipt["contractAddress"] = hex0x(Address{});
                 j_receipt["logsBloom"] = hex0x(receipt.logs_bloom_filter);
                 auto& j_logs = j_receipt["logs"] = JSON::array();
                 for (const auto& log : receipt.logs)

@@ -27,7 +27,6 @@ struct Withdrawal;
 
 namespace test
 {
-using evmc::address;
 using evmc::bytes;
 using evmc::bytes32;
 using intx::uint256;
@@ -57,14 +56,14 @@ struct TestAccount
 /// This is a simplified variant of state::State:
 /// it hides some details related to transaction execution (e.g. original storage values)
 /// and is also easier to work with in tests.
-class TestState : public state::StateView, public std::map<address, TestAccount>
+class TestState : public state::StateView, public std::map<Address, TestAccount>
 {
 public:
     using map::map;
 
-    std::optional<Account> get_account(const address& addr) const noexcept override;
-    bytes get_account_code(const address& addr) const noexcept override;
-    bytes32 get_storage(const address& addr, const bytes32& key) const noexcept override;
+    std::optional<Account> get_account(const Address& addr) const noexcept override;
+    bytes get_account_code(const Address& addr) const noexcept override;
+    bytes32 get_storage(const Address& addr, const bytes32& key) const noexcept override;
 
     /// Apply the state changes.
     void apply(const state::StateDiff& diff);
@@ -85,7 +84,7 @@ public:
     int64_t block_state_gas_left, int64_t blob_gas_left);
 
 /// Wrapping of state::finalize() which operates on TestState.
-void finalize(TestState& state, Revision rev, const address& coinbase,
+void finalize(TestState& state, Revision rev, const Address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const state::Ommer> ommers,
     std::span<const state::Withdrawal> withdrawals);
 

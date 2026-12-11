@@ -12,8 +12,6 @@
 
 namespace evmone::state
 {
-using namespace evmc::literals;
-
 /// The address of the sender of the system calls (EIP-4788).
 constexpr auto SYSTEM_ADDRESS = 0xfffffffffffffffffffffffffffffffffffffffe_address;
 
@@ -68,5 +66,5 @@ struct RequestsResult
 
 /// Emit an ETH transfer log (LOG3) from SYSTEM_ADDRESS for a value transfer (EIP-7708).
 void emit_transfer_log(
-    std::vector<Log>& logs, const address& sender, const address& recipient, const uint256& amount);
+    std::vector<Log>& logs, const Address& sender, const Address& recipient, const uint256& amount);
 }  // namespace evmone::state

@@ -10,7 +10,7 @@
 #include <test/utils/utils.hpp>
 #include <bit>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace intx;
 using namespace evmone;
 using namespace evmone::test;

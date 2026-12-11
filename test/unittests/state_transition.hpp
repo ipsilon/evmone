@@ -79,7 +79,7 @@ protected:
         std::optional<int64_t> state_gas;
 
         /// The expected post-execution state.
-        std::unordered_map<address, ExpectedAccount> post;
+        std::unordered_map<Address, ExpectedAccount> post;
 
         std::optional<hash256> state_hash;
 
@@ -122,7 +122,7 @@ protected:
     /// Build the expected EIP-7708 Transfer log: {SYSTEM_ADDRESS, amount (32-byte big-endian),
     /// topics = [Transfer event topic, sender, recipient]}.
     static Log transfer_log(
-        const address& sender, const address& recipient, const intx::uint256& amount);
+        const Address& sender, const Address& recipient, const intx::uint256& amount);
 
     /// Exports the test in the JSON State Test format to ExportableFixture::export_out.
     void export_state_test(

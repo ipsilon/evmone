@@ -5,6 +5,7 @@
 #pragma once
 
 #include <evmc/bytes.hpp>
+#include <evmone/common.hpp>
 #include <intx/intx.hpp>
 #include <test/state/rlp_common.hpp>
 #include <cassert>
@@ -70,6 +71,11 @@ inline bytes encode(bytes_view data)
     auto encoded = internal::encode_length<SHORT_STRING_BASE>(data.size());
     encoded += data;
     return encoded;
+}
+
+inline bytes encode(const Address& addr)
+{
+    return encode({addr.bytes, sizeof(addr)});
 }
 
 inline bytes encode(uint64_t x)

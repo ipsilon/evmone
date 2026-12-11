@@ -32,7 +32,7 @@ enum class PrecompileId : uint8_t
 };
 
 /// Checks if the address @p addr is considered a precompiled contract in the revision @p rev.
-bool is_precompile(Revision rev, const evmc::address& addr) noexcept;
+bool is_precompile(Revision rev, const Address& addr) noexcept;
 
 /// Executes the message to a precompiled contract (msg.code_address must be a precompile).
 /// The output of the result is in @p output, which grows as needed.

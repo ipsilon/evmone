@@ -11,11 +11,21 @@
 
 namespace evmone
 {
-using evmc::address;
 using evmc::bytes;
 using evmc::bytes32;
 using evmc::bytes_view;
-using namespace evmc::literals;
+
+namespace literals
+{
+using evmc::literals::operator""_bytes32;
+
+/// Literal for Address. An invalid literal does not compile.
+consteval Address operator""_address(const char* s)
+{
+    return evmc::from_hex<Address>(s).value();
+}
+}  // namespace literals
+using namespace literals;
 
 /// Default type for 256-bit hash.
 ///

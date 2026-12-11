@@ -10,7 +10,7 @@
 #include <test/utils/rlp_encode.hpp>
 #include <test/utils/utils.hpp>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace intx;
 using namespace evmone;
 using namespace evmone::test;
@@ -39,7 +39,7 @@ state::Transaction round_trip(const state::Transaction& tx)
 }
 
 /// Decodes @p txbytes and recovers the sender of the transaction; it must decode.
-std::optional<address> recover(const bytes& txbytes)
+std::optional<Address> recover(const bytes& txbytes)
 {
     const auto tx = state::decode_transaction(txbytes);
     EXPECT_TRUE(tx.has_value());
@@ -356,7 +356,7 @@ TEST(state_rlp_decode, fixed_width_requires_exact_length)
     };
     bytes32 hash;
     check(hash, 32);
-    address addr;
+    Address addr;
     check(addr, 20);
 }
 
@@ -403,7 +403,7 @@ TEST(state_rlp_decode, integer_rejects_malformed)
 TEST(state_rlp_decode, decode_pair_rejects_malformed)
 {
     // The access-list entry [address, [storage keys]] pair must be a two-element list.
-    std::pair<address, std::vector<bytes32>> e;
+    std::pair<Address, std::vector<bytes32>> e;
     const auto rejected = [&e](const bytes& in) {
         bytes_view v = in;
         return !rlp::decode(v, e);

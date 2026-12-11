@@ -302,8 +302,9 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
         bytes_view{init_code_size > 0 ? &state.memory[init_code_offset] : nullptr, init_code_size};
 
     evmc_message msg{.kind = to_call_kind(Op)};
-    msg.recipient = (Op == OP_CREATE) ? compute_create_address(sender, sender_nonce) :
-                                        compute_create2_address(sender, salt, init_code);
+    msg.recipient = to_evmc_address(
+        (Op == OP_CREATE) ? compute_create_address(to_address(sender), sender_nonce) :
+                            compute_create2_address(to_address(sender), salt, init_code));
 
     // Access to the new address is warmed and never reverted (EIP-2929).
     if (state.rev >= Revision::BERLIN)

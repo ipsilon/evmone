@@ -15,7 +15,7 @@ namespace
 {
 /// Convert an address to a 32-byte value, left-padded with zeros.
 /// TODO: Deduplicate with to_bytes32 in test/utils/utils.hpp.
-bytes32 to_bytes32(const address& addr) noexcept
+bytes32 to_bytes32(const Address& addr) noexcept
 {
     bytes32 res{};
     std::copy_n(addr.bytes, sizeof(addr), &res.bytes[sizeof(res) - sizeof(addr)]);
@@ -29,7 +29,7 @@ struct StorageSystemContract
     using GetInputFn = bytes32(const BlockInfo&, const BlockHashes&) noexcept;
 
     Revision since = Revision::MAX;   ///< EVM revision in which added.
-    address addr;                     ///< Address of the system contract.
+    Address addr;                     ///< Address of the system contract.
     GetInputFn* get_input = nullptr;  ///< How to get the input for the system call.
 };
 
@@ -38,7 +38,7 @@ struct StorageSystemContract
 struct RequestsSystemContract
 {
     Revision since = Revision::MAX;                         ///< EVM revision in which added.
-    address addr;                                           ///< Address of the system contract.
+    Address addr;                                           ///< Address of the system contract.
     Requests::Type request_type = Requests::Type::deposit;  ///< Type of requests produced.
 };
 
@@ -86,15 +86,15 @@ static_assert(std::ranges::is_sorted(REQUESTS_SYSTEM_CONTRACTS, by_rev),
 
 
 evmc::Result execute_system_call(State& state, const BlockInfo& block,
-    const BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx, const address& addr,
+    const BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx, const Address& addr,
     bytes_view code, bytes_view input)
 {
     const evmc_message msg{
         .kind = EVMC_CALL,
         .gas = 30'000'000,
         .state_gas = 16 * STORAGE_SET_STATE_GAS,  // Additional state-gas (EIP-8037).
-        .recipient = addr,
-        .sender = SYSTEM_ADDRESS,
+        .recipient = to_evmc_address(addr),
+        .sender = to_evmc_address(SYSTEM_ADDRESS),
         .input_data = input.data(),
         .input_size = input.size(),
     };
@@ -158,7 +158,7 @@ std::variant<RequestsResult, std::error_code> system_call_block_end(const StateV
 }
 
 void emit_transfer_log(
-    std::vector<Log>& logs, const address& sender, const address& recipient, const uint256& amount)
+    std::vector<Log>& logs, const Address& sender, const Address& recipient, const uint256& amount)
 {
     /// The ETH transfer log topic (EIP-7708): keccak256("Transfer(address,address,uint256)")
     constexpr auto TRANSFER_EVENT_TOPIC =

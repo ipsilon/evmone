@@ -9,10 +9,9 @@
 
 namespace evmone::state
 {
-using evmc::address;
 using evmc::bytes;
 using evmc::bytes32;
-using namespace evmc::literals;
+using evmc::literals::operator""_bytes32;
 
 /// The representation of the account storage value.
 struct StorageValue

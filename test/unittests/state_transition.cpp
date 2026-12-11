@@ -215,7 +215,7 @@ void state_transition::export_state_test(
 }
 
 Log state_transition::transfer_log(
-    const address& sender, const address& recipient, const intx::uint256& amount)
+    const Address& sender, const Address& recipient, const intx::uint256& amount)
 {
     static constexpr std::string_view EVENT = "Transfer(address,address,uint256)";
     static const auto topic =

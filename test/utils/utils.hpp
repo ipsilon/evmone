@@ -16,6 +16,9 @@ std::string_view to_string(Revision rev) noexcept;
 
 /// Writes the name of @p rev to @p os.
 std::ostream& operator<<(std::ostream& os, Revision rev);
+
+/// Writes @p addr to @p os as hex with 0x prefix.
+std::ostream& operator<<(std::ostream& os, const Address& addr);
 }  // namespace evmone
 
 namespace evmone::test
@@ -66,6 +69,18 @@ inline std::string hex0x(bytes_view v)
     return "0x" + evmc::hex(v);
 }
 
+/// Encodes the address as hex.
+inline std::string hex(const Address& addr)
+{
+    return evmc::hex({addr.bytes, sizeof(addr)});
+}
+
+/// Encodes the address as hex with 0x prefix.
+inline std::string hex0x(const Address& addr)
+{
+    return hex0x({addr.bytes, sizeof(addr)});
+}
+
 /// Converts a string to bytes by casting individual characters.
 inline bytes to_bytes(std::string_view s)
 {
@@ -73,7 +88,7 @@ inline bytes to_bytes(std::string_view s)
 }
 
 /// Convert address to 32-byte value left-padding with 0s.
-inline evmc::bytes32 to_bytes32(const evmc::address& addr)
+inline evmc::bytes32 to_bytes32(const Address& addr)
 {
     evmc::bytes32 addr32;
     std::copy_n(addr.bytes, sizeof(addr), &addr32.bytes[sizeof(addr32) - sizeof(addr)]);

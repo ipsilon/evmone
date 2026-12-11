@@ -217,7 +217,7 @@ struct AppliedAuthorization
                 // TODO: State knows the nonexistent → existent transition. Record it as a flag.
                 if (authority.is_empty())
                     state_gas_cost += NEW_ACCOUNT_STATE_GAS;
-                if (!is_zero(auth.addr))
+                if (auth.addr != Address{})
                     state_gas_cost += AUTHORIZATION_STATE_GAS;
                 if (!state_gas.charge(gas_left, state_gas_cost))
                     return std::nullopt;
@@ -244,7 +244,7 @@ struct AppliedAuthorization
 
         // As a special case, if address is 0 do not write the designation.
         // Clear the account’s code and reset the account’s code hash to the empty hash.
-        if (is_zero(auth.addr))
+        if (auth.addr == Address{})
         {
             if (authority.code_hash != Account::EMPTY_CODE_HASH)
             {
@@ -274,7 +274,8 @@ struct AppliedAuthorization
 
 evmc_message build_message(const Transaction& tx, const TransactionProperties& tx_props) noexcept
 {
-    const auto recipient = tx.to.has_value() ? *tx.to : compute_create_address(tx.sender, tx.nonce);
+    const auto recipient =
+        to_evmc_address(tx.to.has_value() ? *tx.to : compute_create_address(tx.sender, tx.nonce));
 
     return {
         .kind = tx.to.has_value() ? EVMC_CALL : EVMC_CREATE,
@@ -283,7 +284,7 @@ evmc_message build_message(const Transaction& tx, const TransactionProperties& t
         .gas = tx_props.execution_gas_limit,
         .state_gas = tx_props.state_gas_limit,
         .recipient = recipient,
-        .sender = tx.sender,
+        .sender = to_evmc_address(tx.sender),
         .input_data = tx.data.data(),
         .input_size = tx.data.size(),
         .value = intx::be::store<evmc::uint256be>(tx.value),
@@ -316,12 +317,13 @@ evmc_message build_message(const Transaction& tx, const TransactionProperties& t
             return rev < Revision::AMSTERDAM || host.account_exists(msg.recipient) ||
                    state_gas.charge(msg.gas, NEW_ACCOUNT_STATE_GAS);
 
-        const auto delegate = get_delegate_address(host, *tx.to);
+        const auto delegate = get_delegate_address(host, msg.recipient);
         if (!delegate.has_value())
-            return rev < Revision::AMSTERDAM || tx.value == 0 || host.account_exists(*tx.to) ||
+            return rev < Revision::AMSTERDAM || tx.value == 0 ||
+                   host.account_exists(msg.recipient) ||
                    state_gas.charge(msg.gas, NEW_ACCOUNT_STATE_GAS);
 
-        assert(host.account_exists(*tx.to));
+        assert(host.account_exists(msg.recipient));
         msg.code_address = *delegate;
         msg.flags |= EVMC_DELEGATED;
         const auto warm = host.access_account(msg.code_address) == EVMC_ACCESS_WARM;
@@ -438,7 +440,7 @@ StateDiff State::build_diff(Revision rev) const
     return diff;
 }
 
-std::pair<Account&, bool> State::get_or_create(const address& addr)
+std::pair<Account&, bool> State::get_or_create(const Address& addr)
 {
     auto& acc = get(addr);
     if (!acc.nonexistent)
@@ -450,7 +452,7 @@ std::pair<Account&, bool> State::get_or_create(const address& addr)
     return {acc, true};
 }
 
-Account& State::get(const address& addr) noexcept
+Account& State::get(const Address& addr) noexcept
 {
     auto& acc = access(addr);
     if (!acc.loaded) [[unlikely]]
@@ -477,7 +479,7 @@ Account& State::get(const address& addr) noexcept
     return acc;
 }
 
-Account& State::get_or_insert(const address& addr)
+Account& State::get_or_insert(const Address& addr)
 {
     auto& acc = get(addr);
     if (acc.nonexistent)
@@ -488,7 +490,7 @@ Account& State::get_or_insert(const address& addr)
     return acc;
 }
 
-bytes_view State::get_code(const address& addr)
+bytes_view State::get_code(const Address& addr)
 {
     // A nonexistent account has the empty code hash, so it needs no separate check.
     auto& a = get(addr);
@@ -499,7 +501,7 @@ bytes_view State::get_code(const address& addr)
     return a.code;
 }
 
-Account& State::touch(const address& addr)
+Account& State::touch(const Address& addr)
 {
     auto& acc = get(addr);
     if (!acc.erase_if_empty && acc.is_empty())  // Also true for a nonexistent account.
@@ -511,12 +513,12 @@ Account& State::touch(const address& addr)
     return acc;
 }
 
-StorageValue& State::access_storage(const address& addr, const bytes32& key)
+StorageValue& State::access_storage(const Address& addr, const bytes32& key)
 {
     return access(addr).storage[key];
 }
 
-StorageValue& State::get_storage(const address& addr, const bytes32& key)
+StorageValue& State::get_storage(const Address& addr, const bytes32& key)
 {
     // TODO: Avoid account lookup by giving the reference to the account's storage to Host.
     auto& acc = access(addr);
@@ -781,7 +783,7 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
     return TransactionProperties{execution_gas_limit, state_gas_limit, min_cost};
 }
 
-StateDiff finalize(const StateView& state_view, Revision rev, const address& coinbase,
+StateDiff finalize(const StateView& state_view, Revision rev, const Address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const Ommer> ommers,
     std::span<const Withdrawal> withdrawals)
 {
@@ -849,7 +851,7 @@ TransactionReceipt transition(const StateView& state_view, const BlockInfo& bloc
     host.access_account(message.recipient);  // Recipient (incl. create address) is always warm.
     for (const auto& [a, storage_keys] : tx.access_list)
     {
-        host.access_account(a);
+        host.access_account(to_evmc_address(a));
         if (is_precompile(rev, a))  // Precompile storage is never accessed.
             continue;
         for (const auto& key : storage_keys)
@@ -857,7 +859,7 @@ TransactionReceipt transition(const StateView& state_view, const BlockInfo& bloc
     }
     // EIP-3651: Warm COINBASE.
     if (rev >= Revision::SHANGHAI)
-        host.access_account(block.coinbase);
+        host.access_account(to_evmc_address(block.coinbase));
 
     const auto result = process_top_level(state, host, rev, tx, message);
 

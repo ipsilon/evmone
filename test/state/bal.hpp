@@ -34,7 +34,7 @@ struct BlockAccessList
 
     struct AccountChanges
     {
-        address addr;
+        Address addr;
         std::vector<SlotChanges> storage_changes;  ///< sorted by slot
         std::vector<uint256> storage_reads;        ///< sorted, disjoint from the writes
         std::vector<Change<uint256>> balance_changes;
@@ -67,7 +67,7 @@ class BalBuilder
         /// The account before the block, fetched the first time a diff lists it.
         std::optional<StateView::Account> initial;
     };
-    std::unordered_map<address, AccountData> m_accounts;
+    std::unordered_map<Address, AccountData> m_accounts;
 
 public:
     /// Records the reads and the state changes of a transaction or a system call at @p index.

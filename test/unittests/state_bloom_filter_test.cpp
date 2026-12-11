@@ -9,7 +9,7 @@
 #include <test/utils/utils.hpp>
 #include <array>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace evmone::state;
 using namespace evmone::test;
 
