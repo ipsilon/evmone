@@ -3,15 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include <evmone/common.hpp>
 #include <cstdint>
 #include <memory>
-
-/// Exports a function from the evmone shared library.
-#if defined(_MSC_VER) || defined(__MINGW32__)
-#define EVMONE_EXPORT __declspec(dllexport)
-#else
-#define EVMONE_EXPORT __attribute__((visibility("default")))
-#endif
 
 namespace evmone
 {
