@@ -35,7 +35,22 @@ struct Address
     }
 
     /// Orders the addresses by their bytes, in lexicographic order.
-    friend constexpr auto operator<=>(const Address&, const Address&) noexcept = default;
+    friend constexpr std::strong_ordering operator<=>(const Address& a, const Address& b) noexcept
+    {
+        // The words in the big-endian byte order compare as their bytes do.
+        const auto be = [](auto word) noexcept {
+            if constexpr (std::endian::native == std::endian::little)
+                return std::byteswap(word);
+            else
+                return word;
+        };
+        for (size_t i = 0; i < NUM_WORDS; ++i)
+        {
+            if (a.word(i) != b.word(i))
+                return be(a.word(i)) <=> be(b.word(i));
+        }
+        return be(a.tail()) <=> be(b.tail());
+    }
 
 private:
     friend std::hash<Address>;

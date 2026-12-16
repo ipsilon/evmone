@@ -57,6 +57,15 @@ TEST(address, equality_and_hash)
     }
 }
 
+TEST(address, ordering)
+{
+    for (const auto& [a, b] : pairs())
+    {
+        EXPECT_EQ(a <=> b, std::lexicographical_compare_three_way(std::begin(a.bytes),
+                               std::end(a.bytes), std::begin(b.bytes), std::end(b.bytes)));
+    }
+}
+
 TEST(address, hash_of_evmc_address)
 {
     if constexpr (sizeof(size_t) != sizeof(uint64_t) || std::endian::native != std::endian::little)
