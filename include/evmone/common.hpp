@@ -1,0 +1,86 @@
+// evmone: Fast Ethereum Virtual Machine implementation
+// Copyright 2026 The evmone Authors.
+// SPDX-License-Identifier: Apache-2.0
+#pragma once
+
+#include <algorithm>
+#include <bit>
+#include <cassert>
+#include <cstdint>
+#include <memory>
+
+/// Exports a function from the evmone shared library.
+#if defined(_MSC_VER) || defined(__MINGW32__)
+#define EVMONE_EXPORT __declspec(dllexport)
+#else
+#define EVMONE_EXPORT __attribute__((visibility("default")))
+#endif
+
+namespace evmone
+{
+/// The 20-byte address of an account.
+struct Address
+{
+    /// The bytes, in the order of the encoding.
+    alignas(4) uint8_t bytes[20]{};
+
+    friend constexpr bool operator==(const Address& a, const Address& b) noexcept
+    {
+        for (size_t i = 0; i < NUM_WORDS; ++i)
+        {
+            if (a.word(i) != b.word(i))
+                return false;
+        }
+        return a.tail() == b.tail();
+    }
+
+    /// Orders the addresses by their bytes, in lexicographic order.
+    friend constexpr auto operator<=>(const Address&, const Address&) noexcept = default;
+
+private:
+    friend std::hash<Address>;
+
+    /// The number of the machine words before the last 4 bytes.
+    static constexpr size_t NUM_WORDS = (sizeof(bytes) - sizeof(uint32_t)) / sizeof(size_t);
+
+    /// Returns the bytes [offset, offset + sizeof(T)) as a word, in the byte order of the target.
+    /// The offset must be a multiple of the alignment of Address.
+    template <typename T>
+    [[nodiscard]] constexpr T load(size_t offset) const noexcept
+    {
+        assert(offset % alignof(Address) == 0);
+        // The known alignment gives aligned loads instead of byte loads, e.g. on RISC-V.
+        uint8_t b[sizeof(T)];
+        std::copy_n(std::assume_aligned<alignof(Address)>(&bytes[offset]), sizeof(T), b);
+        return std::bit_cast<T>(b);
+    }
+
+    /// Returns the machine word at index i, in the byte order of the target.
+    [[nodiscard]] constexpr size_t word(size_t i) const noexcept
+    {
+        return load<size_t>(i * sizeof(size_t));
+    }
+
+    /// Returns the last 4 bytes as a word, in the byte order of the target.
+    [[nodiscard]] constexpr uint32_t tail() const noexcept
+    {
+        return load<uint32_t>(NUM_WORDS * sizeof(size_t));
+    }
+};
+}  // namespace evmone
+
+/// The hash of an Address for unordered containers: FNV-1a of the size_t width, over the words
+/// instead of the bytes.
+template <>
+struct std::hash<evmone::Address>
+{
+    constexpr size_t operator()(const evmone::Address& a) const noexcept
+    {
+        constexpr auto WIDE = sizeof(size_t) == sizeof(uint64_t);
+        constexpr size_t PRIME = WIDE ? 0x100000001b3 : 0x01000193;
+        size_t h = WIDE ? 0xcbf29ce484222325 : 0x811c9dc5;
+        for (size_t i = 0; i < evmone::Address::NUM_WORDS; ++i)
+            h = (h ^ a.word(i)) * PRIME;
+        return (h ^ a.tail()) * PRIME;
+    }
+};

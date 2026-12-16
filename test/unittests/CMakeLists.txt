@@ -6,6 +6,7 @@
 add_executable(evmone-unittests)
 target_sources(
     evmone-unittests PRIVATE
+    address_test.cpp
     analysis_test.cpp
     baseline_analysis_test.cpp
     blockchaintest_loader_test.cpp
