@@ -156,7 +156,15 @@ TEST_P(expmod, inputs)
         {"00000000000000000000000000000000000000000000000000000000000000000000000000000002", "01",
             "80000000000000000000000000000000000000000000000000000000000000000000000000000001",
             "00000000000000000000000000000000000000000000000000000000000000000000000000000002"},
-        // Full-width base triggers normalization headroom path in rem().
+        // (2^n - 2)^2 mod (2^n - 1) = 1 for 1, 3 and 4 words: the AMM subtracts the modulus.
+        {"fffffffffffffffe", "02", "ffffffffffffffff", "0000000000000001"},
+        {"fffffffffffffffffffffffffffffffffffffffffffffffe", "02",
+            "ffffffffffffffffffffffffffffffffffffffffffffffff",
+            "000000000000000000000000000000000000000000000001"},
+        {"fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffe", "02",
+            "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
+            "0000000000000000000000000000000000000000000000000000000000000001"},
+        // Full-width base: the dividend in rem() has its top bit set.
         {"80000000000000000000000000000000", "01", "80000000000000000000000000000001",
             "80000000000000000000000000000000"},
         {
@@ -296,8 +304,7 @@ TEST_P(expmod, inputs)
         // | trailing zeros, so its windows exercise both the first (b^1) and last
         // (b^(2^w-1)) precomputed odd powers, the zero run in between being wide enough to
         // keep them in separate windows, traversed by squarings alone. Modulus is the
-        // secp256k1 field prime: odd, 4 words, so these also cover the mul_amm<4>
-        // specialization.
+        // secp256k1 field prime: odd, 4 words, so these also cover mul_amm<4>().
         // exp_bits=6, w=1: plain binary square-and-multiply, no table.
         {"03", "24", "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
             "00000000000000000000000000000000000000000000000002153e468b91c6d1"},
@@ -316,8 +323,7 @@ TEST_P(expmod, inputs)
             "fffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
             "40ea9ce0f6a2c94a7bec98114179d8e1a21287312a25c1fdd7bf46e3d723984a"},
         // Same exponent as the w=5 case above, with a 5-word modulus: the cases above only
-        // ever run through the mul_amm<4> specialization, this covers the generic
-        // std::dynamic_extent instantiation at w > 1.
+        // ever run through mul_amm<4>(), this covers the generic mul_amm() at w > 1.
         {"03", "207c000000000000000000000000000000000000000000000000000000000000",
             "fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffefffffc2f",
             "aa50260a96f69a722fc965bbfec20c21195eda68068b20e9899976f80ed8f6d4f6816bec10fc4ee6"},
@@ -426,11 +432,11 @@ TEST_P(expmod, large_inputs)
         expect_last_byte(
             run(make_val(n, 0xff, 0xfe, 0xff), {0x02}, make_val(n, 0xff, 0xff, 0xff)), 1);
 
-    // AMM test: 3^2 mod 9 = 0, at various sizes.
+    // AMM test: 3^2 mod 9 = 0, with the modulus zero-padded to various lengths.
     for (const auto n : {size_t{128}, size_t{256}, size_t{1024}})
         expect_last_byte(run({0x03}, {0x02}, make_val(n, 0x00, 0x09)), 0);
 
-    // Full-width base triggers normalization headroom path in rem(). 136-byte values.
+    // A 17-word odd modulus (136 bytes): rem() takes the Knuth division.
     expect_last_byte(run(make_val(136, 0x00, 0x02), {0x01}, make_val(136, 0x80, 0x01)), 2);
 
     // Large exponent (256 bytes): 2^(0x00...03) mod 6 = 8 mod 6 = 2.
