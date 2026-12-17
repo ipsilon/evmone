@@ -40,6 +40,7 @@ target_sources(
     secp256r1.cpp
     sha256.hpp
     sha256.cpp
+    unroll.hpp
     kzg.hpp
     kzg.cpp
     kzg_precomputed_lines.hpp
