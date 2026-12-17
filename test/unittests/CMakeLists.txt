@@ -12,6 +12,7 @@ target_sources(
     blockchaintest_loader_test.cpp
     blockchaintest_runner_test.cpp
     bytecode_test.cpp
+    bytes32_test.cpp
     create_address_test.cpp
     evm_fixture.cpp
     evm_fixture.hpp
