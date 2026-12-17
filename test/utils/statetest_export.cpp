@@ -20,7 +20,7 @@ json::json to_json(const TestState& state)
         auto& j_storage = j_acc["storage"] = json::json::object();
         for (const auto& [key, val] : acc.storage)
         {
-            if (!is_zero(val))
+            if (val != Bytes32{})
                 j_storage[hex0x(key)] = hex0x(val);
         }
     }

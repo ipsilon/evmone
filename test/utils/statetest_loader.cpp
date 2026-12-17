@@ -99,16 +99,22 @@ Address from_json<Address>(const json::json& j)
 }
 
 template <>
-hash256 from_json<hash256>(const json::json& j)
+Bytes32 from_json<Bytes32>(const json::json& j)
 {
     const auto s = j.get<std::string>();
     if (s == "0" || s == "0x0")  // Special case to handle "0". Required by exec-spec-tests.
-        return 0x00_bytes32;     // TODO: Get rid of it.
+        return {};               // TODO: Get rid of it.
 
-    const auto opt_hash = evmc::from_hex<hash256>(s);
+    const auto opt_hash = evmc::from_hex<Bytes32>(s);
     if (!opt_hash)
         throw std::invalid_argument("invalid hash: " + s);
     return *opt_hash;
+}
+
+template <>
+Hash from_json<Hash>(const json::json& j)
+{
+    return Hash{from_json<Bytes32>(j)};
 }
 
 template <>
@@ -138,9 +144,9 @@ state::AccessList from_json<state::AccessList>(const json::json& j)
     state::AccessList o;
     for (const auto& a : j)
     {
-        std::vector<bytes32> storage_access_list;
+        std::vector<Bytes32> storage_access_list;
         for (const auto& storage_key : a.at("storageKeys"))
-            storage_access_list.emplace_back(from_json<bytes32>(storage_key));
+            storage_access_list.emplace_back(from_json<Bytes32>(storage_key));
         o.emplace_back(from_json<Address>(a.at("address")), std::move(storage_access_list));
     }
     return o;
@@ -237,10 +243,10 @@ state::BlockInfo from_json_with_rev(
     const json::json& j, Revision rev, state::BlobParams blob_params)
 {
     // When prev_randao is not defined init it with the difficulty value.
-    bytes32 prev_randao;
+    Bytes32 prev_randao;
     for (const auto key : {"currentRandom", "currentDifficulty", "parentDifficulty"})
     {
-        if (const auto v = load_optional<bytes32>(j, key))
+        if (const auto v = load_optional<Bytes32>(j, key))
         {
             prev_randao = *v;
             break;
@@ -294,9 +300,9 @@ state::BlockInfo from_json_with_rev(
         .coinbase = from_json<Address>(j.at("currentCoinbase")),
         .difficulty = load_or<int64_t>(j, "currentDifficulty", 0),
         .parent_difficulty = load_or<int64_t>(j, "parentDifficulty", 0),
-        .parent_ommers_hash = load_or<hash256>(j, "parentUncleHash", {}),
+        .parent_ommers_hash = load_or<Hash>(j, "parentUncleHash", {}),
         .prev_randao = prev_randao,
-        .parent_beacon_block_root = load_or<hash256>(j, "parentBeaconBlockRoot", {}),
+        .parent_beacon_block_root = load_or<Hash>(j, "parentBeaconBlockRoot", {}),
         .base_fee = base_fee,
         .blob_gas_used = load_optional<uint64_t>(j, "blobGasUsed"),
         .excess_blob_gas = excess_blob_gas,
@@ -314,7 +320,7 @@ TestBlockHashes from_json<TestBlockHashes>(const json::json& j)
     if (const auto block_hashes_it = j.find("blockHashes"); block_hashes_it != j.end())
     {
         for (const auto& [j_num, j_hash] : block_hashes_it->items())
-            block_hashes[from_json<int64_t>(j_num)] = from_json<hash256>(j_hash);
+            block_hashes[from_json<int64_t>(j_num)] = from_json<Hash>(j_hash);
     }
     return block_hashes;
 }
@@ -336,8 +342,8 @@ TestState from_json<TestState>(const json::json& j)
         {
             for (const auto& [j_key, j_value] : storage_it->items())
             {
-                if (const auto value = from_json<bytes32>(j_value); !is_zero(value))
-                    acc.storage[from_json<bytes32>(j_key)] = value;
+                if (const auto value = from_json<Bytes32>(j_value); value != Bytes32{})
+                    acc.storage[from_json<Bytes32>(j_key)] = value;
             }
         }
     }
@@ -386,7 +392,7 @@ static void from_json_tx_common(const json::json& j, state::Transaction& o)
     {
         o.type = state::Transaction::Type::blob;
         for (const auto& hash : *it)
-            o.blob_hashes.push_back(from_json<bytes32>(hash));
+            o.blob_hashes.push_back(from_json<Hash>(hash));
     }
     else if (const auto au_it = j.find("authorizationList"); au_it != j.end())
     {
@@ -481,8 +487,8 @@ static void from_json(const json::json& j, TestMultiTransaction::Indexes& o)
 static void from_json(const json::json& j, StateTransitionTest::Case::Expectation& o)
 {
     o.indexes = j.at("indexes").get<TestMultiTransaction::Indexes>();
-    o.state_hash = from_json<hash256>(j.at("hash"));
-    o.logs_hash = from_json<hash256>(j.at("logs"));
+    o.state_hash = from_json<Hash>(j.at("hash"));
+    o.logs_hash = from_json<Hash>(j.at("logs"));
     if (const auto it = j.find("expectException"); it != j.end())
         o.exception = map_legacy_exception(it->get<std::string>());
     o.txbytes = load_optional<bytes>(j, "txbytes");
@@ -570,7 +576,7 @@ void validate_state(const TestState& state, Revision rev)
 
         for (const auto& [key, value] : acc.storage)
         {
-            if (is_zero(value))
+            if (value == Bytes32{})
             {
                 throw std::invalid_argument{"account " + hex0x(addr) +
                                             " contains invalid zero-value storage entry " +

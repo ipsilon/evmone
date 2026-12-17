@@ -15,27 +15,27 @@ template <>
 BlockHeader from_json<BlockHeader>(const json::json& j)
 {
     return {
-        .parent_hash = from_json<hash256>(j.at("parentHash")),
+        .parent_hash = from_json<Hash>(j.at("parentHash")),
         .coinbase = from_json<Address>(j.at("coinbase")),
-        .state_root = from_json<hash256>(j.at("stateRoot")),
-        .receipts_root = from_json<hash256>(j.at("receiptTrie")),
+        .state_root = from_json<Hash>(j.at("stateRoot")),
+        .receipts_root = from_json<Hash>(j.at("receiptTrie")),
         .logs_bloom = from_json<state::BloomFilter>(j.at("bloom")),
         .difficulty = load_or<int64_t>(j, "difficulty", 0),
-        .prev_randao = load_or<bytes32>(j, "mixHash", {}),
+        .prev_randao = load_or<Bytes32>(j, "mixHash", {}),
         .block_number = from_json<int64_t>(j.at("number")),
         .gas_limit = from_json<int64_t>(j.at("gasLimit")),
         .gas_used = from_json<int64_t>(j.at("gasUsed")),
         .timestamp = from_json<int64_t>(j.at("timestamp")),
         .extra_data = from_json<bytes>(j.at("extraData")),
         .base_fee_per_gas = load_or<uint64_t>(j, "baseFeePerGas", 0),
-        .hash = from_json<hash256>(j.at("hash")),
-        .transactions_root = from_json<hash256>(j.at("transactionsTrie")),
-        .withdrawal_root = load_or<hash256>(j, "withdrawalsRoot", {}),
-        .parent_beacon_block_root = load_or<hash256>(j, "parentBeaconBlockRoot", {}),
+        .hash = from_json<Hash>(j.at("hash")),
+        .transactions_root = from_json<Hash>(j.at("transactionsTrie")),
+        .withdrawal_root = load_or<Hash>(j, "withdrawalsRoot", {}),
+        .parent_beacon_block_root = load_or<Hash>(j, "parentBeaconBlockRoot", {}),
         .blob_gas_used = load_optional<uint64_t>(j, "blobGasUsed"),
         .excess_blob_gas = load_optional<uint64_t>(j, "excessBlobGas"),
-        .requests_hash = load_or<hash256>(j, "requestsHash", {}),
-        .block_access_list_hash = load_optional<hash256>(j, "blockAccessListHash"),
+        .requests_hash = load_or<Hash>(j, "requestsHash", {}),
+        .block_access_list_hash = load_optional<Hash>(j, "blockAccessListHash"),
         .slot_number = load_optional<uint64_t>(j, "slotNumber"),
     };
 }
@@ -78,7 +78,7 @@ static TestBlock load_test_block(
         if (rev < Revision::PARIS)
         {
             tb.block_info.prev_randao =
-                intx::be::store<bytes32>(intx::uint256{tb.block_info.difficulty});
+                intx::be::store<Bytes32>(intx::uint256{tb.block_info.difficulty});
         }
     }
 
@@ -164,13 +164,13 @@ BlockchainTest make_blockchain_test(const std::string& name, const json::json& j
     for (auto& tb : bt.test_blocks)
         tb.block_info.chain_id = chain_id;
 
-    bt.expectation.last_block_hash = from_json<hash256>(j.at("lastblockhash"));
+    bt.expectation.last_block_hash = from_json<Hash>(j.at("lastblockhash"));
 
     // A test states its expected post state either in full or by its hash, never neither.
     if (auto post_state = load_optional<TestState>(j, "postState"))
         bt.expectation.post_state = std::move(*post_state);
     else
-        bt.expectation.post_state = from_json<hash256>(j.at("postStateHash"));
+        bt.expectation.post_state = from_json<Hash>(j.at("postStateHash"));
 
     return bt;
 }

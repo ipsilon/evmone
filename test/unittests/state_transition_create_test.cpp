@@ -30,7 +30,7 @@ TEST_F(state_transition, create_tx_empty)
     expect.post[compute_create_address(Sender, pre[Sender].nonce)] = {.nonce = 1, .code = bytes{}};
 
     // Example of checking the expected the post state MPT root hash.
-    expect.state_hash = 0x8ae438f7a4a14dbc25410dfaa12e95e7b36f311ab904b4358c3b544e06df4c50_bytes32;
+    expect.state_hash = 0x8ae438f7a4a14dbc25410dfaa12e95e7b36f311ab904b4358c3b544e06df4c50_hash;
 }
 
 TEST_F(state_transition, create_tx)

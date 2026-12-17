@@ -243,7 +243,7 @@ TEST(state_mpt_hash, pre_byzantium_receipt)
         .cumulative_gas_used = 0x8323,
         .logs = {},
         .logs_bloom_filter = compute_bloom_filter(receipt0.logs),
-        .post_state = 0x4a8f9db452b100f9ec85830785b2d1744c3e727561c334c4f18022daa113290a_bytes32,
+        .post_state = 0x4a8f9db452b100f9ec85830785b2d1744c3e727561c334c4f18022daa113290a_hash,
     };
 
     TransactionReceipt receipt1{
@@ -251,7 +251,7 @@ TEST(state_mpt_hash, pre_byzantium_receipt)
         .cumulative_gas_used = 0x10646,
         .logs = {},
         .logs_bloom_filter = compute_bloom_filter(receipt1.logs),
-        .post_state = 0xb14ab7c32b3e126591731850976a15e2359c1f3628f1b0ff37776c210b9cadb8_bytes32,
+        .post_state = 0xb14ab7c32b3e126591731850976a15e2359c1f3628f1b0ff37776c210b9cadb8_hash,
     };
 
     TransactionReceipt receipt2{
@@ -259,7 +259,7 @@ TEST(state_mpt_hash, pre_byzantium_receipt)
         .cumulative_gas_used = 0x1584e,
         .logs = {},
         .logs_bloom_filter = compute_bloom_filter(receipt2.logs),
-        .post_state = 0x7bda915deb201cae321d31028d322877e8fb98264db3ffcbfec7ea7b9b2106b1_bytes32,
+        .post_state = 0x7bda915deb201cae321d31028d322877e8fb98264db3ffcbfec7ea7b9b2106b1_hash,
     };
 
     EXPECT_EQ(mpt_hash(std::array{receipt0, receipt1, receipt2}),

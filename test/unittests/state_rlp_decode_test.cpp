@@ -133,8 +133,8 @@ TEST(state_rlp_decode, tx_round_trip)
                 .value = 7_u256,
                 .blob_hashes =
                     {
-                        0x0111111111111111111111111111111111111111111111111111111111111111_bytes32,
-                        0x0122222222222222222222222222222222222222222222222222222222222222_bytes32,
+                        0x0111111111111111111111111111111111111111111111111111111111111111_hash,
+                        0x0122222222222222222222222222222222222222222222222222222222222222_hash,
                     },
                 .chain_id = 1,
                 .nonce = 5,
@@ -327,7 +327,7 @@ TEST(state_rlp_decode, fixed_width_requires_exact_length)
 {
     // Regression: a fixed-width field (address/hash/storage key) must be encoded as exactly N
     // bytes; a shorter string was silently zero-padded and accepted.
-    // Cover both fixed-width instantiations -- bytes32 (32 bytes) and address (20 bytes) -- across
+    // Cover both fixed-width instantiations -- Bytes32 (32 bytes) and address (20 bytes) -- across
     // an exact-length accept and every reject path of the span decoder.
     const auto check = [](auto& out, size_t n) {
         const auto rejects = [&out](const bytes& in) {
@@ -354,7 +354,7 @@ TEST(state_rlp_decode, fixed_width_requires_exact_length)
         EXPECT_TRUE(rejects("0xc0"_hex));  // a list where a fixed-width string is expected
         EXPECT_TRUE(rejects(bytes{}));     // empty input: no header to decode
     };
-    bytes32 hash;
+    Bytes32 hash;
     check(hash, 32);
     Address addr;
     check(addr, 20);
@@ -403,7 +403,7 @@ TEST(state_rlp_decode, integer_rejects_malformed)
 TEST(state_rlp_decode, decode_pair_rejects_malformed)
 {
     // The access-list entry [address, [storage keys]] pair must be a two-element list.
-    std::pair<Address, std::vector<bytes32>> e;
+    std::pair<Address, std::vector<Bytes32>> e;
     const auto rejected = [&e](const bytes& in) {
         bytes_view v = in;
         return !rlp::decode(v, e);

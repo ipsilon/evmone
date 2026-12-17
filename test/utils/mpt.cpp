@@ -197,7 +197,7 @@ void MPT::insert(std::span<const uint8_t> key, bytes&& value)
         m_root->insert(path, std::move(value));
 }
 
-[[nodiscard]] hash256 MPT::hash() const
+[[nodiscard]] Hash MPT::hash() const
 {
     if (m_root == nullptr)
         return EMPTY_MPT_HASH;

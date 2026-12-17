@@ -36,7 +36,7 @@ TEST_F(state_system_call, non_existient)
 
 TEST_F(state_system_call, beacon_roots)
 {
-    const BlockInfo block{.number = 1, .parent_beacon_block_root = 0xbeac04004a54_bytes32};
+    const BlockInfo block{.number = 1, .parent_beacon_block_root = 0xbeac04004a54_hash};
     state[BEACON_ROOTS_ADDRESS] = {
         .code = sstore(OP_NUMBER, calldataload(0)) + sstore(0, OP_CALLER)};
 
@@ -55,7 +55,7 @@ TEST_F(state_system_call, beacon_roots)
 TEST_F(state_system_call, history_storage)
 {
     static constexpr auto NUMBER = 123456789;
-    static constexpr auto PREV_BLOCKHASH = 0xbbbb_bytes32;
+    static constexpr auto PREV_BLOCKHASH = 0xbbbb_hash;
     const BlockInfo block{.number = NUMBER};
     block_hashes = {{NUMBER - 1, PREV_BLOCKHASH}};
     state[HISTORY_STORAGE_ADDRESS] = {
@@ -69,7 +69,7 @@ TEST_F(state_system_call, history_storage)
     EXPECT_EQ(state.at(HISTORY_STORAGE_ADDRESS).balance, 0);
     const auto& storage = state.at(HISTORY_STORAGE_ADDRESS).storage;
     ASSERT_EQ(storage.size(), 2);
-    EXPECT_EQ(storage.at(bytes32{NUMBER}), PREV_BLOCKHASH);
+    EXPECT_EQ(storage.at(intx::be::store<Bytes32>(intx::uint256{NUMBER})), PREV_BLOCKHASH);
     EXPECT_EQ(storage.at(0x00_bytes32), pad_to_bytes32(SYSTEM_ADDRESS));
 }
 
@@ -97,7 +97,7 @@ TEST_F(state_system_call, withdrawal)
 
     ASSERT_EQ(requests.size(), 2);
     EXPECT_EQ(requests[0].type(), Requests::Type::withdrawal);
-    EXPECT_EQ(requests[0].data(), bytes(WITHDRAWAL_REQUEST));
+    EXPECT_EQ(requests[0].data(), bytes(WITHDRAWAL_REQUEST.bytes, sizeof(WITHDRAWAL_REQUEST)));
     EXPECT_EQ(requests[1].type(), Requests::Type::consolidation);
     EXPECT_EQ(requests[1].data(), bytes());
 }
@@ -128,5 +128,6 @@ TEST_F(state_system_call, consolidation)
     EXPECT_EQ(requests[0].type(), Requests::Type::withdrawal);
     EXPECT_EQ(requests[0].data(), bytes());
     EXPECT_EQ(requests[1].type(), Requests::Type::consolidation);
-    EXPECT_EQ(requests[1].data(), bytes(CONSOLIDATION_REQUEST));
+    EXPECT_EQ(
+        requests[1].data(), bytes(CONSOLIDATION_REQUEST.bytes, sizeof(CONSOLIDATION_REQUEST)));
 }

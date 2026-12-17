@@ -47,7 +47,7 @@ Address compute_create_address(const Address& sender, uint64_t sender_nonce) noe
 }
 
 Address compute_create2_address(
-    const Address& sender, const bytes32& salt, bytes_view init_code) noexcept
+    const Address& sender, const Bytes32& salt, bytes_view init_code) noexcept
 {
     const auto init_code_hash = ethash::keccak256(init_code.data(), init_code.size());
     uint8_t buffer[1 + sizeof(sender) + sizeof(salt) + sizeof(init_code_hash)];

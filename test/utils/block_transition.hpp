@@ -25,7 +25,7 @@ namespace evmone::test
 /// A transaction rejected during block application.
 struct RejectedTransaction
 {
-    hash256 hash;           ///< keccak256 of the transaction's RLP encoding.
+    Hash hash;              ///< keccak256 of the transaction's RLP encoding.
     size_t index;           ///< Position in the input transaction list.
     std::error_code error;  ///< Why the transaction was rejected.
 };
@@ -43,7 +43,7 @@ struct BlockTransitionOptions
     /// Called once per transaction (just before execution) to obtain a per-tx
     /// trace sink; std::clog is redirected to the returned stream for the
     /// duration of that transaction. Unset = tracing disabled.
-    std::function<std::ostream&(size_t tx_index, const hash256& tx_hash)> open_trace;
+    std::function<std::ostream&(size_t tx_index, const Hash& tx_hash)> open_trace;
 };
 
 /// Result of applying a block; see apply_block().

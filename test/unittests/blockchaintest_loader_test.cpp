@@ -271,8 +271,8 @@ TEST(json_loader, blockchain_test_post_state_hash)
     EXPECT_EQ(btt[0].test_blocks[0].block_info.gas_limit, 0x016345785d8a0000);
     EXPECT_EQ(btt[0].test_blocks[0].block_info.number, 5);
     EXPECT_EQ(btt[0].test_blocks[0].block_info.timestamp, 0x03e8);
-    EXPECT_EQ(std::get<hash256>(btt[0].expectation.post_state),
-        0x01de610f00331cea813e8143d51eb44ca352cdd90c602bb4b4bcf3c6cf9d5531_bytes32);
+    EXPECT_EQ(std::get<Hash>(btt[0].expectation.post_state),
+        0x01de610f00331cea813e8143d51eb44ca352cdd90c602bb4b4bcf3c6cf9d5531_hash);
 }
 
 TEST(json_loader, blockchain_test_pre_paris)
@@ -380,8 +380,8 @@ TEST(json_loader, blockchain_test_pre_paris)
     EXPECT_EQ(btt[0].test_blocks[0].block_info.gas_limit, 0x016345785d8a0000);
     EXPECT_EQ(btt[0].test_blocks[0].block_info.number, 5);
     EXPECT_EQ(btt[0].test_blocks[0].block_info.timestamp, 0x03e8);
-    EXPECT_EQ(std::get<hash256>(btt[0].expectation.post_state),
-        0x01de610f00331cea813e8143d51eb44ca352cdd90c602bb4b4bcf3c6cf9d5531_bytes32);
+    EXPECT_EQ(std::get<Hash>(btt[0].expectation.post_state),
+        0x01de610f00331cea813e8143d51eb44ca352cdd90c602bb4b4bcf3c6cf9d5531_hash);
     EXPECT_EQ(btt[0].test_blocks[0].block_info.prev_randao,
         0x0000000000000000000000000000000000000000000000000000000000020000_bytes32);
 }

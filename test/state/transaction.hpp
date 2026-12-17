@@ -20,7 +20,7 @@ constexpr auto MAX_TX_GAS_LIMIT = 0x1000000;  // 2**24
 /// The maximum allowed transaction gas limit of both dimensions: execution + state (EIP-8037).
 constexpr auto MAX_TX_TOTAL_GAS_LIMIT = std::numeric_limits<uint32_t>::max();
 
-using AccessList = std::vector<std::pair<Address, std::vector<bytes32>>>;
+using AccessList = std::vector<std::pair<Address, std::vector<Bytes32>>>;
 
 /// Decodes an EIP-7702 authorization.
 ///
@@ -74,7 +74,7 @@ struct Transaction
     std::optional<Address> to;
     intx::uint256 value;
     AccessList access_list;
-    std::vector<bytes32> blob_hashes;
+    std::vector<Hash> blob_hashes;
     uint64_t chain_id = 0;
     uint64_t nonce = 0;
     intx::uint256 r;
@@ -118,7 +118,7 @@ struct Log
 {
     Address addr;
     bytes data;
-    std::vector<bytes32> topics;
+    std::vector<Bytes32> topics;
 };
 
 /// Transaction Receipt
@@ -152,7 +152,7 @@ struct TransactionReceipt
     StateDiff state_diff;
 
     /// Root hash of the state after this transaction. Used only in old pre-Byzantium transactions.
-    std::optional<bytes32> post_state;
+    std::optional<Hash> post_state;
 };
 
 }  // namespace evmone::state

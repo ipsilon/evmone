@@ -182,7 +182,7 @@ void state_transition::TearDown()
         {
             // Lookup storage values. Map non-existing ones to 0.
             const auto sit = acc.storage.find(key);
-            const auto& value = sit != acc.storage.end() ? sit->second : bytes32{};
+            const auto& value = sit != acc.storage.end() ? sit->second : Bytes32{};
             EXPECT_EQ(value, expected_value) << addr << ": wrong storage " << key;
         }
         for (const auto& [key, value] : acc.storage)

@@ -84,7 +84,8 @@ TEST_P(evm, create)
     EXPECT_GAS_USED(EVMC_SUCCESS, 115816);
 
     const auto expected_addr = evmone::compute_create_address(evmone::to_address(msg.recipient), 0);
-    EXPECT_EQ(account.storage[0x01_bytes32].current, pad_to_bytes32(expected_addr));
+    EXPECT_EQ(account.storage[0x01_bytes32].current,
+        evmone::to_evmc_bytes32(pad_to_bytes32(expected_addr)));
 
     ASSERT_EQ(host.recorded_calls.size(), 1);
     const auto& call_msg = host.recorded_calls.back();
@@ -133,9 +134,10 @@ TEST_P(evm, create2)
     // The VM computes the created address itself: CREATE2 with salt 0x5a over
     // the 0x41-byte all-zero initcode read from the empty memory.
     const auto initcode = bytes(0x41, 0);
-    const auto expected_addr =
-        evmone::compute_create2_address(evmone::to_address(msg.recipient), 0x5a_bytes32, initcode);
-    EXPECT_EQ(account.storage[0x01_bytes32].current, pad_to_bytes32(expected_addr));
+    const auto expected_addr = evmone::compute_create2_address(
+        evmone::to_address(msg.recipient), std::bit_cast<evmone::Bytes32>(0x5a_bytes32), initcode);
+    EXPECT_EQ(account.storage[0x01_bytes32].current,
+        evmone::to_evmc_bytes32(pad_to_bytes32(expected_addr)));
 }
 
 TEST_P(evm, create2_salt_cost)

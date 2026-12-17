@@ -19,7 +19,7 @@ using namespace evmone::literals;
 
 namespace
 {
-constexpr auto GENESIS_HASH = 0x9e11_bytes32;
+constexpr auto GENESIS_HASH = 0x9e11_hash;
 constexpr int64_t GAS_LIMIT = 0x100000;
 
 /// A fixture with one block that validate_block() accepts, for a test to then break in one way.
@@ -71,7 +71,7 @@ TEST_F(blockchaintest_runner, block_rejection_rules)
         std::string_view exception;
     };
     static constexpr Case CASES[]{
-        {"a parent no block has", [](TestBlock& b) { b.block_info.parent_hash = 0xdead_bytes32; },
+        {"a parent no block has", [](TestBlock& b) { b.block_info.parent_hash = 0xdead_hash; },
             "BlockException.UNKNOWN_PARENT"},
         {"a number that does not follow the parent", [](TestBlock& b) { b.block_info.number = 7; },
             "BlockException.INVALID_BLOCK_NUMBER"},

@@ -148,7 +148,7 @@ TransactionCost compute_tx_intrinsic_cost(Revision rev, const Transaction& tx) n
 struct AppliedAuthorization
 {
     Account* authority = nullptr;
-    std::optional<bytes32> initial_code_hash;
+    std::optional<Hash> initial_code_hash;
 };
 
 /// Applies the authorization list (EIP-7702) and returns the delegation refund. From Amsterdam,
@@ -384,7 +384,7 @@ StateDiff State::build_diff(Revision rev) const
         if (rev >= Revision::AMSTERDAM && m.loaded)
         {
             // Loading is reading (EIP-7928): warming doesn't load and rollback doesn't unload.
-            auto& keys = diff.reads.emplace_back(addr, std::vector<bytes32>{}).second;
+            auto& keys = diff.reads.emplace_back(addr, std::vector<Bytes32>{}).second;
             for (const auto& [k, v] : m.storage)
             {
                 if (v.loaded)
@@ -513,12 +513,12 @@ Account& State::touch(const Address& addr)
     return acc;
 }
 
-StorageValue& State::access_storage(const Address& addr, const bytes32& key)
+StorageValue& State::access_storage(const Address& addr, const Bytes32& key)
 {
     return access(addr).storage[key];
 }
 
-StorageValue& State::get_storage(const Address& addr, const bytes32& key)
+StorageValue& State::get_storage(const Address& addr, const Bytes32& key)
 {
     // TODO: Avoid account lookup by giving the reference to the account's storage to Host.
     auto& acc = access(addr);
@@ -545,7 +545,7 @@ void State::journal_storage_change(StorageValue& slot)
         JournalStorageChange{&slot, slot.current, slot.access_status, slot.loaded});
 }
 
-void State::journal_transient_storage_change(bytes32& slot)
+void State::journal_transient_storage_change(Bytes32& slot)
 {
     m_journal.emplace_back(JournalTransientStorageChange{&slot, slot});
 }

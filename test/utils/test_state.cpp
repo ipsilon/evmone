@@ -7,7 +7,7 @@
 
 namespace evmone::test
 {
-bytes32 TestAccount::get_code_hash() const noexcept
+Hash TestAccount::get_code_hash() const noexcept
 {
     if (code_hash.has_value())
         return *code_hash;
@@ -47,7 +47,7 @@ void TestState::apply(const state::StateDiff& diff)
         }
         for (const auto& [k, v] : m.modified_storage)
         {
-            if (v)
+            if (v != Bytes32{})
                 a.storage.insert_or_assign(k, v);
             else
                 a.storage.erase(k);
@@ -58,17 +58,17 @@ void TestState::apply(const state::StateDiff& diff)
         erase(addr);
 }
 
-bytes32 TestState::get_storage(const Address& addr, const bytes32& key) const noexcept
+Bytes32 TestState::get_storage(const Address& addr, const Bytes32& key) const noexcept
 {
     const auto ait = find(addr);
     if (ait == end())  // TODO: When?
-        return bytes32{};
+        return Bytes32{};
     const auto& storage = ait->second.storage;
     const auto it = storage.find(key);
-    return (it != storage.end()) ? it->second : bytes32{};
+    return (it != storage.end()) ? it->second : Bytes32{};
 }
 
-bytes32 TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
+Hash TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
 {
     if (const auto& it = find(block_number); it != end())
         return it->second;

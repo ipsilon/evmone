@@ -18,7 +18,7 @@ namespace
 // currentDifficulty is set so t8n() takes the "difficulty supplied" branch;
 // tests with no env still exercise the calculate_difficulty fallback.
 // currentRandom is also set so that the difficulty value isn't reinterpreted
-// as a bytes32 prev_randao by from_json_with_rev.
+// as a Bytes32 prev_randao by from_json_with_rev.
 constexpr auto ENV_JSON = R"({
     "currentCoinbase": "0x8888f1f195afa192cfee860698584c030f4c9db1",
     "currentNumber": "0x01",
@@ -324,7 +324,7 @@ TEST_F(tooling_t8n, open_trace_called_per_tx)
     std::ostringstream out_result;
     std::ostringstream out_alloc;
     std::ostringstream trace_buf;
-    std::vector<std::pair<size_t, evmc::bytes32>> trace_calls;
+    std::vector<std::pair<size_t, Hash>> trace_calls;
 
     tooling::T8NArgs args;
     args.rev = Revision::SHANGHAI;  // No system contracts => clean trace_buf.
@@ -334,7 +334,7 @@ TEST_F(tooling_t8n, open_trace_called_per_tx)
     args.txs = &txs;
     args.out_result = &out_result;
     args.out_alloc = &out_alloc;
-    args.open_trace = [&](size_t i, const evmc::bytes32& hash) -> std::ostream& {
+    args.open_trace = [&](size_t i, const Hash& hash) -> std::ostream& {
         trace_calls.emplace_back(i, hash);
         return trace_buf;
     };

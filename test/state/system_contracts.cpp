@@ -17,7 +17,7 @@ namespace
 /// to store additional information in the State.
 struct StorageSystemContract
 {
-    using GetInputFn = bytes32(const BlockInfo&, const BlockHashes&) noexcept;
+    using GetInputFn = Hash(const BlockInfo&, const BlockHashes&) noexcept;
 
     Revision since = Revision::MAX;   ///< EVM revision in which added.
     Address addr;                     ///< Address of the system contract.

@@ -55,6 +55,11 @@ std::ostream& operator<<(std::ostream& os, const Address& addr)
 {
     return os << test::hex0x(addr);
 }
+
+std::ostream& operator<<(std::ostream& os, const Bytes32& b)
+{
+    return os << test::hex0x(b);
+}
 }  // namespace evmone
 
 namespace evmone::test

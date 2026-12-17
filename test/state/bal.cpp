@@ -35,7 +35,7 @@ bytes BlockAccessList::rlp_encode() const
     return rlp::encode(accounts);
 }
 
-hash256 BlockAccessList::hash() const
+Hash BlockAccessList::hash() const
 {
     return keccak256(rlp_encode());
 }

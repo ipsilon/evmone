@@ -263,7 +263,7 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     const auto endowment = stack.pop();
     const auto init_code_offset_u256 = stack.pop();
     const auto init_code_size_u256 = stack.pop();
-    const auto salt = (Op == OP_CREATE2) ? intx::be::store<bytes32>(stack.pop()) : bytes32{};
+    const auto salt = (Op == OP_CREATE2) ? intx::be::store<Bytes32>(stack.pop()) : Bytes32{};
 
     stack.push(0);  // Assume failure.
     state.return_data.clear();

@@ -150,7 +150,7 @@ TEST(statetest_loader, load_minimal_test)
     EXPECT_EQ(st.cases[0].block.timestamp, 0);
     EXPECT_EQ(st.cases[0].block.gas_limit, 0);
     EXPECT_EQ(st.cases[0].block.coinbase, evmone::Address{});
-    EXPECT_EQ(st.cases[0].block.prev_randao, bytes32{});
+    EXPECT_EQ(st.cases[0].block.prev_randao, Bytes32{});
     EXPECT_EQ(st.cases[0].block.base_fee, 0);
     EXPECT_EQ(st.multi_tx.type, test::TestMultiTransaction::Type::legacy);
     EXPECT_EQ(st.multi_tx.data, bytes{});

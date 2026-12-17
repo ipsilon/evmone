@@ -21,8 +21,8 @@ TEST_F(state_transition, block_apply_withdrawal)
 TEST_F(state_transition, known_block_hash)
 {
     block_hashes = {
-        {1, 0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421_bytes32},
-        {2, 0x0000000000000000000000000000000000000000000000000000000000000111_bytes32},
+        {1, 0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421_hash},
+        {2, 0x0000000000000000000000000000000000000000000000000000000000000111_hash},
     };
     block.number = 5;
 
@@ -77,5 +77,5 @@ TEST_F(state_transition, eip7516_blob_base_fee)
     tx.to = To;
     pre[*tx.to] = {.code = sstore(0x4a, OP_BLOBBASEFEE)};
 
-    expect.post[To].storage[0x4a_bytes32] = bytes32(price);
+    expect.post[To].storage[0x4a_bytes32] = intx::be::store<Bytes32>(intx::uint256{price});
 }
