@@ -4,11 +4,11 @@
 
 #include "ripemd160.hpp"
 #include "int_bytes.hpp"
+#include "unroll.hpp"
 #include <algorithm>
 #include <array>
 #include <bit>
 #include <cstdint>
-#include <utility>
 
 namespace evmone::crypto
 {
@@ -120,8 +120,7 @@ template <size_t J>
 {
     static constexpr auto I = J / B;  // round index
 
-    for (size_t i = 0; i < L; ++i)
-    {
+    unroll<L>([&] [[gnu::always_inline]] (auto i) {
         const auto w = load_le<uint32_t>(&block[sizeof(uint32_t) * word_index[i][J]]);
         const auto k = constants[i][I];
         const auto s = rotate_amount[i][J];
@@ -139,23 +138,14 @@ template <size_t J>
         z[i][2] = b;
         z[i][3] = std::rotl(c, 10);
         z[i][4] = d;
-    }
+    });
 }
 
-
-// TODO(C++23): This could be a lambda, but [[always_inline]] does not work.
-// TODO: Try arguments instead of capture.
-template <std::size_t... J>
-[[gnu::always_inline]] inline void steps(
-    State z[L], const std::byte* block, std::integer_sequence<std::size_t, J...>) noexcept
-{
-    (step<J>(z, block), ...);
-}
 
 void compress(State& h, const std::byte* block) noexcept
 {
     State z[L]{h, h};
-    steps(z, block, std::make_index_sequence<N>{});
+    unroll<N>([&] [[gnu::always_inline]] (auto j) { step<j>(z, block); });
 
     State t;
     for (size_t i = 0, M = t.size(); i < M; ++i)
