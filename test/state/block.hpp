@@ -36,8 +36,8 @@ struct BlockInfo
 {
     int64_t number = 0;
     int64_t timestamp = 0;
-    hash256 hash;
-    hash256 parent_hash;
+    Hash hash;
+    Hash parent_hash;
     int64_t parent_timestamp = 0;
     int64_t gas_limit = 0;
     int64_t gas_used = 0;
@@ -45,9 +45,9 @@ struct BlockInfo
     int64_t difficulty = 0;
     int64_t parent_difficulty = 0;
     bytes extra_data;
-    hash256 parent_ommers_hash;
-    bytes32 prev_randao;
-    hash256 parent_beacon_block_root;
+    Hash parent_ommers_hash;
+    Bytes32 prev_randao;
+    Hash parent_beacon_block_root;
 
     /// The EIP-1559 base fee, since London.
     uint64_t base_fee = 0;

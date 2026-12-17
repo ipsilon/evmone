@@ -23,7 +23,7 @@ struct Authorization
     /// invalidates the authorization, not the transaction.
     uint8_t y_parity = 0;
 
-    // TODO: ecrecover takes byte spans, so bytes32 may be a better type for r and s.
+    // TODO: ecrecover takes byte spans, so Bytes32 may be a better type for r and s.
     uint256 r;
     uint256 s;
 };

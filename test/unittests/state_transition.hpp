@@ -53,7 +53,7 @@ protected:
         std::optional<uint64_t> nonce;
         std::optional<intx::uint256> balance;
         std::optional<bytes> code;
-        std::unordered_map<bytes32, bytes32> storage;
+        std::unordered_map<Bytes32, Bytes32> storage;
     };
 
     struct Expectation
@@ -81,7 +81,7 @@ protected:
         /// The expected post-execution state.
         std::unordered_map<Address, ExpectedAccount> post;
 
-        std::optional<hash256> state_hash;
+        std::optional<Hash> state_hash;
 
         /// The expected EVM execution trace. If not empty transaction execution will be performed
         /// with tracing enabled and the output compared.

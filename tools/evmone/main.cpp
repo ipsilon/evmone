@@ -142,10 +142,10 @@ int exec_t8n_cmd(evmone::VM& vm, evmone::VMContext& vm_ctx, const T8nOptions& op
 
     if (opts.trace)
     {
-        args.open_trace = [&](size_t tx_index, const evmc::bytes32& tx_hash) -> std::ostream& {
+        args.open_trace = [&](size_t tx_index, const evmone::Hash& tx_hash) -> std::ostream& {
             trace_file =
                 std::ofstream{opts.output_dir / ("trace-" + std::to_string(tx_index) + "-0x" +
-                                                    evmc::hex(tx_hash) + ".jsonl")};
+                                                    evmone::test::hex(tx_hash) + ".jsonl")};
             return trace_file;
         };
     }

@@ -66,7 +66,7 @@ void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args)
         block.difficulty = current_difficulty;
 
         if (rev < Revision::PARIS)  // Override prev_randao with difficulty pre-Merge
-            block.prev_randao = intx::be::store<bytes32>(intx::uint256{current_difficulty});
+            block.prev_randao = intx::be::store<Bytes32>(intx::uint256{current_difficulty});
     }
 
     if (rev >= Revision::LONDON)
@@ -104,7 +104,7 @@ void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args)
                 if (!j_tx.contains("chainId"))  // Keep the given one, so a wrong one is rejected.
                     tx.chain_id = args.chain_id;
 
-                if (const auto loaded_tx_hash = load_optional<hash256>(j_tx, "hash"))
+                if (const auto loaded_tx_hash = load_optional<Hash>(j_tx, "hash"))
                 {
                     const auto computed_tx_hash = keccak256(rlp::encode(tx));
                     if (*loaded_tx_hash != computed_tx_hash)
@@ -150,7 +150,7 @@ void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args)
                 j_receipt["transactionHash"] = hex0x(keccak256(rlp::encode(txs[i])));
                 j_receipt["gasUsed"] = hex0x(static_cast<uint64_t>(receipt.gas_used));
                 j_receipt["cumulativeGasUsed"] = hex0x(receipt.cumulative_gas_used);
-                j_receipt["blockHash"] = hex0x(bytes32{});
+                j_receipt["blockHash"] = hex0x(Bytes32{});
                 j_receipt["contractAddress"] = hex0x(Address{});
                 j_receipt["logsBloom"] = hex0x(receipt.logs_bloom_filter);
                 auto& j_logs = j_receipt["logs"] = JSON::array();

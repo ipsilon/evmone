@@ -42,17 +42,17 @@ public:
     [[nodiscard]] bool account_exists(const evmc::address& addr) const noexcept override;
 
 private:
-    [[nodiscard]] bytes32 get_storage(
-        const evmc::address& addr, const bytes32& key) const noexcept override;
+    [[nodiscard]] evmc::bytes32 get_storage(
+        const evmc::address& addr, const evmc::bytes32& key) const noexcept override;
 
-    evmc_storage_status set_storage(
-        const evmc::address& addr, const bytes32& key, const bytes32& value) noexcept override;
+    evmc_storage_status set_storage(const evmc::address& addr, const evmc::bytes32& key,
+        const evmc::bytes32& value) noexcept override;
 
     [[nodiscard]] evmc::bytes32 get_transient_storage(
-        const evmc::address& addr, const bytes32& key) const noexcept override;
+        const evmc::address& addr, const evmc::bytes32& key) const noexcept override;
 
-    void set_transient_storage(
-        const evmc::address& addr, const bytes32& key, const bytes32& value) noexcept override;
+    void set_transient_storage(const evmc::address& addr, const evmc::bytes32& key,
+        const evmc::bytes32& value) noexcept override;
 
     [[nodiscard]] uint256be get_balance(const evmc::address& addr) const noexcept override;
 
@@ -60,7 +60,7 @@ private:
 
     [[nodiscard]] size_t get_code_size(const evmc::address& addr) const noexcept override;
 
-    [[nodiscard]] bytes32 get_code_hash(const evmc::address& addr) const noexcept override;
+    [[nodiscard]] evmc::bytes32 get_code_hash(const evmc::address& addr) const noexcept override;
 
     size_t copy_code(const evmc::address& addr, size_t code_offset, uint8_t* buffer_data,
         size_t buffer_size) const noexcept override;
@@ -72,17 +72,17 @@ private:
 
     [[nodiscard]] evmc_tx_context get_tx_context() const noexcept override;
 
-    [[nodiscard]] bytes32 get_block_hash(int64_t block_number) const noexcept override;
+    [[nodiscard]] evmc::bytes32 get_block_hash(int64_t block_number) const noexcept override;
 
     void emit_log(const evmc::address& addr, const uint8_t* data, size_t data_size,
-        const bytes32 topics[], size_t topics_count) noexcept override;
+        const evmc::bytes32 topics[], size_t topics_count) noexcept override;
 
 public:
     evmc_access_status access_account(const evmc::address& addr) noexcept override;
 
 private:
     evmc_access_status access_storage(
-        const evmc::address& addr, const bytes32& key) noexcept override;
+        const evmc::address& addr, const evmc::bytes32& key) noexcept override;
 
     evmc::Result execute_message(const evmc_message& msg) noexcept;
 };

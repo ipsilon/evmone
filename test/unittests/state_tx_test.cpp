@@ -147,7 +147,7 @@ TEST(state_tx, validate_blob_tx)
 
     tx.max_blob_gas_price = 1;
     tx.blob_hashes.push_back(
-        0x0100000000000000000000000000000000000000000000000000000000000007_bytes32);
+        0x0100000000000000000000000000000000000000000000000000000000000007_hash);
     EXPECT_EQ(expect_error(blob_gas_limit), make_error_code(ErrorCode::BLOB_GAS_LIMIT_EXCEEDED));
 
     tx.blob_hashes.pop_back();
@@ -160,7 +160,7 @@ TEST(state_tx, validate_blob_tx)
             .execution_gas_limit,
         39000);
 
-    tx.blob_hashes[0] = 0x0200000000000000000000000000000000000000000000000000000000000001_bytes32;
+    tx.blob_hashes[0] = 0x0200000000000000000000000000000000000000000000000000000000000001_hash;
     EXPECT_EQ(expect_error(blob_gas_limit), make_error_code(ErrorCode::INVALID_BLOB_HASH_VERSION));
 }
 

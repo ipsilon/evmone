@@ -38,7 +38,7 @@ struct T8NArgs
     /// Called once per executed transaction (just before execution) to obtain
     /// a per-tx trace sink; t8n() redirects std::clog to the returned stream
     /// for the duration of that transaction. Unset = tracing disabled.
-    std::function<std::ostream&(size_t tx_index, const evmc::bytes32& tx_hash)> open_trace;
+    std::function<std::ostream&(size_t tx_index, const Hash& tx_hash)> open_trace;
 };
 
 /// Runs the state transition (t8n), used for JSON tests "filling".

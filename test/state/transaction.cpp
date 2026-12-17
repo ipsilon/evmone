@@ -167,8 +167,8 @@ std::optional<Address> recover_sender(const Transaction& tx, bytes_view txbytes)
 
     const auto h = keccak256((typed ? bytes{std::to_underlying(tx.type)} : bytes{}) +
                              rlp::internal::wrap_list(preimage));
-    const auto r_bytes = intx::be::store<bytes32>(tx.r);
-    const auto s_bytes = intx::be::store<bytes32>(tx.s);
+    const auto r_bytes = intx::be::store<Bytes32>(tx.r);
+    const auto s_bytes = intx::be::store<Bytes32>(tx.s);
     return crypto::secp256k1::ecrecover(
         h.bytes, r_bytes.bytes, s_bytes.bytes, y_parity, crypto::secp256k1::RecoveryMode::strict);
 }

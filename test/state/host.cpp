@@ -18,26 +18,27 @@ bool Host::account_exists(const evmc::address& addr) const noexcept
     return !acc.nonexistent && (m_rev < Revision::SPURIOUS_DRAGON || !acc.is_empty());
 }
 
-bytes32 Host::get_storage(const evmc::address& addr, const bytes32& key) const noexcept
+evmc::bytes32 Host::get_storage(const evmc::address& addr, const evmc::bytes32& key) const noexcept
 {
-    return m_state.get_storage(to_address(addr), key).current;
+    return to_evmc_bytes32(m_state.get_storage(to_address(addr), to_bytes32(key)).current);
 }
 
 evmc_storage_status Host::set_storage(
-    const evmc::address& addr, const bytes32& key, const bytes32& value) noexcept
+    const evmc::address& addr, const evmc::bytes32& key, const evmc::bytes32& evmc_value) noexcept
 {
     // Follow EVMC documentation https://evmc.ethereum.org/storagestatus.html#autotoc_md3
     // and EIP-2200 specification https://eips.ethereum.org/EIPS/eip-2200.
 
     assert(!m_state.get(to_address(addr)).nonexistent);
-    auto& storage_slot = m_state.get_storage(to_address(addr), key);
+    const auto& value = to_bytes32(evmc_value);
+    auto& storage_slot = m_state.get_storage(to_address(addr), to_bytes32(key));
     const auto& current = storage_slot.current;
     const auto& original = storage_slot.original;
 
     const auto dirty = original != current;
     const auto restored = original == value;
-    const auto current_is_zero = is_zero(current);
-    const auto value_is_zero = is_zero(value);
+    const auto current_is_zero = current == Bytes32{};
+    const auto value_is_zero = value == Bytes32{};
 
     auto status = EVMC_STORAGE_ASSIGNED;  // All other cases.
     if (!dirty && !restored)
@@ -112,13 +113,13 @@ size_t Host::get_code_size(const evmc::address& addr) const noexcept
     return raw_code.size();
 }
 
-bytes32 Host::get_code_hash(const evmc::address& addr) const noexcept
+evmc::bytes32 Host::get_code_hash(const evmc::address& addr) const noexcept
 {
     const auto& acc = m_state.get(to_address(addr));
     if (acc.is_empty())
         return {};
 
-    return acc.code_hash;
+    return to_evmc_bytes32(acc.code_hash);
 }
 
 size_t Host::copy_code(const evmc::address& addr, size_t code_offset, uint8_t* buffer_data,
@@ -374,25 +375,29 @@ evmc_tx_context Host::get_tx_context() const noexcept
         .block_number = m_block.number,
         .block_timestamp = m_block.timestamp,
         .block_gas_limit = m_block.gas_limit,
-        .block_prev_randao = m_block.prev_randao,
+        .block_prev_randao = to_evmc_bytes32(m_block.prev_randao),
         .chain_id = uint256be{m_block.chain_id},
         .block_base_fee = uint256be{m_block.base_fee},
         .blob_base_fee = intx::be::store<uint256be>(m_block.blob_base_fee.value_or(0)),
-        .blob_hashes = m_tx.blob_hashes.data(),
+        // TODO: There are no evmc_bytes32 objects there, as for to_address().
+        .blob_hashes = reinterpret_cast<const evmc_bytes32*>(m_tx.blob_hashes.data()),
         .blob_hashes_count = m_tx.blob_hashes.size(),
         .block_slot_number = m_block.slot_number.value_or(0),
     };
 }
 
-bytes32 Host::get_block_hash(int64_t block_number) const noexcept
+evmc::bytes32 Host::get_block_hash(int64_t block_number) const noexcept
 {
-    return m_block_hashes.get_block_hash(block_number);
+    return to_evmc_bytes32(m_block_hashes.get_block_hash(block_number));
 }
 
 void Host::emit_log(const evmc::address& addr, const uint8_t* data, size_t data_size,
-    const bytes32 topics[], size_t topics_count) noexcept
+    const evmc::bytes32 topics[], size_t topics_count) noexcept
 {
-    m_logs.push_back({to_address(addr), {data, data_size}, {topics, topics + topics_count}});
+    // TODO: There are no Bytes32 objects there, as for to_address().
+    assert(reinterpret_cast<uintptr_t>(topics) % alignof(Bytes32) == 0);
+    const auto* const t = reinterpret_cast<const Bytes32*>(topics);
+    m_logs.push_back({to_address(addr), {data, data_size}, {t, t + topics_count}});
 }
 
 evmc_access_status Host::access_account(const evmc::address& addr) noexcept
@@ -413,9 +418,10 @@ evmc_access_status Host::access_account(const evmc::address& addr) noexcept
     return EVMC_ACCESS_COLD;
 }
 
-evmc_access_status Host::access_storage(const evmc::address& addr, const bytes32& key) noexcept
+evmc_access_status Host::access_storage(
+    const evmc::address& addr, const evmc::bytes32& key) noexcept
 {
-    auto& storage_slot = m_state.access_storage(to_address(addr), key);
+    auto& storage_slot = m_state.access_storage(to_address(addr), to_bytes32(key));
     if (storage_slot.access_status == EVMC_ACCESS_WARM)
         return EVMC_ACCESS_WARM;  // Nothing changes, skip journaling.
     m_state.journal_storage_change(storage_slot);
@@ -425,20 +431,20 @@ evmc_access_status Host::access_storage(const evmc::address& addr, const bytes32
 
 
 evmc::bytes32 Host::get_transient_storage(
-    const evmc::address& addr, const bytes32& key) const noexcept
+    const evmc::address& addr, const evmc::bytes32& key) const noexcept
 {
     const auto& acc = m_state.get(to_address(addr));
-    const auto it = acc.transient_storage.find(key);
-    return it != acc.transient_storage.end() ? it->second : bytes32{};
+    const auto it = acc.transient_storage.find(to_bytes32(key));
+    return it != acc.transient_storage.end() ? to_evmc_bytes32(it->second) : evmc::bytes32{};
 }
 
 void Host::set_transient_storage(
-    const evmc::address& addr, const bytes32& key, const bytes32& value) noexcept
+    const evmc::address& addr, const evmc::bytes32& key, const evmc::bytes32& value) noexcept
 {
     auto& acc = m_state.get(to_address(addr));
     assert(!acc.nonexistent);
-    auto& slot = acc.transient_storage[key];
+    auto& slot = acc.transient_storage[to_bytes32(key)];
     m_state.journal_transient_storage_change(slot);
-    slot = value;
+    slot = to_bytes32(value);
 }
 }  // namespace evmone::state

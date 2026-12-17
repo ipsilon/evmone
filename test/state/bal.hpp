@@ -46,7 +46,7 @@ struct BlockAccessList
 
     [[nodiscard]] bytes rlp_encode() const;
 
-    [[nodiscard]] hash256 hash() const;
+    [[nodiscard]] Hash hash() const;
 
     /// Whether the items (the accounts and their unique storage slots) exceed
     /// block_gas_limit / GAS_PER_ITEM.
@@ -58,8 +58,8 @@ class BalBuilder
 {
     struct AccountData
     {
-        std::unordered_map<bytes32, std::vector<BlockAccessList::Change<uint256>>> storage_writes;
-        std::vector<bytes32> storage_reads;  ///< With duplicates; build() sorts and deduplicates.
+        std::unordered_map<Bytes32, std::vector<BlockAccessList::Change<uint256>>> storage_writes;
+        std::vector<Bytes32> storage_reads;  ///< With duplicates; build() sorts and deduplicates.
         std::vector<BlockAccessList::Change<uint256>> balance_changes;
         std::vector<BlockAccessList::Change<uint64_t>> nonce_changes;
         std::vector<BlockAccessList::Change<bytes>> code_changes;

@@ -71,7 +71,7 @@ struct Requests
 };
 
 /// Calculate commitment value of block requests list
-hash256 calculate_requests_hash(std::span<const Requests> requests_list);
+Hash calculate_requests_hash(std::span<const Requests> requests_list);
 
 /// Construct a requests object from logs of the deposit contract.
 ///

@@ -28,7 +28,6 @@ struct Withdrawal;
 namespace test
 {
 using evmc::bytes;
-using evmc::bytes32;
 using intx::uint256;
 
 /// Ethereum account representation for tests.
@@ -36,13 +35,13 @@ struct TestAccount
 {
     uint64_t nonce = 0;
     uint256 balance;
-    std::map<bytes32, bytes32> storage;
+    std::map<Bytes32, Bytes32> storage;
     bytes code;
 
     /// The cached hash of the code. If absent, the hash is computed from the code when needed.
-    std::optional<bytes32> code_hash;
+    std::optional<Hash> code_hash;
 
-    [[nodiscard]] bytes32 get_code_hash() const noexcept;
+    [[nodiscard]] Hash get_code_hash() const noexcept;
 
     /// Compares the accounts ignoring the cached code hash.
     bool operator==(const TestAccount& o) const noexcept
@@ -63,18 +62,18 @@ public:
 
     std::optional<Account> get_account(const Address& addr) const noexcept override;
     bytes get_account_code(const Address& addr) const noexcept override;
-    bytes32 get_storage(const Address& addr, const bytes32& key) const noexcept override;
+    Bytes32 get_storage(const Address& addr, const Bytes32& key) const noexcept override;
 
     /// Apply the state changes.
     void apply(const state::StateDiff& diff);
 };
 
-class TestBlockHashes : public state::BlockHashes, public std::unordered_map<int64_t, bytes32>
+class TestBlockHashes : public state::BlockHashes, public std::unordered_map<int64_t, Hash>
 {
 public:
-    using std::unordered_map<int64_t, bytes32>::unordered_map;
+    using std::unordered_map<int64_t, Hash>::unordered_map;
 
-    bytes32 get_block_hash(int64_t block_number) const noexcept override;
+    Hash get_block_hash(int64_t block_number) const noexcept override;
 };
 
 /// Wrapping of state::transition() which operates on TestState.

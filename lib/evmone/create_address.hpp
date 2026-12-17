@@ -8,7 +8,6 @@
 
 namespace evmone
 {
-using evmc::bytes32;
 using evmc::bytes_view;
 
 /// Computes the address of the to-be-created contract with the CREATE scheme.
@@ -33,5 +32,5 @@ using evmc::bytes_view;
 /// @param init_code     The init_code to hash (initcode or initcontainer).
 /// @return              The address computed with the CREATE2 scheme.
 [[nodiscard]] EVMONE_EXPORT Address compute_create2_address(
-    const Address& sender, const bytes32& salt, bytes_view init_code) noexcept;
+    const Address& sender, const Bytes32& salt, bytes_view init_code) noexcept;
 }  // namespace evmone

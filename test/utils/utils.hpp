@@ -19,6 +19,9 @@ std::ostream& operator<<(std::ostream& os, Revision rev);
 
 /// Writes @p addr to @p os as hex with 0x prefix.
 std::ostream& operator<<(std::ostream& os, const Address& addr);
+
+/// Writes @p b to @p os as hex with 0x prefix.
+std::ostream& operator<<(std::ostream& os, const Bytes32& b);
 }  // namespace evmone
 
 namespace evmone::test
@@ -79,6 +82,18 @@ inline std::string hex(const Address& addr)
 inline std::string hex0x(const Address& addr)
 {
     return hex0x({addr.bytes, sizeof(addr)});
+}
+
+/// Encodes the 32-byte value as hex.
+inline std::string hex(const Bytes32& b)
+{
+    return evmc::hex({b.bytes, sizeof(b)});
+}
+
+/// Encodes the 32-byte value as hex with 0x prefix.
+inline std::string hex0x(const Bytes32& b)
+{
+    return hex0x({b.bytes, sizeof(b)});
 }
 
 /// Converts a string to bytes by casting individual characters.

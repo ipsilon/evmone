@@ -65,7 +65,8 @@ struct alignas(evmone::Address) address : evmc_address
 /// The fixed size array of 32 bytes for storing 256-bit EVM values.
 ///
 /// This type wraps C ::evmc_bytes32 to make sure objects of this type are always initialized.
-struct bytes32 : evmc_bytes32
+/// It is aligned as evmone::Bytes32, so evmone::to_bytes32() can refer to it.
+struct alignas(evmone::Bytes32) bytes32 : evmc_bytes32
 {
     /// Default and converting constructor.
     ///
@@ -799,5 +800,25 @@ const Address& to_address(const evmc_address&&) = delete;
 constexpr evmc::address to_evmc_address(const Address& addr) noexcept
 {
     return std::bit_cast<evmc::address>(addr);
+}
+
+static_assert(sizeof(evmc_bytes32) == sizeof(Bytes32));
+
+/// Returns the EVMC bytes32 as Bytes32, without a copy.
+///
+/// The EVMC bytes32 must be aligned as Bytes32: an evmc::bytes32. The result refers to it.
+// TODO: There is no Bytes32 object there, as for to_address().
+inline const Bytes32& to_bytes32(const evmc_bytes32& b) noexcept
+{
+    assert(reinterpret_cast<uintptr_t>(&b) % alignof(Bytes32) == 0);
+    return *reinterpret_cast<const Bytes32*>(&b);
+}
+
+const Bytes32& to_bytes32(const evmc_bytes32&&) = delete;
+
+/// Converts the Bytes32 to the EVMC bytes32.
+constexpr evmc::bytes32 to_evmc_bytes32(const Bytes32& b) noexcept
+{
+    return std::bit_cast<evmc::bytes32>(b);
 }
 }  // namespace evmone

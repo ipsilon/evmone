@@ -52,8 +52,8 @@ struct StateTransitionTest
         struct Expectation
         {
             TestMultiTransaction::Indexes indexes;
-            hash256 state_hash;
-            hash256 logs_hash = EmptyListHash;
+            Hash state_hash;
+            Hash logs_hash = EmptyListHash;
 
             /// The exception the transaction is expected to be rejected with, empty if it is
             /// expected to be valid. Lists `|`-separated alternatives, see
@@ -97,7 +97,10 @@ template <>
 Address from_json<Address>(const json::json& j);
 
 template <>
-hash256 from_json<hash256>(const json::json& j);
+Bytes32 from_json<Bytes32>(const json::json& j);
+
+template <>
+Hash from_json<Hash>(const json::json& j);
 
 template <>
 state::BloomFilter from_json<state::BloomFilter>(const json::json& j);
@@ -189,10 +192,5 @@ void run_state_test(const StateTransitionTest& test, VM& vm, VMContext& vm_ctx,
 
 /// Computes the hash of the RLP-encoded list of transaction logs.
 /// This method is only used in tests.
-hash256 logs_hash(const std::vector<state::Log>& logs);
+Hash logs_hash(const std::vector<state::Log>& logs);
 }  // namespace evmone::test
-
-inline std::ostream& operator<<(std::ostream& out, const evmone::bytes32& b)
-{
-    return out << evmone::test::hex0x(b);
-}

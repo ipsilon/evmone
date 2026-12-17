@@ -211,7 +211,7 @@ std::string print_state(const TestState& s)
             out << "\tstorage : \n";
             for (const auto& [s_key, val] : acc.storage)
             {
-                if (!is_zero(val))  // Skip 0 values.
+                if (val != Bytes32{})  // Skip 0 values.
                     out << "\t\t" << s_key << " : " << hex0x(val) << "\n";
             }
         }
@@ -240,7 +240,7 @@ void run_blockchain_test(const BlockchainTest& test, VM& vm, VMContext& vm_ctx, 
     report.check_eq("genesis withdrawals root", test.genesis_block_header.withdrawal_root,
         rev_schedule.get_revision(test.genesis_block_header.timestamp) >= Revision::SHANGHAI ?
             state::EMPTY_MPT_HASH :
-            bytes32{});
+            Hash{});
     report.check_eq("genesis logs bloom", bytes_view{test.genesis_block_header.logs_bloom},
         bytes_view{state::BloomFilter{}});
 
@@ -254,11 +254,11 @@ void run_blockchain_test(const BlockchainTest& test, VM& vm, VMContext& vm_ctx, 
         TestState post_state;
         intx::uint256 total_difficulty;
     };
-    std::unordered_map<hash256, BlockData> block_data{
+    std::unordered_map<Hash, BlockData> block_data{
         {{test.genesis_block_header.hash, {&test.genesis_block_header, false, test.pre_state,
                                               test.genesis_block_header.difficulty}}}};
     const auto* canonical_state = &test.pre_state;
-    hash256 canonical_state_root;  // Skip pre-state root hash computation (maybe not needed).
+    Hash canonical_state_root;  // Skip pre-state root hash computation (maybe not needed).
     auto canonical_tip_hash = test.genesis_block_header.hash;
     intx::uint256 max_total_difficulty = test.genesis_block_header.difficulty;
 
@@ -518,11 +518,11 @@ void run_blockchain_test(const BlockchainTest& test, VM& vm, VMContext& vm_ctx, 
     const auto expected_post_hash =
         std::holds_alternative<TestState>(test.expectation.post_state) ?
             state::mpt_hash(std::get<TestState>(test.expectation.post_state)) :
-            std::get<hash256>(test.expectation.post_state);
+            std::get<Hash>(test.expectation.post_state);
 
     // Get the final state hash. In case none blocks have been applied, compute genesis one.
     const auto canonical_post_hash =
-        canonical_state_root ? canonical_state_root : state::mpt_hash(test.pre_state);
+        canonical_state_root != Hash{} ? canonical_state_root : state::mpt_hash(test.pre_state);
     // The state dumps are a callable so that formatting the whole state only happens once
     // the roots are already known to differ.
     report.check_eq("post state root", canonical_post_hash, expected_post_hash, [&] {

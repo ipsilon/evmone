@@ -12,19 +12,19 @@ namespace evmone::state
 {
 namespace
 {
-hash256 mpt_hash(const std::map<bytes32, bytes32>& storage)
+Hash mpt_hash(const std::map<Bytes32, Bytes32>& storage)
 {
     MPT trie;
     for (const auto& [key, value] : storage)
     {
-        assert(!is_zero(value));  // Zero values should not be in the storage.
+        assert(value != Bytes32{});  // Zero values should not be in the storage.
         trie.insert(keccak256(key.bytes).bytes, rlp::encode(rlp::trim(value.bytes)));
     }
     return trie.hash();
 }
 }  // namespace
 
-hash256 mpt_hash(const test::TestState& state)
+Hash mpt_hash(const test::TestState& state)
 {
     MPT trie;
     for (const auto& [addr, acc] : state)
@@ -36,7 +36,7 @@ hash256 mpt_hash(const test::TestState& state)
 }
 
 template <typename T>
-hash256 mpt_hash(std::span<const T> list)
+Hash mpt_hash(std::span<const T> list)
 {
     MPT trie;
     for (size_t i = 0; i < list.size(); ++i)
@@ -45,8 +45,8 @@ hash256 mpt_hash(std::span<const T> list)
     return trie.hash();
 }
 
-template hash256 mpt_hash<Transaction>(std::span<const Transaction>);
-template hash256 mpt_hash<TransactionReceipt>(std::span<const TransactionReceipt>);
-template hash256 mpt_hash<Withdrawal>(std::span<const Withdrawal>);
+template Hash mpt_hash<Transaction>(std::span<const Transaction>);
+template Hash mpt_hash<TransactionReceipt>(std::span<const TransactionReceipt>);
+template Hash mpt_hash<Withdrawal>(std::span<const Withdrawal>);
 
 }  // namespace evmone::state

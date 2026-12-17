@@ -393,7 +393,7 @@ TEST_F(state_transition, eip7702_selfdestruct)
 {
     rev = Revision::PRAGUE;
     constexpr auto callee = 0xca11ee_address;
-    constexpr bytes32 salt{0xff};
+    constexpr auto salt = 0xff_bytes32;
 
     const auto deploy_code = bytecode{selfdestruct(0x00_address)};
     const auto initcode =
@@ -417,7 +417,7 @@ TEST_F(state_transition, eip7702_set_code_transaction_with_selfdestruct)
 {
     rev = Revision::PRAGUE;
     const auto callee = AUTHORITY;  // The delegation is installed on the called account.
-    constexpr bytes32 salt{0xff};
+    constexpr auto salt = 0xff_bytes32;
 
     const auto deploy_code = bytecode{selfdestruct(0x00_address)};
     const auto initcode =

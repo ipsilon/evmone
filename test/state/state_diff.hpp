@@ -10,7 +10,6 @@
 namespace evmone::state
 {
 using evmc::bytes;
-using evmc::bytes32;
 using intx::uint256;
 
 /// Collection of changes to the State
@@ -34,7 +33,7 @@ struct StateDiff
 
         /// The list of the account's storage modifications: key => new value.
         /// The value 0 means the storage entry is deleted.
-        std::vector<std::pair<bytes32, bytes32>> modified_storage;
+        std::vector<std::pair<Bytes32, Bytes32>> modified_storage;
     };
 
     /// List of modified or created accounts.
@@ -48,6 +47,6 @@ struct StateDiff
     std::vector<Address> deleted_accounts;
 
     /// The accounts read and their storage slots read, from Amsterdam (EIP-7928).
-    std::vector<std::pair<Address, std::vector<bytes32>>> reads;
+    std::vector<std::pair<Address, std::vector<Bytes32>>> reads;
 };
 }  // namespace evmone::state

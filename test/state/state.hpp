@@ -40,15 +40,15 @@ class State
     struct JournalStorageChange
     {
         StorageValue* slot = nullptr;  ///< Storage slot in a node-based container (stable refs).
-        bytes32 prev_value;
+        Bytes32 prev_value;
         evmc_access_status prev_access_status;
         bool prev_loaded;  ///< A slot warmed before loading has no value to restore.
     };
 
     struct JournalTransientStorageChange
     {
-        bytes32* slot = nullptr;  ///< T-storage slot in a node-based container (stable refs).
-        bytes32 prev_value;
+        Bytes32* slot = nullptr;  ///< T-storage slot in a node-based container (stable refs).
+        Bytes32 prev_value;
     };
 
     struct JournalNonceBump : JournalBase
@@ -94,9 +94,9 @@ public:
     bytes_view get_code(const Address& addr);
 
     /// Returns the storage slot without loading its value from the initial state.
-    StorageValue& access_storage(const Address& addr, const bytes32& key);
+    StorageValue& access_storage(const Address& addr, const Bytes32& key);
 
-    StorageValue& get_storage(const Address& addr, const bytes32& key);
+    StorageValue& get_storage(const Address& addr, const Bytes32& key);
 
     StateDiff build_diff(Revision rev) const;
 
@@ -121,7 +121,7 @@ public:
 
     void journal_storage_change(StorageValue& slot);
 
-    void journal_transient_storage_change(bytes32& slot);
+    void journal_transient_storage_change(Bytes32& slot);
 
     void journal_bump_nonce(Account& acc);
 

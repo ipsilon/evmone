@@ -79,6 +79,11 @@ inline bytes encode(const Address& addr)
     return encode({addr.bytes, sizeof(addr)});
 }
 
+inline bytes encode(const Bytes32& b)
+{
+    return encode({b.bytes, sizeof(b)});
+}
+
 inline bytes encode(uint64_t x)
 {
     uint8_t b[sizeof(x)];
