@@ -42,4 +42,12 @@ inline hash256 keccak256(std::span<const uint8_t> data) noexcept
 {
     return std::bit_cast<hash256>(ethash::keccak256(data.data(), data.size()));
 }
+
+/// Returns the address left-padded with zeros to 32 bytes.
+inline bytes32 pad_to_bytes32(const Address& addr) noexcept
+{
+    bytes32 res;
+    std::copy_n(addr.bytes, sizeof(addr), &res.bytes[sizeof(res) - sizeof(addr)]);
+    return res;
+}
 }  // namespace evmone

@@ -221,6 +221,6 @@ Log state_transition::transfer_log(
     static const auto topic =
         keccak256({reinterpret_cast<const uint8_t*>(EVENT.data()), EVENT.size()});
     return {SYSTEM_ADDRESS, bytes{intx::be::store<uint256be>(amount)},
-        {topic, to_bytes32(sender), to_bytes32(recipient)}};
+        {topic, pad_to_bytes32(sender), pad_to_bytes32(recipient)}};
 }
 }  // namespace evmone::test

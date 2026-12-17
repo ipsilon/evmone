@@ -64,7 +64,8 @@ TEST_F(state_transition, selfdestruct_same_create_cancun)
     };
 
     expect.post[To].balance = 0x40;
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(compute_create_address(To, pre[To].nonce));
+    expect.post[To].storage[0x00_bytes32] =
+        pad_to_bytes32(compute_create_address(To, pre[To].nonce));
     expect.post[BENEFICIARY].balance = 0x0e;
 }
 
