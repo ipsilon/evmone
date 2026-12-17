@@ -447,7 +447,9 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
         auto r_tmp = std::span<uint64_t, N>{u.first(n)};
         const auto m = std::span<const uint64_t, N>{mod};
 
-        const auto amm = [m, mod_inv](std::span<uint64_t, N> r, std::span<const uint64_t, N> x,
+        // TODO(clang): Clang 23 keeps it out of line for 3 and 4 words without always_inline.
+        const auto amm = [m, mod_inv] [[clang::always_inline]] (std::span<uint64_t, N> r,
+                             std::span<const uint64_t, N> x,
                              std::span<const uint64_t, N> y) noexcept {
             mul_amm(r, x, y, m, mod_inv);
         };
