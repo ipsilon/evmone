@@ -279,7 +279,8 @@ evmc::Result Host::execute_message(const evmc_message& msg) noexcept
     if (msg.kind == EVMC_CALL)
     {
         const auto& recipient = to_address(msg.recipient);
-        if (evmc::is_zero(msg.value))
+        const auto value = intx::be::load<intx::uint256>(msg.value);
+        if (value == 0)
         {
             m_state.touch(recipient);
         }
@@ -292,7 +293,6 @@ evmc::Result Host::execute_message(const evmc_message& msg) noexcept
 
             // Transfer value: sender → recipient.
             // The sender's balance is already checked therefore the sender account must exist.
-            const auto value = intx::be::load<intx::uint256>(msg.value);
             const auto& sender = to_address(msg.sender);
             auto& sender_acc = m_state.get(sender);
             assert(!sender_acc.nonexistent);
