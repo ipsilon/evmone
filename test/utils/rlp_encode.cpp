@@ -4,7 +4,6 @@
 
 #include "rlp_encode.hpp"
 #include "rlp.hpp"
-#include "stdx/utility.hpp"
 
 
 namespace evmone::state
@@ -51,7 +50,7 @@ namespace evmone::state
         // tx_type +
         // rlp [chain_id, nonce, max_priority_fee_per_gas, max_fee_per_gas, gas_limit, to, value,
         // data, access_list, max_fee_per_blob_gas, blob_versioned_hashes, sig_parity, r, s];
-        return bytes{stdx::to_underlying(Transaction::Type::blob)} +
+        return bytes{std::to_underlying(Transaction::Type::blob)} +
                rlp::encode_tuple(tx.chain_id, tx.nonce, tx.max_priority_gas_price, tx.max_gas_price,
                    static_cast<uint64_t>(tx.gas_limit),
                    tx.to.has_value() ? tx.to.value() : bytes_view(), tx.value, tx.data,
@@ -85,7 +84,7 @@ namespace evmone::state
     {
         const auto prefix = receipt.type == Transaction::Type::legacy ?
                                 bytes{} :
-                                bytes{stdx::to_underlying(receipt.type)};
+                                bytes{std::to_underlying(receipt.type)};
 
         return prefix + rlp::encode_tuple(receipt.status == EVMC_SUCCESS,
                             static_cast<uint64_t>(receipt.cumulative_gas_used),

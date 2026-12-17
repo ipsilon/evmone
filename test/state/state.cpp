@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "state.hpp"
-#include "../utils/stdx/utility.hpp"
 #include "host.hpp"
 #include "precompiles.hpp"
 #include "state_view.hpp"
