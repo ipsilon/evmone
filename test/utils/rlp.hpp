@@ -51,8 +51,9 @@ template <typename InputIterator>
 inline bytes encode_container(InputIterator begin, InputIterator end);
 }  // namespace internal
 
-inline bytes_view trim(bytes_view b) noexcept
+inline bytes_view trim(std::span<const uint8_t> s) noexcept
 {
+    bytes_view b{s.data(), s.size()};
     b.remove_prefix(std::min(b.find_first_not_of(uint8_t{0x00}), b.size()));
     return b;
 }

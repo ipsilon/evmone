@@ -18,7 +18,7 @@ hash256 mpt_hash(const std::map<bytes32, bytes32>& storage)
     for (const auto& [key, value] : storage)
     {
         assert(!is_zero(value));  // Zero values should not be in the storage.
-        trie.insert(keccak256(key), rlp::encode(rlp::trim(value)));
+        trie.insert(keccak256(key.bytes).bytes, rlp::encode(rlp::trim(value.bytes)));
     }
     return trie.hash();
 }
@@ -29,7 +29,7 @@ hash256 mpt_hash(const test::TestState& state)
     MPT trie;
     for (const auto& [addr, acc] : state)
     {
-        trie.insert(keccak256({addr.bytes, sizeof(addr)}),
+        trie.insert(keccak256(addr.bytes).bytes,
             rlp::encode_tuple(acc.nonce, acc.balance, mpt_hash(acc.storage), acc.get_code_hash()));
     }
     return trie.hash();

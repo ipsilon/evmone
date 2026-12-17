@@ -8,6 +8,7 @@
 #include <evmc/hex.hpp>
 #include <evmone_precompiles/keccak.hpp>
 #include <bit>
+#include <span>
 
 namespace evmone
 {
@@ -37,7 +38,7 @@ static constexpr auto EmptyListHash =
     0x1dcc4de8dec75d7aab85b567b6ccd41ad312451b948a7413f0a142fd40d49347_bytes32;
 
 /// Computes Keccak hash out of input bytes (wrapper of ethash::keccak256).
-inline hash256 keccak256(bytes_view data) noexcept
+inline hash256 keccak256(std::span<const uint8_t> data) noexcept
 {
     return std::bit_cast<hash256>(ethash::keccak256(data.data(), data.size()));
 }

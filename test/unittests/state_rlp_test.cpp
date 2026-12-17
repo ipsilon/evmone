@@ -95,7 +95,7 @@ TEST(state_rlp, encode_account_with_balance)
 TEST(state_rlp, encode_storage_value)
 {
     const auto value = 0x00000000000000000000000000000000000000000000000000000000000001ff_bytes32;
-    const auto xvalue = rlp::encode(rlp::trim(value));
+    const auto xvalue = rlp::encode(rlp::trim(value.bytes));
     EXPECT_EQ(xvalue, "8201ff"_hex);
 }
 

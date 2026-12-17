@@ -87,7 +87,7 @@ static_assert(std::ranges::is_sorted(REQUESTS_SYSTEM_CONTRACTS, by_rev),
 
 evmc::Result execute_system_call(State& state, const BlockInfo& block,
     const BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx, const Address& addr,
-    bytes_view code, bytes_view input)
+    bytes_view code, std::span<const uint8_t> input)
 {
     const evmc_message msg{
         .kind = EVMC_CALL,
@@ -123,8 +123,8 @@ StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& 
         // The call is unchecked: a failure only reverts its state changes for testing.
         const auto input32 = get_input(block, block_hashes);
         const auto checkpoint = state.checkpoint();
-        const auto res =
-            execute_system_call(state, block, block_hashes, rev, vm, vm_ctx, addr, code, input32);
+        const auto res = execute_system_call(
+            state, block, block_hashes, rev, vm, vm_ctx, addr, code, input32.bytes);
         if (res.status_code != EVMC_SUCCESS) [[unlikely]]
             state.rollback(checkpoint);
     }
