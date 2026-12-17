@@ -786,9 +786,12 @@ bool is_precompile(Revision rev, const evmc::address& addr) noexcept
         return table;
     }();
 
-    if (addr >= evmc::address{AVAILABILITY_LOOKUP_TABLE.size()})
+    const auto tail = evmc::load32be(&addr.bytes[16]);
+    if (intx::le::unsafe::load<uint64_t>(&addr.bytes[0]) != 0 ||
+        intx::le::unsafe::load<uint64_t>(&addr.bytes[8]) != 0 ||
+        tail >= AVAILABILITY_LOOKUP_TABLE.size())
         return false;
-    return AVAILABILITY_LOOKUP_TABLE[to_lookup_index(addr)] <= std::to_underlying(rev);
+    return AVAILABILITY_LOOKUP_TABLE[tail] <= std::to_underlying(rev);
 }
 
 evmc::Result call_precompile(Revision rev, const evmc_message& msg, bytes& output) noexcept
