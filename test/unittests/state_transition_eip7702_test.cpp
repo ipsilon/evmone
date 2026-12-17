@@ -311,7 +311,7 @@ TEST_F(state_transition, eip7702_transaction_from_delegated_account)
     pre[To] = {.code = sstore(1, OP_CALLER)};
 
     expect.post[delegate].exists = true;
-    expect.post[To].storage[0x01_bytes32] = to_bytes32(Sender);
+    expect.post[To].storage[0x01_bytes32] = pad_to_bytes32(Sender);
 }
 
 TEST_F(state_transition, eip7702_transaction_to_delegated_account)
@@ -325,7 +325,7 @@ TEST_F(state_transition, eip7702_transaction_to_delegated_account)
 
     // The delegate's code runs in the context of To.
     expect.post[delegate].exists = true;
-    expect.post[To].storage[0x01_bytes32] = to_bytes32(Sender);
+    expect.post[To].storage[0x01_bytes32] = pad_to_bytes32(Sender);
 }
 
 TEST_F(state_transition, eip7702_transaction_to_invalid_designation)
@@ -408,7 +408,7 @@ TEST_F(state_transition, eip7702_selfdestruct)
     tx.to = To;
 
     expect.post[deployed_address].code = deploy_code;
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(deployed_address);
+    expect.post[To].storage[0x00_bytes32] = pad_to_bytes32(deployed_address);
     expect.post[To].storage[0x01_bytes32] = 0x01_bytes32;
     expect.post[callee].code = bytes{0xef, 0x01, 0x00} + hex(deployed_address);
 }
@@ -434,7 +434,7 @@ TEST_F(state_transition, eip7702_set_code_transaction_with_selfdestruct)
     tx.authorization_list = {AUTHORITY_DELEGATION_TO_SELFDESTRUCTING};
 
     expect.post[deployed_address].code = deploy_code;
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(deployed_address);
+    expect.post[To].storage[0x00_bytes32] = pad_to_bytes32(deployed_address);
     expect.post[To].storage[0x01_bytes32] = 0x01_bytes32;
     expect.post[callee].code = bytes{0xef, 0x01, 0x00} + hex(deployed_address);
 }

@@ -6,6 +6,7 @@
 
 #include "evm_fixture.hpp"
 #include <evmone/create_address.hpp>
+#include <test/state/hash_utils.hpp>
 
 using namespace evmc::literals;
 using namespace evmone::test;
@@ -83,7 +84,7 @@ TEST_P(evm, create)
     EXPECT_GAS_USED(EVMC_SUCCESS, 115816);
 
     const auto expected_addr = evmone::compute_create_address(evmone::to_address(msg.recipient), 0);
-    EXPECT_EQ(account.storage[0x01_bytes32].current, to_bytes32(expected_addr));
+    EXPECT_EQ(account.storage[0x01_bytes32].current, pad_to_bytes32(expected_addr));
 
     ASSERT_EQ(host.recorded_calls.size(), 1);
     const auto& call_msg = host.recorded_calls.back();
@@ -134,7 +135,7 @@ TEST_P(evm, create2)
     const auto initcode = bytes(0x41, 0);
     const auto expected_addr =
         evmone::compute_create2_address(evmone::to_address(msg.recipient), 0x5a_bytes32, initcode);
-    EXPECT_EQ(account.storage[0x01_bytes32].current, to_bytes32(expected_addr));
+    EXPECT_EQ(account.storage[0x01_bytes32].current, pad_to_bytes32(expected_addr));
 }
 
 TEST_P(evm, create2_salt_cost)

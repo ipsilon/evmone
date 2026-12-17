@@ -89,7 +89,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_f)
     const auto created = compute_create_address(To, pre[To].nonce);
     expect.post[created].code = bytes{};  // code deployment failure creates empty account
     expect.post[created].nonce = 0;
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(created);  // address of created empty
+    expect.post[To].storage[0x00_bytes32] = pad_to_bytes32(created);  // address of created empty
 }
 
 TEST_F(state_transition, code_deployment_out_of_gas_storage_tw)
@@ -126,7 +126,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_storage_f)
     expect.post[created].code = bytes{};  // code deployment failure creates empty account
     expect.post[created].nonce = 0;
     expect.post[created].storage[0x00_bytes32] = 0x01_bytes32;  // storage stays
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(created);
+    expect.post[To].storage[0x00_bytes32] = pad_to_bytes32(created);
     expect.gas_used = 93134;
 }
 
@@ -167,7 +167,7 @@ TEST_F(state_transition, code_deployment_out_of_gas_refund_f)
     expect.post[created].code = bytes{};  // code deployment failure creates empty account
     expect.post[created].nonce = 0;
     expect.post[created].storage[0x00_bytes32] = 0x00_bytes32;
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(created);
+    expect.post[To].storage[0x00_bytes32] = pad_to_bytes32(created);
     expect.gas_used = 83140;
 }
 

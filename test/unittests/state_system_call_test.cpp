@@ -49,7 +49,7 @@ TEST_F(state_system_call, beacon_roots)
     const auto& storage = state.at(BEACON_ROOTS_ADDRESS).storage;
     ASSERT_EQ(storage.size(), 2);
     EXPECT_EQ(storage.at(0x01_bytes32), block.parent_beacon_block_root);
-    EXPECT_EQ(storage.at(0x00_bytes32), to_bytes32(SYSTEM_ADDRESS));
+    EXPECT_EQ(storage.at(0x00_bytes32), pad_to_bytes32(SYSTEM_ADDRESS));
 }
 
 TEST_F(state_system_call, history_storage)
@@ -70,7 +70,7 @@ TEST_F(state_system_call, history_storage)
     const auto& storage = state.at(HISTORY_STORAGE_ADDRESS).storage;
     ASSERT_EQ(storage.size(), 2);
     EXPECT_EQ(storage.at(bytes32{NUMBER}), PREV_BLOCKHASH);
-    EXPECT_EQ(storage.at(0x00_bytes32), to_bytes32(SYSTEM_ADDRESS));
+    EXPECT_EQ(storage.at(0x00_bytes32), pad_to_bytes32(SYSTEM_ADDRESS));
 }
 
 TEST_F(state_system_call, withdrawal)

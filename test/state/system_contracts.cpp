@@ -13,15 +13,6 @@ namespace evmone::state
 {
 namespace
 {
-/// Convert an address to a 32-byte value, left-padded with zeros.
-/// TODO: Deduplicate with to_bytes32 in test/utils/utils.hpp.
-bytes32 to_bytes32(const Address& addr) noexcept
-{
-    bytes32 res{};
-    std::copy_n(addr.bytes, sizeof(addr), &res.bytes[sizeof(res) - sizeof(addr)]);
-    return res;
-}
-
 /// Information about a registered "storage" system contract. They are executed at the block start
 /// to store additional information in the State.
 struct StorageSystemContract
@@ -171,6 +162,6 @@ void emit_transfer_log(
         return;
 
     logs.push_back({SYSTEM_ADDRESS, bytes{intx::be::store<uint256be>(amount)},
-        {TRANSFER_EVENT_TOPIC, to_bytes32(sender), to_bytes32(recipient)}});
+        {TRANSFER_EVENT_TOPIC, pad_to_bytes32(sender), pad_to_bytes32(recipient)}});
 }
 }  // namespace evmone::state
