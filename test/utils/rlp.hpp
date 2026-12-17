@@ -83,14 +83,14 @@ inline bytes encode(uint64_t x)
 {
     uint8_t b[sizeof(x)];
     intx::be::store(b, x);
-    return encode(trim({b, sizeof(b)}));
+    return encode(trim(b));
 }
 
 inline bytes encode(const intx::uint256& x)
 {
     uint8_t b[sizeof(x)];
     intx::be::store(b, x);
-    return encode(trim({b, sizeof(b)}));
+    return encode(trim(b));
 }
 
 template <typename T>

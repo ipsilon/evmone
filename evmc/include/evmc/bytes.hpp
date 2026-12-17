@@ -4,7 +4,6 @@
 #pragma once
 
 #include <algorithm>
-#include <cstring>
 #include <string>
 #include <string_view>
 
@@ -66,12 +65,8 @@ struct byte_traits : std::char_traits<char>
         return 0;
     }
 
-    /// Returns the length of a null-terminated byte string.
-    // TODO: Not constexpr
-    static std::size_t length(const char_type* s)
-    {
-        return std::strlen(reinterpret_cast<const char*>(s));
-    }
+    /// Deleted: bytes are not null-terminated, so a pointer to bytes must come with the size.
+    static std::size_t length(const char_type* s) = delete;
 
     /// Finds the value in the range of bytes and returns the pointer to the first occurrence
     /// or nullptr if not found.

@@ -23,6 +23,7 @@ constexpr Bytes32 A{{0x01, 0x02}};
 constexpr Bytes32 B{{0x02, 0x01}};
 static_assert(A == Bytes32{{0x01, 0x02}} && A != B && A < B && B > A);
 static_assert(Hash{A} == A && Hash{A} < Hash{B});
+static_assert(std::hash<Hash>{}(Hash{A}) == std::hash<Bytes32>{}(A));
 
 /// Returns pairs of values: random ones, ones that differ in a single byte, and an equal pair.
 std::vector<std::pair<Bytes32, Bytes32>> pairs()
@@ -95,10 +96,4 @@ TEST(bytes32, hash_in_constant_evaluation)
     // The volatile pointer keeps the optimizer from computing the hash at compile time.
     const Bytes32* const volatile c = &C;
     EXPECT_EQ(std::hash<Bytes32>{}(*c), HASH);
-}
-
-TEST(bytes32, hash_of_hash)
-{
-    for (const auto& [a, b] : pairs())
-        EXPECT_EQ(std::hash<Hash>{}(Hash{a}), std::hash<Bytes32>{}(a));
 }

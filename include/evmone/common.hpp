@@ -122,8 +122,7 @@ struct Bytes32
 private:
     friend std::hash<Bytes32>;
 
-    /// The number of the machine words.
-    static constexpr size_t NUM_WORDS = sizeof(bytes) / sizeof(size_t);
+    static constexpr auto NUM_WORDS = sizeof(bytes) / sizeof(size_t);
 
     /// Returns the machine word at index i, in the byte order of the target.
     [[nodiscard]] constexpr size_t word(size_t i) const noexcept
