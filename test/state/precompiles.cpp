@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "precompiles.hpp"
-#include "../utils/stdx/utility.hpp"
 #include "evmone_precompiles/secp256r1.hpp"
 #include "precompiles_internal.hpp"
 #include <evmone_precompiles/blake2b.hpp>
@@ -783,13 +782,13 @@ bool is_precompile(Revision rev, const evmc::address& addr) noexcept
         std::array<Entry, LOOKUP_TABLE_SIZE> table{};
         std::ranges::fill(table, std::numeric_limits<Entry>::max());
         for (const auto& trait : traits)
-            table[trait.address] = stdx::to_underlying(trait.since);
+            table[trait.address] = std::to_underlying(trait.since);
         return table;
     }();
 
     if (addr >= evmc::address{AVAILABILITY_LOOKUP_TABLE.size()})
         return false;
-    return AVAILABILITY_LOOKUP_TABLE[to_lookup_index(addr)] <= stdx::to_underlying(rev);
+    return AVAILABILITY_LOOKUP_TABLE[to_lookup_index(addr)] <= std::to_underlying(rev);
 }
 
 evmc::Result call_precompile(Revision rev, const evmc_message& msg, bytes& output) noexcept

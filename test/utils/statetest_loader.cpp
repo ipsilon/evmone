@@ -4,7 +4,6 @@
 
 #include "error_matching.hpp"
 #include "statetest.hpp"
-#include "stdx/utility.hpp"
 #include "utils.hpp"
 #include <evmone/delegation.hpp>
 #include <nlohmann/json.hpp>
@@ -423,7 +422,7 @@ state::Transaction from_json<state::Transaction>(const json::json& j)
 
     if (const auto type_it = j.find("type"); type_it != j.end())
     {
-        const auto inferred_type = stdx::to_underlying(o.type);
+        const auto inferred_type = std::to_underlying(o.type);
         const auto type = from_json<uint8_t>(*type_it);
         if (type != inferred_type)
             throw std::invalid_argument("wrong transaction type: " + std::to_string(type) +
