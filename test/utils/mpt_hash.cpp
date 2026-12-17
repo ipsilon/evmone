@@ -29,7 +29,7 @@ hash256 mpt_hash(const test::TestState& state)
     MPT trie;
     for (const auto& [addr, acc] : state)
     {
-        trie.insert(keccak256(addr),
+        trie.insert(keccak256({addr.bytes, sizeof(addr)}),
             rlp::encode_tuple(acc.nonce, acc.balance, mpt_hash(acc.storage), acc.get_code_hash()));
     }
     return trie.hash();

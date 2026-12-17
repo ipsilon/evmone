@@ -9,7 +9,6 @@
 
 namespace evmone::state
 {
-using evmc::address;
 using evmc::bytes;
 using evmc::bytes32;
 using intx::uint256;
@@ -20,7 +19,7 @@ struct StateDiff
     struct Entry
     {
         /// Address of the modified account.
-        address addr;
+        Address addr;
 
         /// New nonce value.
         /// TODO: Currently it is not guaranteed the value is different from the initial one.
@@ -46,9 +45,9 @@ struct StateDiff
     /// This list doesn't have common addresses with modified_accounts.
     /// From Cancun only an account self-destructed in the transaction creating it (EIP-6780)
     /// and an empty touched account (EIP-161) are deleted.
-    std::vector<address> deleted_accounts;
+    std::vector<Address> deleted_accounts;
 
     /// The accounts read and their storage slots read, from Amsterdam (EIP-7928).
-    std::vector<std::pair<address, std::vector<bytes32>>> reads;
+    std::vector<std::pair<Address, std::vector<bytes32>>> reads;
 };
 }  // namespace evmone::state

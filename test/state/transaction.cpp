@@ -87,7 +87,7 @@ namespace
     }
     else
     {
-        address recipient;
+        Address recipient;
         if (!rlp::decode(body, recipient))  // Requires exactly 20 bytes.
             return false;
         to.to = recipient;
@@ -140,7 +140,7 @@ std::optional<Transaction> decode_transaction(bytes_view data) noexcept
     return tx;
 }
 
-std::optional<address> recover_sender(const Transaction& tx, bytes_view txbytes) noexcept
+std::optional<Address> recover_sender(const Transaction& tx, bytes_view txbytes) noexcept
 {
     // The signing preimage is the transaction's encoding without the trailing (v, r, s).
     const auto typed = tx.type != Transaction::Type::legacy;

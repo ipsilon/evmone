@@ -5,7 +5,7 @@
 #include "../utils/bytecode.hpp"
 #include "state_transition.hpp"
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace evmone::test;
 
 TEST_F(state_transition, extcodehash_existent)

@@ -14,7 +14,7 @@ bytes32 TestAccount::get_code_hash() const noexcept
     return code.empty() ? state::Account::EMPTY_CODE_HASH : keccak256(code);
 }
 
-std::optional<state::StateView::Account> TestState::get_account(const address& addr) const noexcept
+std::optional<state::StateView::Account> TestState::get_account(const Address& addr) const noexcept
 {
     const auto it = find(addr);
     if (it == end())
@@ -24,7 +24,7 @@ std::optional<state::StateView::Account> TestState::get_account(const address& a
     return Account{acc.nonce, acc.balance, acc.get_code_hash(), !acc.storage.empty()};
 }
 
-bytes TestState::get_account_code(const address& addr) const noexcept
+bytes TestState::get_account_code(const Address& addr) const noexcept
 {
     const auto it = find(addr);
     if (it == end())
@@ -58,7 +58,7 @@ void TestState::apply(const state::StateDiff& diff)
         erase(addr);
 }
 
-bytes32 TestState::get_storage(const address& addr, const bytes32& key) const noexcept
+bytes32 TestState::get_storage(const Address& addr, const bytes32& key) const noexcept
 {
     const auto ait = find(addr);
     if (ait == end())  // TODO: When?
@@ -95,7 +95,7 @@ bytes32 TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
     return receipt;
 }
 
-void finalize(TestState& state, Revision rev, const address& coinbase,
+void finalize(TestState& state, Revision rev, const Address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const state::Ommer> ommers,
     std::span<const state::Withdrawal> withdrawals)
 {

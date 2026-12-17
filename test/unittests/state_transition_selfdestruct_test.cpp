@@ -5,7 +5,7 @@
 #include "../utils/bytecode.hpp"
 #include "state_transition.hpp"
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace evmone::test;
 
 TEST_F(state_transition, selfdestruct_shanghai)
@@ -211,7 +211,7 @@ TEST_F(state_transition, massdestruct_shanghai)
     bytecode driver_code;
     for (size_t i = 0; i < N; ++i)
     {
-        const auto a = intx::be::trunc<address>(b + i);
+        const auto a = intx::be::trunc<Address>(b + i);
         pre[a] = {.balance = 1, .code = selfdestruct_code};
         driver_code += 5 * OP_PUSH0 + push(a) + OP_DUP1 + OP_CALL + OP_POP;
     }
@@ -240,7 +240,7 @@ TEST_F(state_transition, massdestruct_cancun)
     bytecode driver_code;
     for (size_t i = 0; i < N; ++i)
     {
-        const auto a = intx::be::trunc<address>(b + i);
+        const auto a = intx::be::trunc<Address>(b + i);
         pre[a] = {.balance = 1, .code = selfdestruct_code};
         driver_code += 5 * OP_PUSH0 + push(a) + OP_DUP1 + OP_CALL + OP_POP;
         expect.post[a].balance = 0;

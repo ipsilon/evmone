@@ -94,7 +94,7 @@ template <>
 int64_t from_json<int64_t>(const json::json& j);
 
 template <>
-address from_json<address>(const json::json& j);
+Address from_json<Address>(const json::json& j);
 
 template <>
 hash256 from_json<hash256>(const json::json& j);
@@ -191,11 +191,6 @@ void run_state_test(const StateTransitionTest& test, VM& vm, VMContext& vm_ctx,
 /// This method is only used in tests.
 hash256 logs_hash(const std::vector<state::Log>& logs);
 }  // namespace evmone::test
-
-inline std::ostream& operator<<(std::ostream& out, const evmone::address& a)
-{
-    return out << evmone::test::hex0x(a);
-}
 
 inline std::ostream& operator<<(std::ostream& out, const evmone::bytes32& b)
 {

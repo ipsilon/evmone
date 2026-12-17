@@ -32,7 +32,6 @@ namespace evmone::state
 {
 using evmc::bytes;
 using evmc::bytes_view;
-using namespace evmc::literals;
 
 namespace
 {
@@ -767,15 +766,13 @@ constexpr auto LOOKUP_TABLE_SIZE = [] {
     return max_idx + 1;
 }();
 
-PrecompileLookupIndex to_lookup_index(const evmc::address& addr) noexcept
+PrecompileLookupIndex to_lookup_index(std::span<const uint8_t, sizeof(Address)> addr) noexcept
 {
-    static constexpr auto ADDRESS_SIZE = sizeof(addr.bytes);
-    return static_cast<PrecompileLookupIndex>(
-        (addr.bytes[ADDRESS_SIZE - 2] << 8) | addr.bytes[ADDRESS_SIZE - 1]);
+    return static_cast<PrecompileLookupIndex>((addr[addr.size() - 2] << 8) | addr.back());
 }
 }  // namespace
 
-bool is_precompile(Revision rev, const evmc::address& addr) noexcept
+bool is_precompile(Revision rev, const Address& addr) noexcept
 {
     static constexpr auto AVAILABILITY_LOOKUP_TABLE = [] {
         using Entry = std::underlying_type_t<Revision>;
@@ -810,7 +807,7 @@ evmc::Result call_precompile(Revision rev, const evmc_message& msg, bytes& outpu
 
     assert(msg.gas >= 0);
 
-    const auto [analyze, execute] = EXECUTION_LOOKUP_TABLE[to_lookup_index(msg.code_address)];
+    const auto [analyze, execute] = EXECUTION_LOOKUP_TABLE[to_lookup_index(msg.code_address.bytes)];
 
     const bytes_view input{msg.input_data, msg.input_size};
     const auto [gas_cost, max_output_size] = analyze(input, rev);

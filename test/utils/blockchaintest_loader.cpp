@@ -16,7 +16,7 @@ BlockHeader from_json<BlockHeader>(const json::json& j)
 {
     return {
         .parent_hash = from_json<hash256>(j.at("parentHash")),
-        .coinbase = from_json<address>(j.at("coinbase")),
+        .coinbase = from_json<Address>(j.at("coinbase")),
         .state_root = from_json<hash256>(j.at("stateRoot")),
         .receipts_root = from_json<hash256>(j.at("receiptTrie")),
         .logs_bloom = from_json<state::BloomFilter>(j.at("bloom")),
@@ -87,7 +87,7 @@ static TestBlock load_test_block(
         const auto current_block_number = tb.block_info.number;
         for (const auto& ommer : *it)
         {
-            tb.block_info.ommers.push_back({from_json<address>(ommer.at("coinbase")),
+            tb.block_info.ommers.push_back({from_json<Address>(ommer.at("coinbase")),
                 static_cast<uint32_t>(
                     current_block_number - from_json<int64_t>(ommer.at("number")))});
         }

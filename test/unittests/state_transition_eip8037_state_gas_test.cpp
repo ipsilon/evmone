@@ -7,7 +7,7 @@
 #include <evmone/instructions_traits.hpp>
 #include <test/utils/bytecode.hpp>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace evmone::test;
 
 TEST_F(state_transition, eip8037_create_tx_collision_excess_reservoir_refunded)

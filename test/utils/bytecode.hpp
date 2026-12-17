@@ -17,6 +17,7 @@ struct bytecode;
 
 inline bytecode push(uint64_t n);
 inline bytecode push(evmc::address addr);
+inline bytecode push(const evmone::Address& addr);
 inline bytecode push(evmc::bytes32 bs);
 
 using enum evmone::Opcode;
@@ -41,6 +42,8 @@ struct bytecode : bytes
     explicit(false) bytecode(uint64_t n) : bytes{push(n)} {}
 
     explicit(false) bytecode(evmc::address addr) : bytes{push(addr)} {}
+
+    explicit(false) bytecode(const evmone::Address& addr) : bytes{push(addr)} {}
 
     explicit(false) bytecode(evmc::bytes32 bs) : bytes{push(bs)} {}
 
@@ -159,6 +162,11 @@ inline bytecode push(evmc::bytes32 bs)
 }
 
 inline bytecode push(evmc::address addr)
+{
+    return push({std::data(addr.bytes), std::size(addr.bytes)});
+}
+
+inline bytecode push(const evmone::Address& addr)
 {
     return push({std::data(addr.bytes), std::size(addr.bytes)});
 }

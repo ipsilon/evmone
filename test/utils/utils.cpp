@@ -50,6 +50,11 @@ std::ostream& operator<<(std::ostream& os, Revision rev)
 {
     return os << to_string(rev);
 }
+
+std::ostream& operator<<(std::ostream& os, const Address& addr)
+{
+    return os << test::hex0x(addr);
+}
 }  // namespace evmone
 
 namespace evmone::test

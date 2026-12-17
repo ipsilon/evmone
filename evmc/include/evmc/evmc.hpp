@@ -6,6 +6,7 @@
 #include <evmc/evmc.h>
 #include <evmc/helpers.h>
 #include <evmc/hex.hpp>
+#include <evmone/common.hpp>
 
 #include <functional>
 #include <ostream>
@@ -19,7 +20,8 @@ namespace evmc
 /// The big-endian 160-bit hash suitable for keeping an Ethereum address.
 ///
 /// This type wraps C ::evmc_address to make sure objects of this type are always initialized.
-struct address : evmc_address
+/// It is aligned as evmone::Address, so evmone::to_address() can refer to it.
+struct alignas(evmone::Address) address : evmc_address
 {
     /// Default and converting constructor.
     ///
@@ -770,3 +772,32 @@ struct hash<evmc::bytes32>
     }
 };
 }  // namespace std
+
+namespace evmone
+{
+static_assert(sizeof(evmc_address) == sizeof(Address));
+static_assert(alignof(evmc_message) >= alignof(Address));
+static_assert(offsetof(evmc_message, recipient) % alignof(Address) == 0);
+static_assert(offsetof(evmc_message, sender) % alignof(Address) == 0);
+static_assert(offsetof(evmc_message, code_address) % alignof(Address) == 0);
+
+/// Returns the EVMC address as Address, without a copy.
+///
+/// The EVMC address must be aligned as Address: an evmc::address or an address of evmc_message.
+/// The result refers to it.
+// TODO: There is no Address object there, but compilers allow the access for a struct of bytes.
+//   Remove once the Host gets Address or before Address stops using the EVMC byte layout.
+inline const Address& to_address(const evmc_address& addr) noexcept
+{
+    assert(reinterpret_cast<uintptr_t>(&addr) % alignof(Address) == 0);
+    return *reinterpret_cast<const Address*>(&addr);
+}
+
+const Address& to_address(const evmc_address&&) = delete;
+
+/// Converts the Address to the EVMC address.
+constexpr evmc::address to_evmc_address(const Address& addr) noexcept
+{
+    return std::bit_cast<evmc::address>(addr);
+}
+}  // namespace evmone

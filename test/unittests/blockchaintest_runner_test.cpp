@@ -15,7 +15,7 @@
 
 using namespace evmone;
 using namespace evmone::test;
-using namespace evmc::literals;
+using namespace evmone::literals;
 
 namespace
 {
@@ -90,7 +90,7 @@ TEST_F(blockchaintest_runner, block_rejection_rules)
             [](TestBlock& b) { b.block_info.difficulty = 1; },
             "BlockException.INCORRECT_BLOCK_FORMAT"},
         {"ommers, which merged forks do not have",
-            [](TestBlock& b) { b.block_info.ommers.emplace_back(address{}, 1u); },
+            [](TestBlock& b) { b.block_info.ommers.emplace_back(Address{}, 1u); },
             "BlockException.INCORRECT_BLOCK_FORMAT"},
         {"no blob gas fields, mandatory from Cancun",
             [](TestBlock& b) { b.block_info.blob_gas_used.reset(); },

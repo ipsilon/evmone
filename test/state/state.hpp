@@ -64,7 +64,7 @@ class State
     const StateView& m_initial;
 
     /// The accounts warmed, loaded from the initial state or modified.
-    std::unordered_map<address, Account> m_modified;
+    std::unordered_map<Address, Account> m_modified;
 
     /// The state journal: the list of changes made to the state
     /// with information how to revert them.
@@ -81,22 +81,22 @@ public:
     //   an alternative to operator[] with different inlining hints: GCC 15/16 inline its lookup.
 
     /// Returns the account at the address without loading it from the initial state.
-    Account& access(const address& addr) noexcept { return m_modified[addr]; }
+    Account& access(const Address& addr) noexcept { return m_modified[addr]; }
 
     /// Returns the account at the address. An account absent from the state is returned as a
     /// node flagged nonexistent, so the reference is always valid and the flag is the answer to
     /// "does this account exist?".
-    Account& get(const address& addr) noexcept;
+    Account& get(const Address& addr) noexcept;
 
     /// Gets an existing account or creates new erasable account without journaling.
-    Account& get_or_insert(const address& addr);
+    Account& get_or_insert(const Address& addr);
 
-    bytes_view get_code(const address& addr);
+    bytes_view get_code(const Address& addr);
 
     /// Returns the storage slot without loading its value from the initial state.
-    StorageValue& access_storage(const address& addr, const bytes32& key);
+    StorageValue& access_storage(const Address& addr, const bytes32& key);
 
-    StorageValue& get_storage(const address& addr, const bytes32& key);
+    StorageValue& get_storage(const Address& addr, const bytes32& key);
 
     StateDiff build_diff(Revision rev) const;
 
@@ -112,10 +112,10 @@ public:
 
     /// Gets the account, creating it if it doesn't exist. The creation is journaled.
     /// @return The account and whether it has been created.
-    std::pair<Account&, bool> get_or_create(const address& addr);
+    std::pair<Account&, bool> get_or_create(const Address& addr);
 
     /// Touches (as in EIP-161) an existing account or creates new erasable account.
-    Account& touch(const address& addr);
+    Account& touch(const Address& addr);
 
     void journal_balance_change(Account& acc);
 
@@ -137,7 +137,7 @@ public:
 ///
 /// Applies block reward to coinbase, withdrawals (post Shanghai) and deletes empty touched accounts
 /// (post Spurious Dragon).
-[[nodiscard]] StateDiff finalize(const StateView& state_view, Revision rev, const address& coinbase,
+[[nodiscard]] StateDiff finalize(const StateView& state_view, Revision rev, const Address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const Ommer> ommers,
     std::span<const Withdrawal> withdrawals);
 

@@ -22,7 +22,7 @@ namespace evmone::test
 struct BlockHeader
 {
     hash256 parent_hash;
-    address coinbase;
+    Address coinbase;
     hash256 state_root;
     hash256 receipts_root;
     state::BloomFilter logs_bloom;

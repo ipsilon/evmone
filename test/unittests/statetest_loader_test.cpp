@@ -149,7 +149,7 @@ TEST(statetest_loader, load_minimal_test)
     EXPECT_EQ(st.cases[0].block.number, 0);
     EXPECT_EQ(st.cases[0].block.timestamp, 0);
     EXPECT_EQ(st.cases[0].block.gas_limit, 0);
-    EXPECT_EQ(st.cases[0].block.coinbase, address{});
+    EXPECT_EQ(st.cases[0].block.coinbase, evmone::Address{});
     EXPECT_EQ(st.cases[0].block.prev_randao, bytes32{});
     EXPECT_EQ(st.cases[0].block.base_fee, 0);
     EXPECT_EQ(st.multi_tx.type, test::TestMultiTransaction::Type::legacy);
@@ -157,7 +157,7 @@ TEST(statetest_loader, load_minimal_test)
     EXPECT_EQ(st.multi_tx.gas_limit, 0);
     EXPECT_EQ(st.multi_tx.max_gas_price, 0);
     EXPECT_EQ(st.multi_tx.max_priority_gas_price, 0);
-    EXPECT_EQ(st.multi_tx.sender, address{});
+    EXPECT_EQ(st.multi_tx.sender, evmone::Address{});
     EXPECT_EQ(st.multi_tx.to, std::nullopt);
     EXPECT_EQ(st.multi_tx.value, 0);
     EXPECT_EQ(st.multi_tx.nonce, 0);

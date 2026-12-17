@@ -90,11 +90,11 @@ bytes from_json<bytes>(const json::json& j)
 }
 
 template <>
-address from_json<address>(const json::json& j)
+Address from_json<Address>(const json::json& j)
 {
-    const auto v = evmc::from_hex<address>(j.get<std::string>());
+    const auto v = evmc::from_hex<Address>(j.get<std::string>());
     if (!v.has_value())
-        throw std::invalid_argument("from_json<address>: must be hexadecimal string");
+        throw std::invalid_argument("from_json<Address>: must be hexadecimal string");
     return *v;
 }
 
@@ -141,7 +141,7 @@ state::AccessList from_json<state::AccessList>(const json::json& j)
         std::vector<bytes32> storage_access_list;
         for (const auto& storage_key : a.at("storageKeys"))
             storage_access_list.emplace_back(from_json<bytes32>(storage_key));
-        o.emplace_back(from_json<address>(a.at("address")), std::move(storage_access_list));
+        o.emplace_back(from_json<Address>(a.at("address")), std::move(storage_access_list));
     }
     return o;
 }
@@ -154,7 +154,7 @@ state::AuthorizationList from_json<state::AuthorizationList>(const json::json& j
     {
         state::Authorization authorization{};
         authorization.chain_id = from_json<uint256>(a.at("chainId"));
-        authorization.addr = from_json<address>(a.at("address"));
+        authorization.addr = from_json<Address>(a.at("address"));
         authorization.nonce = from_json<uint64_t>(a.at("nonce"));
         authorization.r = from_json<uint256>(a.at("r"));
         authorization.s = from_json<uint256>(a.at("s"));
@@ -230,7 +230,7 @@ template <>
 state::Withdrawal from_json<state::Withdrawal>(const json::json& j)
 {
     return {from_json<uint64_t>(j.at("index")), from_json<uint64_t>(j.at("validatorIndex")),
-        from_json<address>(j.at("address")), from_json<uint64_t>(j.at("amount"))};
+        from_json<Address>(j.at("address")), from_json<uint64_t>(j.at("amount"))};
 }
 
 state::BlockInfo from_json_with_rev(
@@ -269,7 +269,7 @@ state::BlockInfo from_json_with_rev(
         for (const auto& ommer : *ommers_it)
         {
             ommers.push_back(
-                {from_json<evmc::address>(ommer.at("address")), ommer.at("delta").get<uint32_t>()});
+                {from_json<Address>(ommer.at("address")), ommer.at("delta").get<uint32_t>()});
         }
     }
 
@@ -291,7 +291,7 @@ state::BlockInfo from_json_with_rev(
         .timestamp = from_json<int64_t>(j.at("currentTimestamp")),
         .parent_timestamp = load_or<int64_t>(j, "parentTimestamp", 0),
         .gas_limit = from_json<int64_t>(j.at("currentGasLimit")),
-        .coinbase = from_json<evmc::address>(j.at("currentCoinbase")),
+        .coinbase = from_json<Address>(j.at("currentCoinbase")),
         .difficulty = load_or<int64_t>(j, "currentDifficulty", 0),
         .parent_difficulty = load_or<int64_t>(j, "parentDifficulty", 0),
         .parent_ommers_hash = load_or<hash256>(j, "parentUncleHash", {}),
@@ -327,7 +327,7 @@ TestState from_json<TestState>(const json::json& j)
     for (const auto& [j_addr, j_acc] : j.items())
     {
         auto& acc =
-            o[from_json<address>(j_addr)] = {.nonce = from_json<uint64_t>(j_acc.at("nonce")),
+            o[from_json<Address>(j_addr)] = {.nonce = from_json<uint64_t>(j_acc.at("nonce")),
                 .balance = from_json<intx::uint256>(j_acc.at("balance")),
                 .code = from_json<bytes>(j_acc.at("code"))};
         acc.code_hash = keccak256(acc.code);
@@ -348,7 +348,7 @@ TestState from_json<TestState>(const json::json& j)
 static void from_json_tx_common(const json::json& j, state::Transaction& o)
 {
     // `sender` is not provided for transactions in invalid blocks.
-    o.sender = load_or<address>(j, "sender", {});
+    o.sender = load_or<Address>(j, "sender", {});
     o.nonce = from_json<uint64_t>(j.at("nonce"));
     // The EIP-155 tests give chain ids over 64 bits: load them as 0, which no test chain has.
     const auto chain_id = load_or<intx::uint256>(j, "chainId", 1);
@@ -358,7 +358,7 @@ static void from_json_tx_common(const json::json& j, state::Transaction& o)
     if (const auto to_it = j.find("to"); to_it != j.end())
     {
         if (!to_it->is_null() && !to_it->get<std::string>().empty())
-            o.to = from_json<evmc::address>(*to_it);
+            o.to = from_json<Address>(*to_it);
     }
 
     if (const auto gas_price_it = j.find("gasPrice"); gas_price_it != j.end())

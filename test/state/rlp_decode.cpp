@@ -110,7 +110,7 @@ bool decode(bytes_view& from, evmc::bytes32& to) noexcept
     return decode(from, to.bytes);
 }
 
-bool decode(bytes_view& from, evmc::address& to) noexcept
+bool decode(bytes_view& from, Address& to) noexcept
 {
     return decode(from, to.bytes);
 }
