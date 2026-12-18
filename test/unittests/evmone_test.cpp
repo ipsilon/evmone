@@ -18,6 +18,11 @@ TEST(evmone, info)
     vm->destroy(vm);
 }
 
+TEST(evmone, version)
+{
+    EXPECT_EQ(evmone::version(), PROJECT_VERSION);
+}
+
 TEST(evmc, result_with_state_gas)
 {
     const auto result = evmc::Result{EVMC_SUCCESS, 1, 2, {.left = 3, .spilled = 4}};

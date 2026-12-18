@@ -78,6 +78,11 @@ VM::VM() noexcept
     }
 {}
 
+std::string_view version() noexcept
+{
+    return PROJECT_VERSION;
+}
+
 VMPtr create_vm() noexcept
 {
     return VMPtr{new VM};

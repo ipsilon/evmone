@@ -6,9 +6,13 @@
 #include <evmone/common.hpp>
 #include <cstdint>
 #include <memory>
+#include <string_view>
 
 namespace evmone
 {
+/// Returns the version of the evmone library.
+EVMONE_EXPORT std::string_view version() noexcept;
+
 /// The Ethereum and EVM revisions (forks), in activation order.
 ///
 /// Each revision names its hard fork meta EIP and lists the EIPs it enables in the execution layer.

@@ -217,8 +217,7 @@ int main(int argc, const char* const* argv) noexcept
 
         CLI::App app{"evmone EVM tool"};
         app.require_subcommand(0, 1);  // Forbid multiple subcommands: run would hijack the rest.
-        app.set_version_flag(
-            "--version", [&vm] { return std::string{vm->name} + " " + vm->version; });
+        app.set_version_flag("--version", "evmone " + std::string{evmone::version()});
         app.add_flag("--trace", trace, "Enable execution trace");
         app.add_flag("--histogram", histogram, "Enable opcode histogram");
 
