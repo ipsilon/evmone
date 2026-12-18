@@ -272,7 +272,8 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
-    auto& state = vm_ctx.get_execution_state(static_cast<size_t>(msg.depth));
+    // REVIEW: Should be RAII?
+    auto& state = vm_ctx.acquire_execution_state(msg);
     state.reset(msg, rev, host, ctx, code);
 
     state.jumpdest_bitset = analysis.jumpdest_bitset();
@@ -300,6 +301,7 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     if (INTX_UNLIKELY(tracer != nullptr))
         tracer->notify_execution_end(result);
 
+    vm_ctx.release_execution_state(state);
     return result;
 }
 

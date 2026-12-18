@@ -8,39 +8,142 @@
 
 namespace evmone
 {
-/// The VM context: the resources reused by executions, the execution states of all call depths.
+/// Returns true if the call frame of an execution with @p gas fits in @p size bytes: its stack
+/// space and the largest EVM memory the gas can pay for, up to INTERNAL_MAX_MEMORY_SIZE.
+[[nodiscard]] constexpr bool call_frame_fits(size_t size, int64_t gas) noexcept
+{
+    if (size < StackSpace::SIZE)
+        return false;
+
+    const auto words = uint64_t{(size - StackSpace::SIZE) / 32};
+
+    // The memory cost grows with the size: the largest affordable memory fits in the words
+    // if one more word is unaffordable.
+    const auto n = words + 1;
+    const auto cost = static_cast<int64_t>(3 * n + n * n / 512);
+    return cost > gas || words >= INTERNAL_MAX_MEMORY_SIZE / 32;
+}
+
+/// A segment: memory for the call frames of executions, uninitialized.
+class Segment
+{
+    static constexpr std::align_val_t ALIGNMENT{32};
+
+    struct Deleter
+    {
+        void operator()(uint8_t* p) const noexcept { ::operator delete[](p, ALIGNMENT); }
+    };
+
+    std::unique_ptr<uint8_t[], Deleter> m_data;
+
+    size_t m_size;
+
+public:
+    /// Allocates a segment of @p size bytes, a multiple of 32.
+    explicit Segment(size_t size) noexcept
+      : m_data{static_cast<uint8_t*>(::operator new[](size, ALIGNMENT, std::nothrow))}, m_size{size}
+    {
+        assert(size % 32 == 0);
+        abort_unless(m_data != nullptr, "out of memory");
+    }
+
+    /// Returns the pointer to the segment's memory, aligned to 32 bytes.
+    [[nodiscard]] uint8_t* data() const noexcept { return m_data.get(); }
+
+    /// Returns the size of the segment in bytes.
+    [[nodiscard]] size_t size() const noexcept { return m_size; }
+};
+
+/// The VM context: the resources reused by executions, the execution states of all call depths
+/// and the segments for their EVM stacks and memories.
+///
+/// An execution's call frame holds its EVM stack space and then the reservation of its EVM memory:
+/// the rest of the segment. The call frame starts where the memory of the execution it is nested
+/// in currently ends, which doesn't change before the nested execution ends. If the largest memory
+/// the gas can pay for doesn't fit, the call frame starts the next segment, allocated as needed
+/// with room for two such call frames, so that the call frame of a nested execution with as much
+/// gas fits after it. The segments are kept until the context is destroyed, except that a segment
+/// too small for a call frame is replaced with a large one.
 class VMContext
 {
-    std::vector<ExecutionState> m_execution_states;
+public:
+    /// The size of a segment, and of the first one, allocated with the context. The call frame of
+    /// an execution with 2^24 gas (the transaction gas limit cap of EIP-7825) needs 2.8 MiB,
+    /// with about 134M gas half of a segment.
+    static constexpr size_t SEGMENT_SIZE = size_t{16} << 20;
+
+    /// The size of a segment for a call frame larger than half of SEGMENT_SIZE. It holds two of the
+    /// largest call frames.
+    static constexpr size_t LARGE_SEGMENT_SIZE = 2 * (StackSpace::SIZE + INTERNAL_MAX_MEMORY_SIZE);
+
+private:
+    /// The root state, of no execution, whose empty memory reserves the first segment, and then
+    /// the execution states of the call depths.
+    std::vector<ExecutionState> m_states;
+
+    /// The execution state of the call depth 0, after the root state.
+    ExecutionState* m_depth_0_state = nullptr;
+
+    std::vector<Segment> m_segments;
+
+    /// The state of the innermost execution, or the root state.
+    ExecutionState* m_top = nullptr;
 
     /// Creates the missing execution states up to the call depth.
-    void create_execution_states(size_t depth) noexcept;
+    EVMONE_EXPORT void create_states(size_t depth) noexcept;
+
+    /// Returns the beginning and the size of the segment following the one of the innermost
+    /// call frame, large enough for the call frame of an execution with @p gas, allocated if
+    /// needed.
+    EVMONE_EXPORT std::pair<uint8_t*, size_t> use_next_segment(int64_t gas) noexcept;
 
 public:
     /// The output of the last precompile call, which the host keeps until its next call.
     bytes precompile_output;
 
-    VMContext()
-    {
-        // The capacity for all possible depths.
-        m_execution_states.reserve(MAX_CALL_DEPTH + 1);
-    }
+    EVMONE_EXPORT VMContext() noexcept;
 
     VMContext(const VMContext&) = delete;
     VMContext& operator=(const VMContext&) = delete;
 
-    /// Returns the execution state of the call depth, creating it if needed.
-    /// Requires depth ≤ MAX_CALL_DEPTH.
-    [[nodiscard]] ExecutionState& get_execution_state(size_t depth) noexcept
+    /// Acquires the execution state of the message depth, creating it if needed, with the stack
+    /// space and memory in a new call frame. Requires msg.depth ≤ MAX_CALL_DEPTH and, for
+    /// an execution nested in another, greater than the depth of the innermost execution.
+    [[nodiscard, gnu::always_inline]] ExecutionState& acquire_execution_state(
+        const evmc_message& msg) noexcept
     {
+        const auto depth = static_cast<size_t>(msg.depth);
         abort_unless(depth <= MAX_CALL_DEPTH, "call depth above 1024");
         // Capacity is sufficient for all possible depths, so no reallocation happens.
-        assert(m_execution_states.capacity() >= MAX_CALL_DEPTH + 1);
-        auto* const state = m_execution_states.data() + depth;
+        assert(m_states.capacity() >= MAX_CALL_DEPTH + 2);
+        auto* const state = m_depth_0_state + depth;
         // Optimization: check with pointers.
-        if (state >= std::to_address(m_execution_states.end()))
-            create_execution_states(depth);
+        if (state >= std::to_address(m_states.end()))
+            create_states(depth);
+        abort_unless(state > m_top, "nested execution at the same or lower depth");
+
+        auto& caller_memory = m_top->memory;
+        auto* begin = caller_memory.end();
+        auto available = caller_memory.capacity() - caller_memory.size();
+        if (!call_frame_fits(available, msg.gas)) [[unlikely]]
+            std::tie(begin, available) = use_next_segment(msg.gas);
+        assert(call_frame_fits(available, msg.gas));
+
+        state->parent = m_top;
+        m_top = state;
+
+        // The stack items are not initialized: a stack slot is written before it is read.
+        state->stack_space = StackSpace{reinterpret_cast<uint256*>(begin)};
+        state->memory = Memory{begin + StackSpace::SIZE, available - StackSpace::SIZE};
         return *state;
+    }
+
+    /// Releases the execution state with its call frame.
+    /// Requires the state of the innermost execution: the last acquired, not yet released.
+    void release_execution_state([[maybe_unused]] ExecutionState& state) noexcept
+    {
+        assert(&state == m_top);
+        m_top = state.parent;
     }
 };
 }  // namespace evmone
