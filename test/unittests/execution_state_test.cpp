@@ -46,13 +46,14 @@ TEST(execution_state, default_construct)
 TEST(execution_state, reset)
 {
     const evmc_message msg{};
+    const uint8_t return_data[]{0x01};
 
     evmone::ExecutionState st;
     st.gas_refund = 2;
     st.memory.grow(64);
     st.msg = &msg;
     st.rev = evmone::Revision::BYZANTIUM;
-    st.return_data.push_back('0');
+    st.return_data = {return_data, std::size(return_data)};
     st.status = EVMC_FAILURE;
     st.output_offset = 3;
     st.output_size = 4;
