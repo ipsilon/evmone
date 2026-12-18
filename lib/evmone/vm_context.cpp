@@ -9,27 +9,28 @@ namespace evmone
 {
 VMContext::VMContext() noexcept
 {
-    // The capacity for the root call frame and all possible depths.
-    m_call_frames.reserve(MAX_CALL_DEPTH + 2);
-    auto& root = m_call_frames.emplace_back();
+    // The capacity for the root state and all possible depths.
+    m_states.reserve(MAX_CALL_DEPTH + 2);
+    auto& root = m_states.emplace_back();
     m_segments.emplace_back(SEGMENT_SIZE);
-    root.state.memory = Memory{m_segments[0].data(), SEGMENT_SIZE};
+    root.memory = Memory{m_segments[0].data(), SEGMENT_SIZE};
     m_top = &root;
-    m_depth_0_call_frame = &root + 1;
+    m_depth_0_state = &root + 1;
 }
 
-void VMContext::create_call_frames(size_t depth) noexcept
+void VMContext::create_states(size_t depth) noexcept
 {
     // Out of line: GCC inlines the resize into execute(), which slows down the lookup.
-    // TODO: Create one call frame at a time once the API forbids arbitrary depths (used in tests).
-    m_call_frames.resize(depth + 2);
+    // TODO: Create one execution state at a time once the API forbids arbitrary depths (used in
+    // tests).
+    m_states.resize(depth + 2);
 }
 
 std::pair<uint8_t*, size_t> VMContext::use_next_segment(int64_t gas) noexcept
 {
     // The caller's segment, where its memory reservation ends: every reservation ends at the end
     // of its segment.
-    const auto* const reservation_end = m_top->state.memory.reservation_end();
+    const auto* const reservation_end = m_top->memory.reservation_end();
     size_t segment = 0;
     while (m_segments[segment].data() + m_segments[segment].size() != reservation_end)
     {
@@ -41,9 +42,9 @@ std::pair<uint8_t*, size_t> VMContext::use_next_segment(int64_t gas) noexcept
     // such call frames.
     ++segment;
     [[maybe_unused]] const auto is_free = [this](const Segment& next) noexcept {
-        for (auto* call_frame = m_top; call_frame != nullptr; call_frame = call_frame->caller)
+        for (const auto* state = m_top; state != nullptr; state = state->parent)
         {
-            if (call_frame->state.memory.reservation_end() == next.data() + next.size())
+            if (state->memory.reservation_end() == next.data() + next.size())
                 return false;
         }
         return true;

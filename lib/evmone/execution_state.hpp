@@ -153,6 +153,10 @@ public:
 
     StackSpace stack_space;
 
+    /// The state of the execution this one is nested in, or the root state of the VM context.
+    /// Set by VMContext::acquire_execution_state().
+    ExecutionState* parent = nullptr;
+
     ExecutionState() noexcept = default;
 
     ExecutionState(const evmc_message& message, Revision revision,

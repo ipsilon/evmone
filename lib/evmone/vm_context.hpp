@@ -77,29 +77,20 @@ public:
     static constexpr size_t LARGE_SEGMENT_SIZE = 2 * (StackSpace::SIZE + INTERNAL_MAX_MEMORY_SIZE);
 
 private:
-    /// The execution state of a call depth and the call frame it is nested in.
-    struct CallFrame
-    {
-        ExecutionState state;
+    /// The root state, of no execution, whose empty memory reserves the first segment, and then
+    /// the execution states of the call depths.
+    std::vector<ExecutionState> m_states;
 
-        /// The call frame of the execution this one is nested in, or the root call frame.
-        CallFrame* caller = nullptr;
-    };
-
-    /// The root call frame, of no execution, whose empty memory reserves the first segment, and
-    /// then the call frames of the call depths.
-    std::vector<CallFrame> m_call_frames;
-
-    /// The call frame of the call depth 0, after the root call frame.
-    CallFrame* m_depth_0_call_frame = nullptr;
+    /// The execution state of the call depth 0, after the root state.
+    ExecutionState* m_depth_0_state = nullptr;
 
     std::vector<Segment> m_segments;
 
-    /// The call frame of the innermost execution, or the root call frame.
-    CallFrame* m_top = nullptr;
+    /// The state of the innermost execution, or the root state.
+    ExecutionState* m_top = nullptr;
 
-    /// Creates the missing call frames up to the call depth.
-    EVMONE_EXPORT void create_call_frames(size_t depth) noexcept;
+    /// Creates the missing execution states up to the call depth.
+    EVMONE_EXPORT void create_states(size_t depth) noexcept;
 
     /// Returns the beginning and the size of the segment following the one of the innermost
     /// call frame, large enough for the call frame of an execution with @p gas, allocated if
@@ -124,36 +115,35 @@ public:
         const auto depth = static_cast<size_t>(msg.depth);
         abort_unless(depth <= MAX_CALL_DEPTH, "call depth above 1024");
         // Capacity is sufficient for all possible depths, so no reallocation happens.
-        assert(m_call_frames.capacity() >= MAX_CALL_DEPTH + 2);
-        auto* const call_frame = m_depth_0_call_frame + depth;
+        assert(m_states.capacity() >= MAX_CALL_DEPTH + 2);
+        auto* const state = m_depth_0_state + depth;
         // Optimization: check with pointers.
-        if (call_frame >= std::to_address(m_call_frames.end()))
-            create_call_frames(depth);
-        abort_unless(call_frame > m_top, "nested execution at the same or lower depth");
+        if (state >= std::to_address(m_states.end()))
+            create_states(depth);
+        abort_unless(state > m_top, "nested execution at the same or lower depth");
 
-        auto& caller_memory = m_top->state.memory;
+        auto& caller_memory = m_top->memory;
         auto* begin = caller_memory.end();
         auto available = caller_memory.capacity() - caller_memory.size();
         if (!call_frame_fits(available, msg.gas)) [[unlikely]]
             std::tie(begin, available) = use_next_segment(msg.gas);
         assert(call_frame_fits(available, msg.gas));
 
-        call_frame->caller = m_top;
-        m_top = call_frame;
+        state->parent = m_top;
+        m_top = state;
 
-        auto& state = call_frame->state;
         // The stack items are not initialized: a stack slot is written before it is read.
-        state.stack_space = StackSpace{reinterpret_cast<uint256*>(begin)};
-        state.memory = Memory{begin + StackSpace::SIZE, available - StackSpace::SIZE};
-        return state;
+        state->stack_space = StackSpace{reinterpret_cast<uint256*>(begin)};
+        state->memory = Memory{begin + StackSpace::SIZE, available - StackSpace::SIZE};
+        return *state;
     }
 
     /// Releases the execution state with its call frame.
     /// Requires the state of the innermost execution: the last acquired, not yet released.
     void release_execution_state([[maybe_unused]] ExecutionState& state) noexcept
     {
-        assert(&state == &m_top->state);
-        m_top = m_top->caller;
+        assert(&state == m_top);
+        m_top = state.parent;
     }
 };
 }  // namespace evmone
