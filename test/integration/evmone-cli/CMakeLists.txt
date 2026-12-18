@@ -38,7 +38,7 @@ set_tests_properties(
 
 add_test(NAME ${PREFIX}/version COMMAND evmone-cli --version)
 set_tests_properties(
-    ${PREFIX}/version PROPERTIES PASS_REGULAR_EXPRESSION "evmone")
+    ${PREFIX}/version PROPERTIES PASS_REGULAR_EXPRESSION "evmone ${PROJECT_VERSION}")
 
 
 get_directory_property(ALL_TESTS TESTS)
