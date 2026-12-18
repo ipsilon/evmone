@@ -272,6 +272,7 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
+    // REVIEW: Should be RAII?
     auto& state = vm_ctx.acquire_execution_state(msg);
     state.reset(msg, rev, host, ctx, code);
 
