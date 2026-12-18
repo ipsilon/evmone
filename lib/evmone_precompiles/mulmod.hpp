@@ -57,23 +57,18 @@ constexpr void sub(
     return c;
 }
 
-/// Multiplies each word of x by y and adds the matching word of p, propagating a carry to the next
-/// word. Starts with the initial carry c. Stores the result in r. Returns the final carry.
-/// r[] = p[] + x[] * y (+ c). r may alias p at the same or a lower word: the words go in
-/// increasing order.
+/// Adds x[] * y and the carry word c to r: r[] += x[] * y + c. Returns the carry word.
 template <size_t N>
 [[gnu::always_inline]] constexpr uint64_t addmul(std::span<uint64_t, N> r,
-    std::type_identity_t<std::span<const uint64_t, N>> p,
     std::type_identity_t<std::span<const uint64_t, N>> x, uint64_t y, uint64_t c = 0) noexcept
 {
     // TODO(clang-22): Clang 22 inlines it without always_inline.
-    assert(r.size() == p.size());
     assert(r.size() == x.size());
 
     if constexpr (N != std::dynamic_extent)
     {
         unroll<N>([&] [[gnu::always_inline]] (
-                      size_t i) { std::tie(c, r[i]) = addmul(p[i], x[i], y, c); });
+                      size_t i) { std::tie(c, r[i]) = addmul(r[i], x[i], y, c); });
     }
     else
     {
@@ -81,7 +76,7 @@ template <size_t N>
         const auto n = x.size();
 #pragma GCC unroll 4
         for (size_t i = 0; i != n; ++i)
-            std::tie(c, r[i]) = addmul(p[i], x[i], y, c);
+            std::tie(c, r[i]) = addmul(r[i], x[i], y, c);
     }
     return c;
 }
