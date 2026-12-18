@@ -54,9 +54,6 @@ set_target_properties(
     SYSTEM TRUE  # TODO(cmake-3.26): Use the SYSTEM option of FetchContent_Declare().
 )
 
-include(CableBuildInfo)
-cable_add_buildinfo_library(PROJECT_NAME evmone)
-
 add_subdirectory(bench)
 add_subdirectory(experimental)
 add_subdirectory(integration)
