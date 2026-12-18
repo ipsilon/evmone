@@ -119,7 +119,7 @@ const Instruction* opx_beginblock(const Instruction* instr, AdvancedExecutionSta
 
     if (const auto stack_size = state.stack_size(); stack_size < block.stack_req)
         return state.exit(EVMC_STACK_UNDERFLOW);
-    else if (stack_size + block.stack_max_growth > StackSpace::limit)
+    else if (stack_size + block.stack_max_growth > STACK_LIMIT)
         return state.exit(EVMC_STACK_OVERFLOW);
 
     state.current_block_cost = block.gas_cost;
