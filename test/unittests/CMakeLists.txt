@@ -116,9 +116,7 @@ gtest_discover_tests(
     ENVIRONMENT LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/unittests-%p.profraw
 )
 
-# Provide the project version to selected source files.
+# Provide the project version to the version tests.
 set_source_files_properties(
-    evmone_test.cpp
-    main.cpp
-    PROPERTIES COMPILE_DEFINITIONS PROJECT_VERSION="${PROJECT_VERSION}"
+    evmone_test.cpp PROPERTIES COMPILE_DEFINITIONS PROJECT_VERSION="${PROJECT_VERSION}"
 )
