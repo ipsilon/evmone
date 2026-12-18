@@ -443,6 +443,57 @@ TEST_P(expmod, large_inputs)
     expect_last_byte(run({0x02}, make_val(256, 0x00, 0x03), {0x06}), 2);
 }
 
+TEST_P(expmod, saturated_words)
+{
+    // Odd moduli of 5 to 12 words, every n mod 4, and bases of mostly all-ones words, which hit
+    // the rare carries of the multiplication.
+    using Uint = intx::uint<64 * 12>;
+    const auto to_bytes = [](const Uint& v, size_t num_words) {
+        evmc::bytes b(8 * num_words, 0);
+        intx::be::trunc(std::span{b}, v);
+        return b;
+    };
+
+    for (size_t n = 5; n <= 12; ++n)
+    {
+        const auto max = (Uint{1} << (64 * n)) - 1;
+        auto mod_zero_word = max;
+        mod_zero_word[n / 2] = 0;
+        auto mod_top_one = max;
+        mod_top_one[n - 1] = 1;
+        auto base_twos = max;
+        for (size_t j = 0; j < n; j += 2)
+            base_twos[j] = ~uint64_t{1};
+        auto base_half_word = max;
+        base_half_word[2] = ~uint64_t{0} >> 1;
+
+        for (const auto& mod : {max, max - 2, mod_zero_word, mod_top_one})
+        {
+            const auto mulmod = [&mod](const Uint& x, const Uint& y) {
+                return intx::udivrem(intx::umul(x, y), mod).rem;
+            };
+            for (const auto& base : {max, max - 1, max - 2, base_twos, base_half_word})
+            {
+                for (const auto exp :
+                    {~uint64_t{0}, uint64_t{0x8000000000000001}, uint64_t{0xaaaaaaaaaaaaaaaa}})
+                {
+                    Uint expected = 1;
+                    for (int b = 63; b >= 0; --b)
+                    {
+                        expected = mulmod(expected, expected);
+                        if (((exp >> b) & 1) != 0)
+                            expected = mulmod(expected, base);
+                    }
+                    EXPECT_EQ(run(to_bytes(base, n), to_bytes(exp, 1), to_bytes(mod, n)),
+                        to_bytes(expected, n))
+                        << "n=" << n << " mod=" << hex(to_bytes(mod, n))
+                        << " base=" << hex(to_bytes(base, n)) << " exp=" << exp;
+                }
+            }
+        }
+    }
+}
+
 TEST(expmod, analysis_oog)
 {
     // Tests the gas cost calculation of the expmod precompile.
