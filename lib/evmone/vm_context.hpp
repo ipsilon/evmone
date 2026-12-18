@@ -9,7 +9,7 @@
 namespace evmone
 {
 /// Returns true if the call frame of an execution with @p gas fits in @p size bytes: its stack
-/// space and the largest EVM memory the gas can pay for, up to MAX_MEMORY_SIZE.
+/// space and the largest EVM memory the gas can pay for, up to INTERNAL_MAX_MEMORY_SIZE.
 [[nodiscard]] constexpr bool call_frame_fits(size_t size, int64_t gas) noexcept
 {
     if (size < StackSpace::SIZE)

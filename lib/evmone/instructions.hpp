@@ -134,7 +134,8 @@ constexpr int64_t copy_cost(uint64_t size_in_bytes) noexcept
     if (gas_left >= 0) [[likely]]
     {
         // Checked before the cast, which wraps around with 32-bit size_t.
-        abort_unless(new_words <= int64_t{INTERNAL_MAX_MEMORY_SIZE / word_size}, "EVM memory above 64 MiB");
+        abort_unless(
+            new_words <= int64_t{INTERNAL_MAX_MEMORY_SIZE / word_size}, "EVM memory above 64 MiB");
         memory.grow(static_cast<size_t>(new_words * word_size));
     }
     return gas_left;

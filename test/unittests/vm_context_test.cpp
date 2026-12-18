@@ -6,15 +6,15 @@
 #include <gtest/gtest.h>
 
 using evmone::call_frame_fits;
-using evmone::MAX_MEMORY_SIZE;
+using evmone::INTERNAL_MAX_MEMORY_SIZE;
 using evmone::StackSpace;
 
 namespace
 {
-constexpr int64_t MAX_WORDS = MAX_MEMORY_SIZE / 32;
+constexpr int64_t MAX_WORDS = INTERNAL_MAX_MEMORY_SIZE / 32;
 constexpr size_t SEGMENT_SIZE = evmone::VMContext::SEGMENT_SIZE;
 constexpr size_t LARGE_SEGMENT_SIZE = evmone::VMContext::LARGE_SEGMENT_SIZE;
-constexpr size_t MAX_CALL_FRAME_SIZE = StackSpace::SIZE + MAX_MEMORY_SIZE;
+constexpr size_t MAX_CALL_FRAME_SIZE = StackSpace::SIZE + INTERNAL_MAX_MEMORY_SIZE;
 constexpr int64_t MAX_GAS = std::numeric_limits<int64_t>::max();
 
 /// The memory expansion cost of n words.
@@ -232,15 +232,15 @@ TEST_F(vm_context, stack_spaces_fill_segment)
 
 TEST_F(vm_context, nested_call_frames_with_max_gas)
 {
-    // A call frame whose gas pays for more than MAX_MEMORY_SIZE needs MAX_CALL_FRAME_SIZE.
+    // A call frame whose gas pays for more than INTERNAL_MAX_MEMORY_SIZE needs MAX_CALL_FRAME_SIZE.
     // A large segment holds two: the callee's call frame fits after the caller's memory of
-    // MAX_MEMORY_SIZE.
+    // INTERNAL_MAX_MEMORY_SIZE.
     auto& caller = acquire(0, MAX_GAS);
     EXPECT_EQ(caller.memory.capacity(), LARGE_SEGMENT_SIZE - StackSpace::SIZE);
-    caller.memory.grow(MAX_MEMORY_SIZE);
+    caller.memory.grow(INTERNAL_MAX_MEMORY_SIZE);
     auto& callee = acquire(1, MAX_GAS);
     EXPECT_EQ(call_frame_begin(callee), caller.memory.end());
-    EXPECT_EQ(callee.memory.capacity(), MAX_MEMORY_SIZE);
+    EXPECT_EQ(callee.memory.capacity(), INTERNAL_MAX_MEMORY_SIZE);
 
     // One more word of memory: the next call frame starts the next large segment.
     callee.memory.grow(32);
