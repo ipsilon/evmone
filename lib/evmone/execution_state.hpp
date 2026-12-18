@@ -21,60 +21,50 @@ using evmc::bytes_view;
 using intx::uint256;
 
 
-/// Provides memory for EVM stack.
+/// The space of the EVM stack, a view of the space the VM context lends for it.
 class StackSpace
 {
-    struct Storage
-    {
-        /// The maximum number of EVM stack items.
-        static constexpr auto limit = 1024;
-
-        /// Stack space items are aligned to 256 bits for better packing in cache lines.
-        static constexpr auto alignment = sizeof(uint256);
-
-        alignas(alignment) uint256 items[limit];
-    };
-
-    /// The storage allocated for maximum possible number of items.
-    std::unique_ptr<Storage> m_stack_space = std::make_unique<Storage>();
+    uint256* m_bottom = nullptr;
 
 public:
-    static constexpr auto limit = Storage::limit;
+    /// The maximum number of EVM stack items.
+    static constexpr auto limit = 1024;
+
+    StackSpace() noexcept = default;
+
+    /// Creates the view of the stack space of `limit` items at @p bottom.
+    explicit StackSpace(uint256* bottom) noexcept : m_bottom{bottom} {}
 
     /// Returns the pointer to the first slot of the stack space, the end of the empty stack.
-    [[nodiscard]] uint256* bottom() noexcept { return &m_stack_space->items[0]; }
+    [[nodiscard]] uint256* bottom() noexcept { return m_bottom; }
 };
 
 
 /// The EVM memory.
 ///
-/// The implementations uses initial allocation of 4k and then grows capacity with 2x factor.
-/// Some benchmarks have been done to confirm 4k is ok-ish value.
+/// The memory is a view of an allocation it doesn't own, but grows it with realloc(): the holder
+/// takes back the data and capacity after the use. The growth past the capacity doubles it,
+/// at least to the size rounded up to a multiple of page_size.
 class Memory
 {
     /// The size of allocation "page".
     static constexpr size_t page_size = 4 * 1024;
 
-    struct FreeDeleter
-    {
-        void operator()(uint8_t* p) const noexcept { std::free(p); }
-    };
-
-    /// Owned pointer to allocated memory.
+    /// The pointer to the allocation.
     // TODO: Use a dedicated byte type for the data, e.g. enum class Byte : uint8_t. Stores through
     // uint8_t or std::byte may alias any object, the memory size included; such stores cannot.
-    std::unique_ptr<uint8_t[], FreeDeleter> m_data;
+    uint8_t* m_data = nullptr;
 
     /// The "virtual" size of the memory.
     size_t m_size = 0;
 
-    /// The size of allocated memory. The initialization value is the initial capacity.
-    size_t m_capacity = page_size;
+    /// The size of allocated memory.
+    size_t m_capacity = 0;
 
     // TODO: Allocate the data aligned to 32 bytes, with allocate_at_least(), instead of realloc().
     void allocate_capacity() noexcept
     {
-        m_data.reset(static_cast<uint8_t*>(std::realloc(m_data.release(), m_capacity)));
+        m_data = static_cast<uint8_t*>(std::realloc(m_data, m_capacity));
         abort_unless(m_data != nullptr, "out of memory");
     }
 
@@ -110,8 +100,19 @@ class Memory
     }
 
 public:
-    /// Creates Memory object with initial capacity allocation.
-    Memory() noexcept { allocate_capacity(); }
+    Memory() noexcept = default;
+    Memory(const Memory&) = delete;
+    Memory(Memory&&) noexcept = default;
+    Memory& operator=(const Memory&) = delete;
+    Memory& operator=(Memory&&) noexcept = default;
+
+    /// Creates the empty memory in the allocation at @p data of @p capacity bytes: null with
+    /// capacity 0, or from malloc() or realloc(), because the growth past the capacity reallocates
+    /// it.
+    Memory(uint8_t* data, size_t capacity) noexcept : m_data{data}, m_capacity{capacity} {}
+
+    /// Returns the pointer to the allocation.
+    [[nodiscard]] uint8_t* data() noexcept { return m_data; }
 
     uint8_t& operator[](size_t index) noexcept { return m_data[index]; }
 
@@ -136,10 +137,9 @@ public:
         else
             grow_within_capacity(new_size);
     }
-
-    /// Virtually clears the memory by setting its size to 0. The capacity stays unchanged.
-    void clear() noexcept { m_size = 0; }
 };
+
+class VMContext;
 
 /// Generic execution state for generic instructions implementations.
 // NOLINTNEXTLINE(clang-analyzer-optin.performance.Padding)
@@ -154,9 +154,9 @@ public:
 
     int64_t gas_refund = 0;
     Memory memory;
-    const evmc_message* msg = nullptr;
+    const evmc_message* msg;
     evmc::HostContext host;
-    Revision rev = {};
+    Revision rev;
     evmc_status_code status = EVMC_SUCCESS;
 
     /// The output of the last call or create.
@@ -173,41 +173,27 @@ public:
     /// The frame's state-gas counters (EIP-8037).
     StateGas state_gas;
 
-    /// Stack space allocation.
-    ///
-    /// This is the last field to make other fields' offsets of reasonable values.
     StackSpace stack_space;
 
-    ExecutionState() noexcept = default;
+private:
+    /// The VM context, which lends the stack space and memory.
+    VMContext& m_vm_ctx;
 
-    ExecutionState(const evmc_message& message, Revision revision,
+public:
+    /// Creates the state for the execution of the message with the EVM stack space and memory
+    /// the VM context lends until the state is destroyed. Requires message.depth ≤ MAX_CALL_DEPTH
+    /// and no other state at the depth.
+    // Defined in vm_context.hpp, as is the destructor.
+    ExecutionState(VMContext& vm_ctx, const evmc_message& message, Revision revision,
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
-        bytes_view _code) noexcept
-      : code{_code},
-        msg{&message},
-        host{host_interface, host_ctx},
-        rev{revision},
-        state_gas{{.left = message.state_gas}}
-    {}
+        bytes_view _code) noexcept;
 
-    /// Resets the contents of the ExecutionState so that it could be reused.
-    void reset(const evmc_message& message, Revision revision,
-        const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
-        bytes_view _code) noexcept
-    {
-        gas_refund = 0;
-        state_gas = {{.left = message.state_gas}};
-        memory.clear();
-        msg = &message;
-        host = {host_interface, host_ctx};
-        rev = revision;
-        return_data = {};
-        code = _code;
-        status = EVMC_SUCCESS;
-        output_offset = 0;
-        output_size = 0;
-        m_tx = {};
-    }
+    ExecutionState(const ExecutionState&) = delete;
+    ExecutionState& operator=(const ExecutionState&) = delete;
+
+    /// Returns the stack space and memory to the VM context. The output of the execution stays
+    /// valid until another execution with the VM context starts.
+    ~ExecutionState() noexcept;
 
     [[nodiscard]] bool in_static_mode() const { return (msg->flags & EVMC_STATIC) != 0; }
 
@@ -224,7 +210,7 @@ public:
 /// Applies the frame-exit rules shared by the baseline and advanced interpreters: an exceptional
 /// halt consumes all gas (only a success or revert keeps it), the gas refund counts only on
 /// success, and the output is the memory range recorded in the state. The output is not copied:
-/// it stays valid until the state is reset.
+/// it stays valid until another execution with the VM context starts.
 inline evmc_result make_execution_result(ExecutionState& state, int64_t gas_left) noexcept
 {
     if (state.rev >= Revision::AMSTERDAM && state.status != EVMC_SUCCESS)
