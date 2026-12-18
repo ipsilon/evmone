@@ -43,13 +43,14 @@ public:
 };
 
 
-/// The largest EVM memory of an execution: 64 MiB. The memory expansion to it costs over 8e9 gas.
-constexpr size_t MAX_MEMORY_SIZE = size_t{64} << 20;
+/// The largest EVM memory of an execution (64 MiB) the implementation can handle.
+/// The 1G gas limit safely fits.
+constexpr auto INTERNAL_MAX_MEMORY_SIZE = 64 * 1024 * 1024;
 
 /// The EVM memory, a view of the memory the VM context reserves for it.
 ///
-/// The reservation holds the largest memory the execution can pay for, up to MAX_MEMORY_SIZE,
-/// so the memory never moves.
+/// The reservation holds the largest memory the execution can pay for,
+/// up to INTERNAL_MAX_MEMORY_SIZE, so the memory never re-allocates.
 class Memory
 {
     /// The memory data, aligned to 32 bytes.
@@ -67,6 +68,7 @@ class Memory
     {
         assert(offset % 32 == 0);
         assert(offset < m_capacity);
+        // REVIEW: why max_align_t, not 32?
         return std::assume_aligned<alignof(std::max_align_t)>(&m_data[offset]);
     }
 
@@ -101,7 +103,6 @@ public:
     [[nodiscard]] const uint8_t* reservation_end() const noexcept { return &m_data[m_capacity]; }
 
     /// Grows the memory to the given size. The extent is filled with zeros.
-    /// Aborts the process if the size exceeds MAX_MEMORY_SIZE or the capacity.
     ///
     /// @param new_size  New memory size. Must be larger than the current size and a multiple of 32.
     void grow(size_t new_size) noexcept
@@ -112,7 +113,7 @@ public:
         // Allow only growing memory. Include hint for optimizing compiler.
         INTX_REQUIRE(new_size > m_size);
 
-        abort_unless(new_size <= MAX_MEMORY_SIZE && new_size <= m_capacity,
+        abort_unless(new_size <= INTERNAL_MAX_MEMORY_SIZE && new_size <= m_capacity,
             "EVM memory above 64 MiB or its reservation");
 
         std::memset(aligned_at(m_size), 0, new_size - m_size);

@@ -21,7 +21,7 @@ namespace evmone
     // if one more word is unaffordable.
     const auto n = words + 1;
     const auto cost = static_cast<int64_t>(3 * n + n * n / 512);
-    return cost > gas || words >= MAX_MEMORY_SIZE / 32;
+    return cost > gas || words >= INTERNAL_MAX_MEMORY_SIZE / 32;
 }
 
 /// A segment: memory for the call frames of executions, uninitialized.
@@ -74,7 +74,7 @@ public:
 
     /// The size of a segment for a call frame larger than half of SEGMENT_SIZE. It holds two of the
     /// largest call frames.
-    static constexpr size_t LARGE_SEGMENT_SIZE = 2 * (StackSpace::SIZE + MAX_MEMORY_SIZE);
+    static constexpr size_t LARGE_SEGMENT_SIZE = 2 * (StackSpace::SIZE + INTERNAL_MAX_MEMORY_SIZE);
 
 private:
     /// The execution state of a call depth and the call frame it is nested in.
