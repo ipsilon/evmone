@@ -101,18 +101,19 @@ struct Position
 
 /// Helpers for invoking instruction implementations of different signatures.
 /// @{
-[[release_inline]] inline code_iterator invoke(void (*instr_fn)(StackTop) noexcept, Position pos,
-    int64_t& /*gas*/, ExecutionState& /*state*/) noexcept
+template <void (*InstrFn)(StackTop) noexcept>
+[[release_inline]] inline code_iterator invoke(
+    Position pos, int64_t& /*gas*/, ExecutionState& /*state*/) noexcept
 {
-    instr_fn(pos.stack_end);
+    InstrFn(pos.stack_end);
     return pos.code_it + 1;
 }
 
+template <Result (*InstrFn)(StackTop, int64_t, ExecutionState&) noexcept>
 [[release_inline]] inline code_iterator invoke(
-    Result (*instr_fn)(StackTop, int64_t, ExecutionState&) noexcept, Position pos, int64_t& gas,
-    ExecutionState& state) noexcept
+    Position pos, int64_t& gas, ExecutionState& state) noexcept
 {
-    const auto o = instr_fn(pos.stack_end, gas, state);
+    const auto o = InstrFn(pos.stack_end, gas, state);
     gas = o.gas_left;
     if (o.status != EVMC_SUCCESS)
     {
@@ -122,25 +123,26 @@ struct Position
     return pos.code_it + 1;
 }
 
-[[release_inline]] inline code_iterator invoke(void (*instr_fn)(StackTop, ExecutionState&) noexcept,
+template <void (*InstrFn)(StackTop, ExecutionState&) noexcept>
+[[release_inline]] inline code_iterator invoke(
     Position pos, int64_t& /*gas*/, ExecutionState& state) noexcept
 {
-    instr_fn(pos.stack_end, state);
+    InstrFn(pos.stack_end, state);
     return pos.code_it + 1;
 }
 
+template <code_iterator (*InstrFn)(StackTop, ExecutionState&, code_iterator) noexcept>
 [[release_inline]] inline code_iterator invoke(
-    code_iterator (*instr_fn)(StackTop, ExecutionState&, code_iterator) noexcept, Position pos,
-    int64_t& /*gas*/, ExecutionState& state) noexcept
+    Position pos, int64_t& /*gas*/, ExecutionState& state) noexcept
 {
-    return instr_fn(pos.stack_end, state, pos.code_it);
+    return InstrFn(pos.stack_end, state, pos.code_it);
 }
 
+template <TermResult (*InstrFn)(StackTop, int64_t, ExecutionState&) noexcept>
 [[release_inline]] inline code_iterator invoke(
-    TermResult (*instr_fn)(StackTop, int64_t, ExecutionState&) noexcept, Position pos, int64_t& gas,
-    ExecutionState& state) noexcept
+    Position pos, int64_t& gas, ExecutionState& state) noexcept
 {
-    const auto result = instr_fn(pos.stack_end, gas, state);
+    const auto result = InstrFn(pos.stack_end, gas, state);
     gas = result.gas_left;
     state.status = result.status;
     return nullptr;
@@ -157,7 +159,7 @@ template <Opcode Op>
         state.status = status;
         return {nullptr, pos.stack_end};
     }
-    const auto new_pos = invoke(instr::core::impl<Op>, pos, gas, state);
+    const auto new_pos = invoke<instr::core::impl<Op>>(pos, gas, state);
     const auto new_stack_top = pos.stack_end + instr::traits[Op].stack_height_change;
     return {new_pos, new_stack_top};
 }
