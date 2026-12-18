@@ -65,6 +65,9 @@ protected:
         /// The expected EVM status code of the transaction execution.
         evmc_status_code status = EVMC_SUCCESS;
 
+        /// The expected output of the top-level call or creation.
+        std::optional<bytes> output;
+
         /// The expected amount of gas used by the transaction.
         std::optional<int64_t> gas_used;
 

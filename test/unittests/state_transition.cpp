@@ -102,6 +102,10 @@ void state_transition::TearDown()
         const auto& receipt = std::get<TransactionReceipt>(res);
 
         EXPECT_EQ(receipt.status, expect.status);
+        if (expect.output.has_value())
+        {
+            EXPECT_EQ(hex(receipt.output), hex(*expect.output));
+        }
         if (expect.gas_used.has_value())
         {
             EXPECT_EQ(receipt.gas_used, *expect.gas_used);
