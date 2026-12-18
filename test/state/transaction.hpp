@@ -151,6 +151,10 @@ struct TransactionReceipt
     BloomFilter logs_bloom_filter;
     StateDiff state_diff;
 
+    /// The output of the top-level call: the return data, or the revert data of a failed
+    /// creation. It is in the VM context and stays valid until its next execution.
+    bytes_view output;
+
     /// Root hash of the state after this transaction. Used only in old pre-Byzantium transactions.
     std::optional<Hash> post_state;
 };

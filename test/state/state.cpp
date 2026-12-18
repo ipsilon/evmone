@@ -897,6 +897,7 @@ TransactionReceipt transition(const StateView& state_view, const BlockInfo& bloc
         .state_gas_used = state_gas_used,
         .logs = host.take_logs(),
         .state_diff = state.build_diff(rev),
+        .output = {result.output_data, result.output_size},
     };
 
     // Cannot put it into constructor call because logs are std::moved from host instance.
