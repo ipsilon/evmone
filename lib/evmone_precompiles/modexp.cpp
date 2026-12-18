@@ -50,11 +50,11 @@ constexpr void mul(
     // Growing phase: each iteration produces a new high word at r[j + x.size()].
     const auto hi_iters = std::min(y.size(), r.size() - x.size());
     for (size_t j = 1; j < hi_iters; ++j)
-        r[j + x.size()] = addmul(r.subspan(j, x.size()), r.subspan(j, x.size()), x, y[j]);
+        r[j + x.size()] = addmul(r.subspan(j, x.size()), x, y[j]);
 
     // Truncating phase: product is wider than r, discard high words.
     for (size_t j = std::max(hi_iters, size_t{1}); j < y.size(); ++j)
-        addmul(r.subspan(j), r.subspan(j), x.first(r.size() - j), y[j]);
+        addmul(r.subspan(j), x.first(r.size() - j), y[j]);
 }
 
 /// Trims a little-endian word array to significant words.
@@ -320,13 +320,13 @@ template <size_t W, size_t I, size_t R>
     std::span<const uint64_t, W> m, uint64_t m_inv) noexcept
 {
     const auto ar = std::span{a}.template subspan<I, W>();
-    const auto h = addmul(ar, ar, x, y[I]);
+    const auto h = addmul(ar, x, y[I]);
     q[I] = a[I] * m_inv;
     // The low word of m[0]⋅q[I] + a[I] is 0, so it carries out exactly when a[I] != 0.
     assert(m[0] * q[I] + a[I] == 0);
     auto c = umul(m[0], q[I])[1] + uint64_t{a[I] != 0};
     const auto am = std::span{a}.template subspan<I + 1, W - 1>();
-    c = addmul(am, am, m.template subspan<1>(), q[I], c);
+    c = addmul(am, m.template subspan<1>(), q[I], c);
     // The top words of both products go in together with a[I+W], the carry of the row before.
     assert(a[I + W] <= 1);
     bool carry = false;
