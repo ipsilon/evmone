@@ -579,28 +579,27 @@ template <size_t T, bool ADX>
         sub(t, ms);
 }
 
-#if !defined(_MSC_VER) && defined(__x86_64__)
-/// Performs the Almost Montgomery Multiplication as amm_blocks() with AdxRow.
-void mul_amm_adx(uint64_t* r, const uint64_t* x, const uint64_t* y, const uint64_t* m,
+/// Performs the Almost Montgomery Multiplication as amm_blocks() for T matching n.
+template <bool ADX>
+void amm_blocks(uint64_t* r, const uint64_t* x, const uint64_t* y, const uint64_t* m,
     uint64_t m_inv, size_t n) noexcept
 {
     switch (n % 4)
     {
     case 0:
-        amm_blocks<4, true>(r, x, y, m, m_inv, n);
+        amm_blocks<4, ADX>(r, x, y, m, m_inv, n);
         break;
     case 1:
-        amm_blocks<1, true>(r, x, y, m, m_inv, n);
+        amm_blocks<1, ADX>(r, x, y, m, m_inv, n);
         break;
     case 2:
-        amm_blocks<2, true>(r, x, y, m, m_inv, n);
+        amm_blocks<2, ADX>(r, x, y, m, m_inv, n);
         break;
     default:
-        amm_blocks<3, true>(r, x, y, m, m_inv, n);
+        amm_blocks<3, ADX>(r, x, y, m, m_inv, n);
         break;
     }
 }
-#endif
 
 /// Performs the Almost Montgomery Multiplication as the mul_amm() below, for N ≤ 4 words.
 template <size_t N>
@@ -660,25 +659,11 @@ void mul_amm(std::span<uint64_t> r, std::span<const uint64_t> x, std::span<const
 #if !defined(_MSC_VER) && defined(__x86_64__)
     if (cpu_has_adx)
     {
-        mul_amm_adx(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
+        amm_blocks<true>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
         return;
     }
 #endif
-    switch (n % 4)
-    {
-    case 0:
-        amm_blocks<4, false>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
-    case 1:
-        amm_blocks<1, false>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
-    case 2:
-        amm_blocks<2, false>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
-    default:
-        amm_blocks<3, false>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
-    }
+    amm_blocks<false>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
 }
 
 /// Maximum window width used by the windowed method in modexp_odd.
