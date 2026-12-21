@@ -259,6 +259,14 @@ commands:
 
             # Create the build.info file for cache key.
             echo $TOOLCHAIN >> build.info
+            # The toolchain file content is part of the Hunter cache key (via
+            # build.info): ABI-affecting flags in it must not reuse Hunter
+            # packages built without them.
+            for toolchain_file in cmake/toolchains/$TOOLCHAIN.cmake cmake/cable/toolchains/$TOOLCHAIN.cmake; do
+              if [ -f "$toolchain_file" ]; then
+                cat "$toolchain_file" >> build.info
+              fi
+            done
             echo $CMAKE_OPTIONS >> build.info
             $CXX --version >> build.info
             
