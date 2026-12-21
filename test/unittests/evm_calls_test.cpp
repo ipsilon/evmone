@@ -873,6 +873,21 @@ TEST_P(evm, vm_context_isolation)
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
 }
 
+TEST_P(evm, vm_context_tx_context)
+{
+    // The VM context caches the transaction context, but fetches it again for each outermost
+    // execution, at any depth.
+    const auto code = bytecode{OP_TIMESTAMP} + ret_top();
+    host.tx_context.block_timestamp = 1;
+    execute(code);
+    EXPECT_OUTPUT_INT(1);
+
+    host.tx_context.block_timestamp = 2;
+    msg.depth = 1;
+    execute(code);
+    EXPECT_OUTPUT_INT(2);
+}
+
 TEST_P(evm, vm_context_nested_call)
 {
     // While the execution waits for its CALL, the host executes the same VM in the same VM context

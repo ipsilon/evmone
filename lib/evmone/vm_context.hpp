@@ -9,7 +9,7 @@
 namespace evmone
 {
 /// The VM context: the resources reused by executions, the EVM stack spaces and memories of
-/// the call frames, which it lends to the execution states.
+/// the call frames and the transaction context cache, which it lends to the execution states.
 class VMContext
 {
     /// The EVM stack space and memory allocation of a call frame.
@@ -44,6 +44,10 @@ class VMContext
     /// The buffers of the next call frame, after the ones lent.
     CallFrameBuffers* m_next_buffers = m_call_frame_buffers.data();
 
+    /// The context of the transaction of the outermost execution, fetched from the host at
+    /// the first use.
+    std::optional<evmc_tx_context> m_tx_context;
+
     /// Creates the buffers of the next call frame.
     CallFrameBuffers* create_call_frame_buffers() noexcept;
 
@@ -57,18 +61,21 @@ public:
     VMContext& operator=(const VMContext&) = delete;
 
     /// Enters the call frame of the execution of the message, nested in the call frames entered
-    /// before, and lends its stack space and memory until leave_call_frame().
+    /// before, and lends its stack space and memory, and the transaction context cache, until
+    /// leave_call_frame().
     /// Requires msg.depth ≤ MAX_CALL_DEPTH.
     CallFrameSpace enter_call_frame(const evmc_message& msg) noexcept
     {
         abort_unless(static_cast<size_t>(msg.depth) <= MAX_CALL_DEPTH, "call depth above 1024");
         auto* buffers = m_next_buffers;
+        if (buffers == m_call_frame_buffers.data())  // The outermost execution: a new transaction.
+            m_tx_context.reset();
         if (buffers == std::to_address(m_call_frame_buffers.end())) [[unlikely]]
             buffers = create_call_frame_buffers();
         m_next_buffers = buffers + 1;
         assert(buffers->memory_data != nullptr);
-        return {
-            buffers->stack_space->items, buffers->memory_data.release(), buffers->memory_capacity};
+        return {buffers->stack_space->items, buffers->memory_data.release(),
+            buffers->memory_capacity, &m_tx_context};
     }
 
     /// Leaves the innermost call frame and takes back its memory, which the growth may have
