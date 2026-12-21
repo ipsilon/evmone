@@ -274,7 +274,9 @@ public:
 // the kernels add the products with add_product_adx().
 
 /// Adds the product of the W-word number s[] and the word y to a[P..P+W+1], where the sum must fit,
-/// with the MULX, ADCX and ADOX instructions, which the CPU must have. Only for x86-64.
+/// with the BMI2 and ADX instructions, which the CPU must have. Only for x86-64.
+/// Uses two carry chains for W > 1, see E. Ozturk, J. Guilford, V. Gopal, W. Feghali, "New
+/// Instructions Supporting Large Integer Arithmetic on Intel Architecture Processors", Intel, 2012.
 template <size_t W, size_t P, size_t K>
 void add_product_adx(
     std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept;
@@ -286,12 +288,6 @@ const bool cpu_has_adx = [] noexcept {
     __builtin_cpu_init();
     return __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("adx");
 }();
-
-// A row is a single asm statement with two carry chains: the low halves of the products are
-// added on CF (ADCX), the high halves on OF (ADOX), see E. Ozturk, J. Guilford, V. Gopal,
-// W. Feghali, "New Instructions Supporting Large Integer Arithmetic on Intel Architecture
-// Processors", Intel, 2012. The high half of a product is at most 2⁶⁴ − 2, so the last one
-// absorbs the pending CF carry before it is added on OF.
 
 // NOLINTBEGIN(portability-no-assembler,misc-const-correctness): asm outputs are modifications.
 // clang-format off
@@ -316,6 +312,10 @@ template <size_t W, size_t P, size_t K>
     std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept
 {
     static_assert(W >= 1 && W <= 4);
+    // The low halves of the products are added on CF (ADCX), the high halves on OF (ADOX). The high
+    // half of a product is at most 2⁶⁴ − 2, so the last one absorbs the pending CF carry before it
+    // is added on OF. A single product needs only the CF chain.
+    //
     // With several products, all outputs are early clobbers (&): all but the top two words are
     // written before the last read of s and rdx, and marking those two as well measured faster
     // with GCC 16. A single product reads s and rdx only in its first instruction.
@@ -325,7 +325,7 @@ template <size_t W, size_t P, size_t K>
     [[maybe_unused]] const auto top = a[P + W + 1];
     // The words of s[] as a memory input, because the asm reads them through a register.
     const auto& s_words = *reinterpret_cast<const uint64_t(*)[W]>(s.data());
-    if constexpr (W == 1)  // A single product needs only one carry chain.
+    if constexpr (W == 1)
         asm("mulxq (%[s]), %[lo], %[hi]\n\t"
             "addq %[lo], %[a0]\n\tadcq %[hi], %[a1]\n\tadcq $0, %[a2]"
             : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [lo] "=r"(lo),
@@ -409,9 +409,9 @@ template <size_t P, size_t S, size_t E, size_t K>
 }
 
 /// Row I of the CIOS method on the W words of x[] and m[]: adds x[]⋅y[I] and then q[I]⋅m[] to the
-/// sum in a[I..I+W], with q[I] set to a[I]⋅m_inv, which makes the word I of the sum 0. That word is
-/// not stored, so the sum divided by 2⁶⁴ ends in a[I+1..I+W+1]. The top words a[I+W] on entry and
-/// a[I+W+1] on exit are at most 1. m_inv must be −m[0]⁻¹ mod 2⁶⁴.
+/// sum in a[I..I+W], with q[I] set to a[I]⋅m_inv, which makes the word I of the sum 0, so the sum
+/// divided by 2⁶⁴ ends in a[I+1..I+W+1]. a[I] is unspecified on exit. The top words a[I+W] on entry
+/// and a[I+W+1] on exit are at most 1. m_inv must be −m[0]⁻¹ mod 2⁶⁴.
 template <size_t W, size_t I, bool ADX, size_t R>
 [[gnu::always_inline]] inline void low_chunk_row(std::array<uint64_t, W + R + 1>& a,
     std::array<uint64_t, R>& q, std::span<const uint64_t, W> x, std::span<const uint64_t, R> y,
@@ -522,7 +522,7 @@ template <size_t R, bool ADD_T, size_t T, bool ADX>
 }
 
 /// Performs the Almost Montgomery Multiplication as the mul_amm() below, for n > 4 words.
-/// T must be n mod 4, or 4 if that is 0.
+/// T must be n mod 4, or 4 if that is 0. With ADX the CPU must have BMI2 and ADX.
 template <size_t T, bool ADX>
 [[gnu::noinline]] void amm_blocks(uint64_t* __restrict r, const uint64_t* x, const uint64_t* y,
     const uint64_t* m, uint64_t m_inv, size_t n) noexcept
