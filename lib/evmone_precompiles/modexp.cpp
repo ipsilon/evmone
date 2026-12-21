@@ -322,26 +322,28 @@ template <size_t W, size_t P, size_t K>
     uint64_t lo = 0;
     uint64_t hi = 0;
     uint64_t z = 0;
+    // The words of s[] as a memory input, because the asm reads them through a register.
+    const auto& s_words = *reinterpret_cast<const uint64_t(*)[W]>(s.data());
     if constexpr (W == 1)  // A single product needs only one carry chain.
         asm("mulxq (%[s]), %[lo], %[hi]\n\t"
             "addq %[lo], %[a0]\n\tadcq %[hi], %[a1]\n\tadcq $0, %[a2]"
             : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [lo] "=r"(lo),
               [hi] "=r"(hi)
-            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
             : "cc");
     else if constexpr (W == 2)
         asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1)
             MULX_ADD_LAST(8, a1, a2) "adoxq %[z], %[a3]"
             : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
               [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
-            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
             : "cc");
     else if constexpr (W == 3)
         asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2)
             MULX_ADD_LAST(16, a2, a3) "adoxq %[z], %[a4]"
             : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
               [a4] "+&r"(a[P + 4]), [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
-            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
             : "cc");
     else
         asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2) MULX_ADD(16, a2, a3)
@@ -349,7 +351,7 @@ template <size_t W, size_t P, size_t K>
             : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
               [a4] "+&r"(a[P + 4]), [a5] "+&r"(a[P + 5]), [lo] "=&r"(lo), [hi] "=&r"(hi),
               [z] "=&r"(z)
-            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
             : "cc");
 }
 
