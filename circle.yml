@@ -787,6 +787,17 @@ jobs:
           name: "Check unittests"
           working_directory: ~/build
           command: (! qemu-x86_64 bin/evmone-unittests 2>&1) | grep "CPU does not support"
+      - download_execution_spec_tests:
+          release: tests@v21.0.3
+          formats: state_tests
+      - run:
+          name: "Execution spec tests of modexp without ADX"
+          working_directory: ~/build
+          environment:
+            QEMU_CPU: Haswell-noTSX  # Has BMI2 but not ADX.
+          command: >
+            qemu-x86_64 bin/evmone test
+            $(find ~/spec-tests/fixtures/state_tests -type d -name '*modexp*' -prune)
 
   riscv32:
     executor: linux-gcc-latest
