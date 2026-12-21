@@ -52,6 +52,25 @@ TEST_F(state_transition, delegatecall_static_legacy)
     expect.post[CALLEE2].storage[0x01_bytes32] = 0xdd_bytes32;
 }
 
+TEST_F(state_transition, return_data_after_large_memory_expansion)
+{
+    // The memory expands by 64 KiB after a call before its output is copied: by MSTORE, and then,
+    // after another call, by RETURNDATACOPY itself. The return data must stay intact, also where
+    // the callee's memory follows the caller's.
+    static constexpr auto CALLEE = 0xca11ee_address;
+    pre[CALLEE] = {.code = mstore(0, 0xc0ffee) + ret(0, 32)};
+    tx.to = To;
+    pre[To] = {
+        .code = call(CALLEE).gas(10'000) + OP_POP + mstore(0x10000, 0) + returndatacopy(0, 0, 32) +
+                sstore(1, mload(0)) + call(CALLEE).gas(10'000) + OP_POP +
+                returndatacopy(0x20000, 0, 32) + sstore(2, mload(0x20000)),
+    };
+
+    expect.post[To].storage[0x01_bytes32] = 0xc0ffee_bytes32;
+    expect.post[To].storage[0x02_bytes32] = 0xc0ffee_bytes32;
+    expect.post[CALLEE].exists = true;
+}
+
 TEST_F(state_transition, osaka_call_depth_limit_unreachable)
 {
     // EIP-7825 caps the transaction gas and the 63/64 rule leaves each frame a 64th less, so the
