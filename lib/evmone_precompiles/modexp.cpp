@@ -322,6 +322,7 @@ template <size_t W, size_t P, size_t K>
     uint64_t lo = 0;
     uint64_t hi = 0;
     uint64_t z = 0;
+    [[maybe_unused]] const auto top = a[P + W + 1];
     // The words of s[] as a memory input, because the asm reads them through a register.
     const auto& s_words = *reinterpret_cast<const uint64_t(*)[W]>(s.data());
     if constexpr (W == 1)  // A single product needs only one carry chain.
@@ -353,6 +354,7 @@ template <size_t W, size_t P, size_t K>
               [z] "=&r"(z)
             : [s] "r"(s.data()), "d"(y), "m"(s_words)
             : "cc");
+    assert(a[P + W + 1] >= top);
 }
 
 #undef MULX_ADD_LAST
@@ -415,6 +417,7 @@ template <size_t W, size_t I, bool ADX, size_t R>
     std::array<uint64_t, R>& q, std::span<const uint64_t, W> x, std::span<const uint64_t, R> y,
     std::span<const uint64_t, W> m, uint64_t m_inv) noexcept
 {
+    assert(a[I + W] <= 1);
     if constexpr (ADX)
     {
         add_product_adx<W, I>(a, x, y[I]);
@@ -433,7 +436,6 @@ template <size_t W, size_t I, bool ADX, size_t R>
         const auto am = std::span{a}.template subspan<I + 1, W - 1>();
         c = addmul(am, m.template subspan<1>(), q[I], c);
         // The top words of both products go in together with a[I+W], the carry of the row before.
-        assert(a[I + W] <= 1);
         bool carry = false;
         std::tie(a[I + W], carry) = addc(h, c, a[I + W] != 0);
         a[I + W + 1] = carry;
