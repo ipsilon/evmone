@@ -360,22 +360,29 @@ template <size_t W, size_t P, size_t K>
 #endif
 
 /// Adds the product of the W-word number s[] and the word y to a[P..P+W+1], where the sum must fit.
-template <size_t W, size_t P, size_t K>
+/// With ADX the CPU must have BMI2 and ADX, see add_product_adx().
+template <size_t W, size_t P, bool ADX, size_t K>
 [[gnu::always_inline]] inline void add_product(
     std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept
 {
-    // One carry chain for the low words of the products and one for the high words.
-    std::array<intx::uint128, W> p;
-    unroll<W>([&] [[gnu::always_inline]] (auto i) { p[i] = umul(s[i], y); });
-    bool carry = false;
-    unroll<W>([&] [[gnu::always_inline]] (
-                  auto i) { std::tie(a[P + i], carry) = addc(a[P + i], p[i][0], carry); });
-    p[W - 1][1] += carry;  // The high word of a product is at most 2⁶⁴ − 2.
-    carry = false;
-    unroll<W>([&] [[gnu::always_inline]] (
-                  auto i) { std::tie(a[P + 1 + i], carry) = addc(a[P + 1 + i], p[i][1], carry); });
-    assert(!carry || a[P + W + 1] != ~uint64_t{0});
-    a[P + W + 1] += carry;
+    if constexpr (ADX)
+        add_product_adx<W, P>(a, s, y);
+    else
+    {
+        // One carry chain for the low words of the products and one for the high words.
+        std::array<intx::uint128, W> p;
+        unroll<W>([&] [[gnu::always_inline]] (auto i) { p[i] = umul(s[i], y); });
+        bool carry = false;
+        unroll<W>([&] [[gnu::always_inline]] (
+                      auto i) { std::tie(a[P + i], carry) = addc(a[P + i], p[i][0], carry); });
+        p[W - 1][1] += carry;  // The high word of a product is at most 2⁶⁴ − 2.
+        carry = false;
+        unroll<W>([&] [[gnu::always_inline]] (auto i) {
+            std::tie(a[P + 1 + i], carry) = addc(a[P + 1 + i], p[i][1], carry);
+        });
+        assert(!carry || a[P + W + 1] != ~uint64_t{0});
+        a[P + W + 1] += carry;
+    }
 }
 
 /// Adds the S-word number s[] and top⋅2^(64S) to a[P..E], where the sum must fit.
@@ -466,16 +473,8 @@ template <size_t W, size_t R, bool ADD_T, bool LAST, bool ADX>
     if constexpr (ADD_T)
         add_at<0, W, R>(a, out.template subspan<R, W>(), LAST ? top : 0);
     unroll<R>([&] [[gnu::always_inline]] (auto i) {
-        if constexpr (ADX)
-        {
-            add_product_adx<W, i>(a, x, y[i]);
-            add_product_adx<W, i>(a, m, q[i]);
-        }
-        else
-        {
-            add_product<W, i>(a, x, y[i]);
-            add_product<W, i>(a, m, q[i]);
-        }
+        add_product<W, i, ADX>(a, x, y[i]);
+        add_product<W, i, ADX>(a, m, q[i]);
         if constexpr (i <= W)
             out[i] = a[i];
     });
