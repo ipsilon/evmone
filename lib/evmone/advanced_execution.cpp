@@ -20,7 +20,7 @@ evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host, evmc_hos
         instr = instr->fn(instr, state);
 
     const auto result = make_execution_result(base, state.gas_left);
-    vm_ctx.leave_call_frame(base.memory);
+    vm_ctx.leave_call_frame();
     return result;
 }
 

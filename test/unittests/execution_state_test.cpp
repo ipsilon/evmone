@@ -8,9 +8,9 @@
 TEST(execution_state, memory_view)
 {
     // Not zeros, to check that the growth zeroes the memory.
-    auto* const data = evmone::Memory::reallocate(nullptr, 64);
-    std::memset(data, 0xff, 64);
-    evmone::Memory memory{data, 64};
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[64];
+    std::memset(data, 0xff, sizeof(data));
+    evmone::Memory memory{data, sizeof(data)};
     memory.grow(32);
 
     const evmone::bytes_view view{&memory[0], memory.size()};
@@ -25,6 +25,29 @@ TEST(execution_state, memory_view)
     EXPECT_EQ(view[0], 0xc0);
     EXPECT_EQ(view[1], 0x00);
     EXPECT_EQ(view[2], 0xc2);
+}
 
-    std::free(memory.data());
+TEST(execution_state, memory_growth_moves_return_data)
+{
+    // The return data lies after the memory, in its reservation. The growth over it moves it to the
+    // end of the reservation.
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[128];
+    std::memset(data, 0xff, sizeof(data));
+    const evmone::bytes return_data(32, 0xab);
+    std::ranges::copy(return_data, &data[64]);
+    evmone::Memory memory{data, sizeof(data)};
+    memory.set_return_data({&data[64], return_data.size()});
+    EXPECT_EQ(memory.capacity(), 64);
+
+    memory.grow(64);
+    EXPECT_EQ(memory.return_data().data(), &data[64]);
+
+    memory.grow(96);
+    EXPECT_EQ(memory.return_data().data(), &data[128 - return_data.size()]);
+    EXPECT_EQ(memory.return_data(), return_data);
+    EXPECT_EQ(memory.capacity(), 128 - return_data.size());
+    EXPECT_EQ(evmone::bytes_view(&memory[0], memory.size()), evmone::bytes(96, 0));
+
+    memory.set_return_data({});
+    EXPECT_EQ(memory.capacity(), 128);
 }

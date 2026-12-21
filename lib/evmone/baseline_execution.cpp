@@ -301,7 +301,7 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     if (INTX_UNLIKELY(tracer != nullptr))
         tracer->notify_execution_end(result);
 
-    vm_ctx.leave_call_frame(state.memory);
+    vm_ctx.leave_call_frame();
     return result;
 }
 

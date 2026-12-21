@@ -402,7 +402,8 @@ struct evmc_result
      * The amount of gas left after the execution.
      *
      * If evmc_result::status_code is neither ::EVMC_SUCCESS nor ::EVMC_REVERT
-     * the value MUST be 0.
+     * the value MUST be 0. Otherwise, together with evmc_state_gas::spilled, it MUST NOT
+     * exceed ::evmc_message::gas.
      */
     int64_t gas_left;
 
@@ -902,9 +903,10 @@ typedef enum evmc_set_option_result (*evmc_set_option_fn)(struct evmc_vm* vm,
  * @param vm_ctx     The VM context, created by evmone::create_vm_context().
  *                   The context MUST outlive the execution. It MUST NOT be used by other
  *                   executions at the same time, except the executions nested in this one,
- *                   which MUST have a greater msg->depth. This execution and the executions
- *                   nested in it share one transaction context, which the VM gets once, from
- *                   the host of any of them.
+ *                   started by the evmc_host_interface::call of its @p host, which MUST have
+ *                   a greater msg->depth. This execution and the executions nested in it share
+ *                   one transaction context, which the VM gets once, from the host of any of
+ *                   them.
  * @param host       The Host interface. This argument MUST NOT be NULL.
  * @param context    The opaque pointer to the Host execution context.
  *                   This argument MAY be NULL. The VM MUST pass the same

@@ -164,8 +164,8 @@ class InstructionTracer : public Tracer
         m_out << R"(,"memSize":)" << std::dec << state.memory.size();
 
         output_stack(stack_top, stack_height);
-        if (!state.return_data.empty())
-            m_out << R"(,"returnData":"0x)" << evmc::hex(state.return_data) << '"';
+        if (const auto return_data = state.memory.return_data(); !return_data.empty())
+            m_out << R"(,"returnData":"0x)" << evmc::hex(return_data) << '"';
         m_out << R"(,"depth":)" << std::dec << (ctx.depth + 1);
         m_out << R"(,"refund":)" << std::dec << state.gas_refund;
         m_out << R"(,"opName":")" << get_name(opcode) << '"';
