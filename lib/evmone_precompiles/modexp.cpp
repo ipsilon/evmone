@@ -333,7 +333,7 @@ const bool cpu_has_adx = [] noexcept {
         /** Adds s[]⋅y to a[P..P+W+1], where the sum must fit. */                            \
         template <size_t P, size_t K>                                                        \
         [[gnu::always_inline]] static void add(                                              \
-            std::array<uint64_t, K>& a, const uint64_t* s, uint64_t y) noexcept              \
+            std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept \
         {                                                                                    \
             uint64_t lo = 0;                                                                 \
             uint64_t hi = 0;                                                                 \
@@ -341,13 +341,14 @@ const bool cpu_has_adx = [] noexcept {
             asm("xorl %k[z], %k[z]\n\t" MULX_ADD_ROW##W(s, z) "adoxq %[z], %[top]"           \
                 : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),         \
                   [hi] "=&r"(hi), [z] "=&r"(z)                                               \
-                : [s] "r"(s), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s))        \
+                : [s] "r"(s.data()), "d"(y),                                                 \
+                  "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))                     \
                 : "cc");                                                                     \
         }                                                                                    \
         /** Adds s[]⋅y to a[P..P+W] and sets a[P+W+1] to the carry. */                       \
         template <size_t P, size_t K>                                                        \
         [[gnu::always_inline]] static void add_new(                                          \
-            std::array<uint64_t, K>& a, const uint64_t* s, uint64_t y) noexcept              \
+            std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept \
         {                                                                                    \
             assert(a[P + (W) + 1] == 0);                                                     \
             uint64_t lo = 0;                                                                 \
@@ -355,13 +356,14 @@ const bool cpu_has_adx = [] noexcept {
             asm("xorl %k[top], %k[top]\n\t" MULX_ADD_ROW##W(s, top) "adoxq %[top], %[top]"   \
                 : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + (W) + 1]), [lo] "=&r"(lo),        \
                   [hi] "=&r"(hi)                                                             \
-                : [s] "r"(s), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s))        \
+                : [s] "r"(s.data()), "d"(y),                                                 \
+                  "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))                     \
                 : "cc");                                                                     \
         }                                                                                    \
         /** Adds s[]⋅y to a[P..P+W+1] as add(), where y makes a[P] 0. */                     \
         template <size_t P, size_t K>                                                        \
         [[gnu::always_inline]] static void add_cancel(                                       \
-            std::array<uint64_t, K>& a, const uint64_t* s, uint64_t y) noexcept              \
+            std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept \
         {                                                                                    \
             uint64_t lo = 0;                                                                 \
             uint64_t hi = 0;                                                                 \
@@ -369,7 +371,8 @@ const bool cpu_has_adx = [] noexcept {
             asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW##W(s, a0) "adoxq %[a0], %[top]"       \
                 : ROW_OPERANDS##W("+&r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),        \
                   [hi] "=&r"(hi)                                                             \
-                : [s] "r"(s), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s))        \
+                : [s] "r"(s.data()), "d"(y),                                                 \
+                  "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))                     \
                 : "cc");                                                                     \
         }                                                                                    \
     };
@@ -443,9 +446,9 @@ template <size_t W, size_t I, bool ADX, size_t R>
 {
     if constexpr (ADX)
     {
-        AdxRow<W>::template add_new<I>(a, x.data(), y[I]);
+        AdxRow<W>::template add_new<I>(a, x, y[I]);
         q[I] = a[I] * m_inv;
-        AdxRow<W>::template add_cancel<I>(a, m.data(), q[I]);
+        AdxRow<W>::template add_cancel<I>(a, m, q[I]);
         assert(a[I] == 0);
     }
     else
@@ -505,10 +508,10 @@ template <size_t W, size_t R, bool ADD_T, bool LAST, bool ADX>
         {
             // Only add_at() of fewer words than rows carries into a[W+1], the top word of row 0.
             if constexpr (ADD_T && W < R && i == 0)
-                AdxRow<W>::template add<i>(a, x.data(), y[i]);
+                AdxRow<W>::template add<i>(a, x, y[i]);
             else
-                AdxRow<W>::template add_new<i>(a, x.data(), y[i]);
-            AdxRow<W>::template add<i>(a, m.data(), q[i]);
+                AdxRow<W>::template add_new<i>(a, x, y[i]);
+            AdxRow<W>::template add<i>(a, m, q[i]);
         }
         else
         {
