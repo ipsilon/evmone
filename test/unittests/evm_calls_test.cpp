@@ -875,17 +875,50 @@ TEST_P(evm, vm_context_isolation)
 
 TEST_P(evm, vm_context_tx_context)
 {
-    // The VM context caches the transaction context, but fetches it again for each outermost
-    // execution, at any depth.
-    const auto code = bytecode{OP_TIMESTAMP} + ret_top();
-    host.tx_context.block_timestamp = 1;
-    execute(code);
-    EXPECT_OUTPUT_INT(1);
+    // The executions nested in the outermost one share its transaction context: the VM gets it
+    // from the host once, also when the block timestamp is 0. The next outermost execution, at any
+    // depth, gets it again.
+    struct CountingHost : evmc::MockedHost
+    {
+        evmone::VM* vm = nullptr;
+        evmone::VMContext* vm_ctx = nullptr;
+        const bytecode code = bytecode{OP_TIMESTAMP} + ret_top();
+        mutable int tx_context_count = 0;
+        evmc::Result result;
 
-    host.tx_context.block_timestamp = 2;
+        evmc_tx_context get_tx_context() const noexcept override
+        {
+            ++tx_context_count;
+            return MockedHost::get_tx_context();
+        }
+
+        evmc::Result call(const evmc_message& call_msg) noexcept override
+        {
+            result = evmone::execute(*vm, *vm_ctx, *this, Revision::BYZANTIUM,
+                {.depth = call_msg.depth, .gas = 100'000}, code);
+            return MockedHost::call(call_msg);
+        }
+    };
+
+    CountingHost counting_host;
+    counting_host.vm = &vm;
+    counting_host.vm_ctx = vm_ctx.get();
+
+    // Reads TIMESTAMP before the CALL, which reads it too, and returns it.
+    const auto code = bytecode{OP_TIMESTAMP} + call(0) + OP_POP + ret_top();
+    msg.gas = 100'000;
+    result = evmone::execute(vm, *vm_ctx, counting_host, rev, msg, code);
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(0);
+    EXPECT_EQ(counting_host.result.status_code, EVMC_SUCCESS);
+    EXPECT_EQ(counting_host.tx_context_count, 1);
+
+    counting_host.tx_context.block_timestamp = 2;
     msg.depth = 1;
-    execute(code);
+    result = evmone::execute(vm, *vm_ctx, counting_host, rev, msg, code);
+    EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
+    EXPECT_EQ(counting_host.tx_context_count, 2);
 }
 
 TEST_P(evm, vm_context_nested_call)
