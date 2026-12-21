@@ -120,8 +120,8 @@ public:
     }
 };
 
-/// The EVM stack space and memory allocation of a call frame, and the transaction context cache,
-/// which VMContext::enter_call_frame() lends.
+/// The EVM stack space and memory allocation of a call frame, which
+/// VMContext::enter_call_frame() lends, and the transaction context cache.
 struct CallFrameSpace
 {
     uint256* stack_bottom = nullptr;
@@ -157,7 +157,7 @@ public:
 
 private:
     /// The transaction context cache of the VM context.
-    std::optional<evmc_tx_context>* m_tx = nullptr;
+    std::optional<evmc_tx_context>* m_tx_context = nullptr;
 
 public:
     /// The frame's state-gas counters (EIP-8037).
@@ -167,7 +167,7 @@ public:
     uint256* stack_bottom = nullptr;
 
     /// Creates the state for the execution of the message in the call frame's stack space and
-    /// memory.
+    /// memory, with the transaction context cache.
     ExecutionState(const CallFrameSpace& space, const evmc_message& message, Revision revision,
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
         bytes_view _code) noexcept
@@ -176,7 +176,7 @@ public:
         msg{&message},
         host{host_interface, host_ctx},
         rev{revision},
-        m_tx{space.tx_context},
+        m_tx_context{space.tx_context},
         state_gas{{.left = message.state_gas}},
         stack_bottom{space.stack_bottom}
     {}
@@ -185,9 +185,9 @@ public:
 
     const evmc_tx_context& get_tx_context() noexcept
     {
-        if (INTX_UNLIKELY(!m_tx->has_value()))
-            m_tx->emplace(host.get_tx_context());
-        return **m_tx;
+        if (INTX_UNLIKELY(!m_tx_context->has_value()))
+            m_tx_context->emplace(host.get_tx_context());
+        return **m_tx_context;
     }
 };
 
