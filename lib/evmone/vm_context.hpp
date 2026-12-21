@@ -45,7 +45,7 @@ class VMContext
     CallFrameBuffers* m_next_buffers = m_call_frame_buffers.data();
 
     /// The transaction context of the outermost execution, which the nested ones share,
-    /// fetched from the host at the first use.
+    /// empty until the first use.
     std::optional<evmc_tx_context> m_tx_context;
 
     /// Creates the buffers of the next call frame.

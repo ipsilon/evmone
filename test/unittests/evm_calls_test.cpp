@@ -882,7 +882,7 @@ TEST_P(evm, vm_context_tx_context)
     {
         evmone::VM* vm = nullptr;
         evmone::VMContext* vm_ctx = nullptr;
-        const bytecode code = bytecode{OP_TIMESTAMP} + ret_top();
+        const bytecode code = OP_TIMESTAMP;
         mutable int tx_context_count = 0;
         evmc::Result result;
 

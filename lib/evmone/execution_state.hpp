@@ -183,6 +183,8 @@ public:
 
     [[nodiscard]] bool in_static_mode() const { return (msg->flags & EVMC_STATIC) != 0; }
 
+    /// Returns the transaction context, which the nested executions share, from the host at
+    /// the first use.
     const evmc_tx_context& get_tx_context() noexcept
     {
         if (INTX_UNLIKELY(!m_tx_context->has_value()))
