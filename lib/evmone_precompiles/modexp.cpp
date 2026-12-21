@@ -271,22 +271,23 @@ public:
 // lowest chunk computes the block's q[]. For T = n mod 4, or 4 if that is 0, the first block
 // takes T rows and the last chunk of every block T words. The accumulator is r[] and a top word
 // of at most 1. For n ≤ 4 the whole multiplication is a single chunk of a single block. With ADX
-// the kernels compute the rows with AdxRow.
+// the kernels add the products with add_product_adx().
 
-/// The rows of the products of the W-word number s[] and the word y on the words a[P..P+W+1] of
-/// a window, with the MULX, ADCX and ADOX instructions, which the CPU must have. Only for x86-64.
-template <size_t W>
-struct AdxRow;
+/// Adds the product of the W-word number s[] and the word y to a[P..P+W+1], where the sum must fit,
+/// with the MULX, ADCX and ADOX instructions, which the CPU must have. Only for x86-64.
+template <size_t W, size_t P, size_t K>
+void add_product_adx(
+    std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept;
 
 #if !defined(_MSC_VER) && defined(__x86_64__)
-/// Whether the CPU has the BMI2 and ADX instructions of AdxRow.
+/// Whether the CPU has the BMI2 and ADX instructions of add_product_adx().
 const bool cpu_has_adx = [] noexcept {
     // This is needed on macOS because of the bug: https://bugs.llvm.org/show_bug.cgi?id=48459.
     __builtin_cpu_init();
     return __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("adx");
 }();
 
-// Each row is a single asm statement with two carry chains: the low halves of the products are
+// A row is a single asm statement with two carry chains: the low halves of the products are
 // added on CF (ADCX), the high halves on OF (ADOX), see E. Ozturk, J. Guilford, V. Gopal,
 // W. Feghali, "New Instructions Supporting Large Integer Arithmetic on Intel Architecture
 // Processors", Intel, 2012. The high half of a product is at most 2⁶⁴ − 2, so the last one
@@ -295,102 +296,59 @@ const bool cpu_has_adx = [] noexcept {
 // NOLINTBEGIN(portability-no-assembler,misc-const-correctness): asm outputs are modifications.
 // clang-format off
 
-/// Adds the word at byte offset off of src times rdx to the accumulator: the low half to dl on CF,
+/// Adds the word at byte offset off of s times rdx to the accumulator: the low half to dl on CF,
 /// the high half to dh on OF.
-#define MULX_ADD(off, src, dl, dh)                  \
-    "mulxq " #off "(%[" #src "]), %[lo], %[hi]\n\t" \
-    "adcxq %[lo], %[" #dl "]\n\t"                   \
+#define MULX_ADD(off, dl, dh)                   \
+    "mulxq " #off "(%[s]), %[lo], %[hi]\n\t" \
+    "adcxq %[lo], %[" #dl "]\n\t"             \
     "adoxq %[hi], %[" #dh "]\n\t"
 
-/// Adds the word at byte offset off of src times rdx as MULX_ADD() and the pending CF carry to the
-/// high half before it is added.
-/// The register z holds zero.
-#define MULX_ADD_LAST(off, src, dl, dh, z)          \
-    "mulxq " #off "(%[" #src "]), %[lo], %[hi]\n\t" \
-    "adcxq %[lo], %[" #dl "]\n\t"                   \
-    "adcxq %[" #z "], %[hi]\n\t"                    \
+/// Adds the word at byte offset off of s times rdx as MULX_ADD() and the pending CF carry to the
+/// high half before it is added. The register z holds zero.
+#define MULX_ADD_LAST(off, dl, dh)              \
+    "mulxq " #off "(%[s]), %[lo], %[hi]\n\t" \
+    "adcxq %[lo], %[" #dl "]\n\t"             \
+    "adcxq %[z], %[hi]\n\t"                   \
     "adoxq %[hi], %[" #dh "]\n\t"
 
-/// Adds src[0..W-1]⋅rdx to the accumulator a0..aW, leaving the OF carry pending to the next word.
-/// The register z holds zero and CF = OF = 0 on entry.
-#define MULX_ADD_ROW1(src, z) MULX_ADD_LAST(0, src, a0, a1, z)
-#define MULX_ADD_ROW2(src, z) MULX_ADD(0, src, a0, a1) MULX_ADD_LAST(8, src, a1, a2, z)
-#define MULX_ADD_ROW3(src, z) \
-    MULX_ADD(0, src, a0, a1) MULX_ADD(8, src, a1, a2) MULX_ADD_LAST(16, src, a2, a3, z)
-#define MULX_ADD_ROW4(src, z)                                                    \
-    MULX_ADD(0, src, a0, a1) MULX_ADD(8, src, a1, a2) MULX_ADD(16, src, a2, a3) \
-        MULX_ADD_LAST(24, src, a3, a4, z)
+template <size_t W, size_t P, size_t K>
+[[gnu::always_inline]] inline void add_product_adx(
+    std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept
+{
+    static_assert(W >= 1 && W <= 4);
+    uint64_t lo = 0;
+    uint64_t hi = 0;
+    uint64_t z = 0;
+    if constexpr (W == 1)
+        asm("xorl %k[z], %k[z]\n\t" MULX_ADD_LAST(0, a0, a1) "adoxq %[z], %[a2]"
+            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [lo] "=&r"(lo),
+              [hi] "=&r"(hi), [z] "=&r"(z)
+            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : "cc");
+    else if constexpr (W == 2)
+        asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1)
+            MULX_ADD_LAST(8, a1, a2) "adoxq %[z], %[a3]"
+            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [a3] "+r"(a[P + 3]),
+              [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
+            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : "cc");
+    else if constexpr (W == 3)
+        asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2)
+            MULX_ADD_LAST(16, a2, a3) "adoxq %[z], %[a4]"
+            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [a3] "+r"(a[P + 3]),
+              [a4] "+r"(a[P + 4]), [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
+            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : "cc");
+    else
+        asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2) MULX_ADD(16, a2, a3)
+            MULX_ADD_LAST(24, a3, a4) "adoxq %[z], %[a5]"
+            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [a3] "+r"(a[P + 3]),
+              [a4] "+r"(a[P + 4]), [a5] "+r"(a[P + 5]), [lo] "=&r"(lo), [hi] "=&r"(hi),
+              [z] "=&r"(z)
+            : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
+            : "cc");
+}
 
-#define ROW_OPERANDS1(c) [a0] c(a[P]), [a1] c(a[P + 1])
-#define ROW_OPERANDS2(c) ROW_OPERANDS1(c), [a2] c(a[P + 2])
-#define ROW_OPERANDS3(c) ROW_OPERANDS2(c), [a3] c(a[P + 3])
-#define ROW_OPERANDS4(c) ROW_OPERANDS3(c), [a4] c(a[P + 4])
-
-#define DEFINE_ADX_ROW(W)                                                                    \
-    template <>                                                                              \
-    struct AdxRow<W>                                                                         \
-    {                                                                                        \
-        /** Adds s[]⋅y to a[P..P+W+1], where the sum must fit. */                            \
-        template <size_t P, size_t K>                                                        \
-        [[gnu::always_inline]] static void add(                                              \
-            std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept \
-        {                                                                                    \
-            uint64_t lo = 0;                                                                 \
-            uint64_t hi = 0;                                                                 \
-            uint64_t z = 0;                                                                  \
-            asm("xorl %k[z], %k[z]\n\t" MULX_ADD_ROW##W(s, z) "adoxq %[z], %[top]"           \
-                : ROW_OPERANDS##W("+r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),         \
-                  [hi] "=&r"(hi), [z] "=&r"(z)                                               \
-                : [s] "r"(s.data()), "d"(y),                                                 \
-                  "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))                     \
-                : "cc");                                                                     \
-        }                                                                                    \
-        /** Adds s[]⋅y to a[P..P+W] and sets a[P+W+1] to the carry. */                       \
-        template <size_t P, size_t K>                                                        \
-        [[gnu::always_inline]] static void add_new(                                          \
-            std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept \
-        {                                                                                    \
-            assert(a[P + (W) + 1] == 0);                                                     \
-            uint64_t lo = 0;                                                                 \
-            uint64_t hi = 0;                                                                 \
-            asm("xorl %k[top], %k[top]\n\t" MULX_ADD_ROW##W(s, top) "adoxq %[top], %[top]"   \
-                : ROW_OPERANDS##W("+r"), [top] "=&r"(a[P + (W) + 1]), [lo] "=&r"(lo),        \
-                  [hi] "=&r"(hi)                                                             \
-                : [s] "r"(s.data()), "d"(y),                                                 \
-                  "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))                     \
-                : "cc");                                                                     \
-        }                                                                                    \
-        /** Adds s[]⋅y to a[P..P+W+1] as add(), where y makes a[P] 0. */                     \
-        template <size_t P, size_t K>                                                        \
-        [[gnu::always_inline]] static void add_cancel(                                       \
-            std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept \
-        {                                                                                    \
-            uint64_t lo = 0;                                                                 \
-            uint64_t hi = 0;                                                                 \
-            /* The canceled a[P] is the zero register. */                                    \
-            asm("xorl %k[lo], %k[lo]\n\t" MULX_ADD_ROW##W(s, a0) "adoxq %[a0], %[top]"       \
-                : ROW_OPERANDS##W("+&r"), [top] "+r"(a[P + (W) + 1]), [lo] "=&r"(lo),        \
-                  [hi] "=&r"(hi)                                                             \
-                : [s] "r"(s.data()), "d"(y),                                                 \
-                  "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))                     \
-                : "cc");                                                                     \
-        }                                                                                    \
-    };
-
-DEFINE_ADX_ROW(1)
-DEFINE_ADX_ROW(2)
-DEFINE_ADX_ROW(3)
-DEFINE_ADX_ROW(4)
-
-#undef DEFINE_ADX_ROW
-#undef ROW_OPERANDS4
-#undef ROW_OPERANDS3
-#undef ROW_OPERANDS2
-#undef ROW_OPERANDS1
-#undef MULX_ADD_ROW4
-#undef MULX_ADD_ROW3
-#undef MULX_ADD_ROW2
-#undef MULX_ADD_ROW1
 #undef MULX_ADD_LAST
 #undef MULX_ADD
 // clang-format on
@@ -446,9 +404,9 @@ template <size_t W, size_t I, bool ADX, size_t R>
 {
     if constexpr (ADX)
     {
-        AdxRow<W>::template add_new<I>(a, x, y[I]);
+        add_product_adx<W, I>(a, x, y[I]);
         q[I] = a[I] * m_inv;
-        AdxRow<W>::template add_cancel<I>(a, m, q[I]);
+        add_product_adx<W, I>(a, m, q[I]);
         assert(a[I] == 0);
     }
     else
@@ -506,12 +464,8 @@ template <size_t W, size_t R, bool ADD_T, bool LAST, bool ADX>
     unroll<R>([&] [[gnu::always_inline]] (auto i) {
         if constexpr (ADX)
         {
-            // Only add_at() of fewer words than rows carries into a[W+1], the top word of row 0.
-            if constexpr (ADD_T && W < R && i == 0)
-                AdxRow<W>::template add<i>(a, x, y[i]);
-            else
-                AdxRow<W>::template add_new<i>(a, x, y[i]);
-            AdxRow<W>::template add<i>(a, m, q[i]);
+            add_product_adx<W, i>(a, x, y[i]);
+            add_product_adx<W, i>(a, m, q[i]);
         }
         else
         {
