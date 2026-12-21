@@ -316,35 +316,38 @@ template <size_t W, size_t P, size_t K>
     std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept
 {
     static_assert(W >= 1 && W <= 4);
+    // With several products, all outputs are early clobbers (&): all but the top two words are
+    // written before the last read of s and rdx, and marking those two as well measured faster
+    // with GCC 16. A single product reads s and rdx only in its first instruction.
     uint64_t lo = 0;
     uint64_t hi = 0;
     uint64_t z = 0;
     if constexpr (W == 1)  // A single product needs only one carry chain.
         asm("mulxq (%[s]), %[lo], %[hi]\n\t"
             "addq %[lo], %[a0]\n\tadcq %[hi], %[a1]\n\tadcq $0, %[a2]"
-            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [lo] "=&r"(lo),
-              [hi] "=&r"(hi)
+            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [lo] "=r"(lo),
+              [hi] "=r"(hi)
             : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
             : "cc");
     else if constexpr (W == 2)
         asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1)
             MULX_ADD_LAST(8, a1, a2) "adoxq %[z], %[a3]"
-            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [a3] "+r"(a[P + 3]),
+            : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
               [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
             : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
             : "cc");
     else if constexpr (W == 3)
         asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2)
             MULX_ADD_LAST(16, a2, a3) "adoxq %[z], %[a4]"
-            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [a3] "+r"(a[P + 3]),
-              [a4] "+r"(a[P + 4]), [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
+            : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
+              [a4] "+&r"(a[P + 4]), [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
             : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
             : "cc");
     else
         asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2) MULX_ADD(16, a2, a3)
             MULX_ADD_LAST(24, a3, a4) "adoxq %[z], %[a5]"
-            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [a3] "+r"(a[P + 3]),
-              [a4] "+r"(a[P + 4]), [a5] "+r"(a[P + 5]), [lo] "=&r"(lo), [hi] "=&r"(hi),
+            : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
+              [a4] "+&r"(a[P + 4]), [a5] "+&r"(a[P + 5]), [lo] "=&r"(lo), [hi] "=&r"(hi),
               [z] "=&r"(z)
             : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
             : "cc");
