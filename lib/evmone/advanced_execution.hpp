@@ -11,7 +11,7 @@ namespace evmone::advanced
 {
 struct AdvancedCodeAnalysis;
 
-/// Executes the analyzed code with the execution state of the message depth in the VM context.
+/// Executes the analyzed code.
 /// Requires msg.depth ≤ 1024. The VM context rules of evmc_execute_fn apply.
 EVMONE_EXPORT evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host,
     evmc_host_context* ctx, Revision rev, const evmc_message& msg, evmc::bytes_view code,

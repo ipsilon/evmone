@@ -7,11 +7,10 @@
 
 namespace evmone
 {
-void VMContext::create_execution_states(size_t depth) noexcept
+VMContext::CallFrameBuffers* VMContext::create_call_frame_buffers() noexcept
 {
-    // Out of line: GCC inlines the resize into execute(), which slows down the lookup.
-    // TODO: Create one state at a time once the API forbids arbitrary depths (used in tests).
-    m_execution_states.resize(depth + 1);
+    // Out of line, to keep the emplace_back() out of execute().
+    return &m_call_frame_buffers.emplace_back();
 }
 
 VMContextPtr create_vm_context() noexcept

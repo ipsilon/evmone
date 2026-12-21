@@ -32,8 +32,8 @@ struct BlockInfo
 static_assert(sizeof(BlockInfo) == 8);
 
 
-/// The execution state of the Advanced interpreter: the execution state of the call depth, shared
-/// with Baseline, and the fields only Advanced uses.
+/// The execution state of the Advanced interpreter: the execution state shared with Baseline and
+/// the fields only Advanced uses.
 struct AdvancedExecutionState
 {
     ExecutionState& base;
@@ -54,13 +54,13 @@ struct AdvancedExecutionState
     /// The code analysis for the instructions to use.
     const AdvancedCodeAnalysis& analysis;
 
-    /// Starts the execution with @p base_state, already reset for the message.
+    /// Starts the execution with @p base_state.
     AdvancedExecutionState(
         ExecutionState& base_state, const AdvancedCodeAnalysis& code_analysis) noexcept
       : base{base_state},
         gas_left{base_state.msg->gas},
-        stack_bottom{base_state.stack_space.bottom()},
-        stack{base_state.stack_space.bottom()},
+        stack_bottom{base_state.stack_bottom},
+        stack{base_state.stack_bottom},
         analysis{code_analysis}
     {}
 

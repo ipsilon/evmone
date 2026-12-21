@@ -8,39 +8,78 @@
 
 namespace evmone
 {
-/// The VM context: the resources reused by executions, the execution states of all call depths.
+/// The VM context: the resources reused by executions, the EVM stack spaces and memories of
+/// the call frames, which it lends to the execution states.
 class VMContext
 {
-    std::vector<ExecutionState> m_execution_states;
+    /// The EVM stack space and memory allocation of a call frame.
+    struct CallFrameBuffers
+    {
+        /// The storage of an EVM stack space.
+        struct StackStorage
+        {
+            /// Stack space items are aligned to 256 bits for better packing in cache lines.
+            alignas(sizeof(uint256)) uint256 items[STACK_LIMIT];
+        };
 
-    /// Creates the missing execution states up to the call depth.
-    void create_execution_states(size_t depth) noexcept;
+        struct FreeDeleter
+        {
+            void operator()(uint8_t* p) const noexcept { std::free(p); }
+        };
+
+        std::unique_ptr<StackStorage> stack_space = std::make_unique<StackStorage>();
+
+        /// The memory allocation, null while lent to an execution state.
+        // Allocated up front: allocated at the first growth, after the allocations of the
+        // execution, it makes the later malloc() calls slower.
+        std::unique_ptr<uint8_t[], FreeDeleter> memory_data{
+            Memory::reallocate(nullptr, Memory::page_size)};
+
+        size_t memory_capacity = Memory::page_size;
+    };
+
+    /// The buffers of the call frames, in the nesting order of the executions.
+    std::vector<CallFrameBuffers> m_call_frame_buffers;
+
+    /// The buffers of the next call frame, after the ones lent.
+    CallFrameBuffers* m_next_buffers = m_call_frame_buffers.data();
+
+    /// Creates the buffers of the next call frame.
+    CallFrameBuffers* create_call_frame_buffers() noexcept;
 
 public:
     /// The output of the last precompile call, which the host keeps until its next call.
     bytes precompile_output;
 
-    VMContext()
-    {
-        // The capacity for all possible depths.
-        m_execution_states.reserve(MAX_CALL_DEPTH + 1);
-    }
+    VMContext() = default;
 
     VMContext(const VMContext&) = delete;
     VMContext& operator=(const VMContext&) = delete;
 
-    /// Returns the execution state of the call depth, creating it if needed.
-    /// Requires depth ≤ MAX_CALL_DEPTH.
-    [[nodiscard]] ExecutionState& get_execution_state(size_t depth) noexcept
+    /// Enters the call frame of the execution of the message, nested in the call frames entered
+    /// before, and lends its stack space and memory until leave_call_frame().
+    /// Requires msg.depth ≤ MAX_CALL_DEPTH.
+    CallFrameSpace enter_call_frame(const evmc_message& msg) noexcept
     {
-        abort_unless(depth <= MAX_CALL_DEPTH, "call depth above 1024");
-        // Capacity is sufficient for all possible depths, so no reallocation happens.
-        assert(m_execution_states.capacity() >= MAX_CALL_DEPTH + 1);
-        auto* const state = m_execution_states.data() + depth;
-        // Optimization: check with pointers.
-        if (state >= std::to_address(m_execution_states.end()))
-            create_execution_states(depth);
-        return *state;
+        abort_unless(static_cast<size_t>(msg.depth) <= MAX_CALL_DEPTH, "call depth above 1024");
+        auto* buffers = m_next_buffers;
+        if (buffers == std::to_address(m_call_frame_buffers.end())) [[unlikely]]
+            buffers = create_call_frame_buffers();
+        m_next_buffers = buffers + 1;
+        assert(buffers->memory_data != nullptr);
+        return {
+            buffers->stack_space->items, buffers->memory_data.release(), buffers->memory_capacity};
+    }
+
+    /// Leaves the innermost call frame and takes back its memory, which the growth may have
+    /// reallocated. The memory, with the output of the execution, stays valid until a call frame
+    /// is entered.
+    void leave_call_frame(Memory& memory) noexcept
+    {
+        auto& buffers = *--m_next_buffers;
+        INTX_REQUIRE(buffers.memory_data == nullptr);
+        buffers.memory_data.reset(memory.data());
+        buffers.memory_capacity = memory.capacity();
     }
 };
 }  // namespace evmone

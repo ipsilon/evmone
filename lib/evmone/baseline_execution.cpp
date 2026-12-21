@@ -71,7 +71,7 @@ inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t&
     {
         static_assert(instr::traits[Op].stack_height_change == 1,
             "unexpected instruction with multiple results");
-        if (INTX_UNLIKELY(stack_top == stack_bottom + StackSpace::limit))
+        if (INTX_UNLIKELY(stack_top == stack_bottom + STACK_LIMIT))
             return EVMC_STACK_OVERFLOW;
     }
     if constexpr (instr::traits[Op].stack_height_required > 0)
@@ -169,7 +169,7 @@ template <bool TracingEnabled>
 int64_t dispatch(const CostTable& cost_table, ExecutionState& state, int64_t gas,
     const uint8_t* code, Tracer* tracer = nullptr) noexcept
 {
-    const auto stack_bottom = state.stack_space.bottom();
+    const auto stack_bottom = state.stack_bottom;
 
     // Code iterator and stack top pointer for interpreter loop.
     Position position{code, stack_bottom};
@@ -234,7 +234,7 @@ int64_t dispatch_cgoto(
     };
     static_assert(std::size(cgoto_table) == 256);
 
-    const auto stack_bottom = state.stack_space.bottom();
+    const auto stack_bottom = state.stack_bottom;
 
     // Code iterator and stack top pointer for interpreter loop.
     Position position{code, stack_bottom};
@@ -274,8 +274,7 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
-    auto& state = vm_ctx.get_execution_state(static_cast<size_t>(msg.depth));
-    state.reset(msg, rev, host, ctx, code);
+    ExecutionState state{vm_ctx.enter_call_frame(msg), msg, rev, host, ctx, code};
 
     state.jumpdest_bitset = analysis.jumpdest_bitset();
 
@@ -302,6 +301,7 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     if (INTX_UNLIKELY(tracer != nullptr))
         tracer->notify_execution_end(result);
 
+    vm_ctx.leave_call_frame(state.memory);
     return result;
 }
 
