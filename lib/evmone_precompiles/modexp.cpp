@@ -319,10 +319,11 @@ template <size_t W, size_t P, size_t K>
     uint64_t lo = 0;
     uint64_t hi = 0;
     uint64_t z = 0;
-    if constexpr (W == 1)
-        asm("xorl %k[z], %k[z]\n\t" MULX_ADD_LAST(0, a0, a1) "adoxq %[z], %[a2]"
+    if constexpr (W == 1)  // A single product needs only one carry chain.
+        asm("mulxq (%[s]), %[lo], %[hi]\n\t"
+            "addq %[lo], %[a0]\n\tadcq %[hi], %[a1]\n\tadcq $0, %[a2]"
             : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [lo] "=&r"(lo),
-              [hi] "=&r"(hi), [z] "=&r"(z)
+              [hi] "=&r"(hi)
             : [s] "r"(s.data()), "d"(y), "m"(*reinterpret_cast<const uint64_t(*)[W]>(s.data()))
             : "cc");
     else if constexpr (W == 2)
