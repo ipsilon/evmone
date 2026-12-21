@@ -503,12 +503,11 @@ template <size_t W, size_t R, bool ADD_T, bool LAST, bool ADX>
     unroll<R>([&] [[gnu::always_inline]] (auto i) {
         if constexpr (ADX)
         {
-            // Before the rows, c[] sets a[0..C-1] and, with ADD_T, add_at() a[0..W+1] at most, so
-            // the top word of a row above them is still 0.
-            if constexpr (i + W + 1 > (ADD_T ? std::min(W + 1, R) : C - 1))
-                AdxRow<W>::template add_new<i>(a, x.data(), y[i]);
-            else
+            // Only add_at() of fewer words than rows carries into a[W+1], the top word of row 0.
+            if constexpr (ADD_T && W < R && i == 0)
                 AdxRow<W>::template add<i>(a, x.data(), y[i]);
+            else
+                AdxRow<W>::template add_new<i>(a, x.data(), y[i]);
             AdxRow<W>::template add<i>(a, m.data(), q[i]);
         }
         else
