@@ -23,6 +23,7 @@ block(PROPAGATE benchmark_libs)
             benchmark
             URL https://github.com/google/benchmark/archive/refs/tags/v1.9.5.tar.gz
             URL_HASH SHA256=9631341c82bac4a288bef951f8b26b41f69021794184ece969f8473977eaa340
+            SYSTEM
         )
     else()
         # Replace google/benchmark with CodSpeed's fork of it to report the benchmark results
@@ -35,6 +36,7 @@ block(PROPAGATE benchmark_libs)
             GIT_TAG 0ecdd6e7d8f9e858e8e0b2fbe54ff7f427bec528
             GIT_SHALLOW FALSE
             SOURCE_SUBDIR google_benchmark
+            SYSTEM
         )
         list(APPEND benchmark_libs codspeed instrument_hooks)
         # Also reports the tests `evmone test` runs as benchmarks (utils/test_driver.cpp).
@@ -51,7 +53,6 @@ set_target_properties(
     ${benchmark_libs} PROPERTIES
     C_CLANG_TIDY ""
     CXX_CLANG_TIDY ""
-    SYSTEM TRUE  # TODO(cmake-3.26): Use the SYSTEM option of FetchContent_Declare().
 )
 
 add_subdirectory(bench)
