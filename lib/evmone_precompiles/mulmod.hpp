@@ -72,10 +72,11 @@ template <size_t N>
     }
     else
     {
-        // TODO(GCC-15): GCC 14 and older ignore the pragma on a loop to x.size() in a template.
-        const auto n = x.size();
-#pragma GCC unroll 4
-        for (size_t i = 0; i != n; ++i)
+        // Advance the spans instead of an index: a multiplication by a memory operand with an index
+        // register is slower on some CPUs, e.g. AMD Zen 3.
+        for (; x.size() >= 4; r = r.subspan(4), x = x.subspan(4))
+            c = addmul(r.template first<4>(), x.template first<4>(), y, c);
+        for (size_t i = 0; i != x.size(); ++i)
             std::tie(c, r[i]) = addmul(r[i], x[i], y, c);
     }
     return c;
