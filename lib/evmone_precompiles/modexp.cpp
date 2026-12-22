@@ -15,14 +15,22 @@ namespace evmone::crypto
 {
 namespace
 {
+/// Checks if two word arrays do not overlap.
+[[maybe_unused]] constexpr bool disjoint(
+    std::span<const uint64_t> x, std::span<const uint64_t> y) noexcept
+{
+    return x.data() + x.size() <= y.data() || y.data() + y.size() <= x.data();
+}
+
 /// Computes multiplication of x times y and truncates the result to the size of r and x:
-/// r[] = x[] * y[].
+/// r[] = x[] * y[]. r[] must not overlap x[] or y[].
 constexpr void mul(
     std::span<uint64_t> r, std::span<const uint64_t> x, std::span<const uint64_t> y) noexcept
 {
     INTX_REQUIRE(!y.empty());
     INTX_REQUIRE(x.size() == r.size());
     INTX_REQUIRE(y.size() <= r.size());
+    assert(disjoint(r, x) && disjoint(r, y));
 
     // First iteration: use mul (not addmul) since r is uninitialized.
     crypto::mul(r, x, y[0]);
@@ -37,6 +45,7 @@ constexpr void sqr(std::span<uint64_t> r, std::span<uint64_t> x) noexcept
     const auto n = r.size();
     INTX_REQUIRE(n != 0);
     INTX_REQUIRE(x.size() == n);
+    assert(disjoint(r, x));
 
     // Row i adds x[i]⋅x[j] and x[j]⋅x[i] for all j > i at once as x[i]⋅2x[j], so it multiplies
     // x[i] by x[i..] with the number above x[i] doubled. The doubling is done in place.
@@ -459,10 +468,7 @@ void mul_amm(std::span<uint64_t> r, std::span<const uint64_t> x, std::span<const
     assert(n > 4);
     assert(x.size() == n && y.size() == n && mod.size() == n);
     assert(mod[0] * mod_inv + 1 == 0);  // Negative mod inverse identity.
-    [[maybe_unused]] const auto disjoint = [r](std::span<const uint64_t> s) noexcept {
-        return r.data() + r.size() <= s.data() || s.data() + s.size() <= r.data();
-    };
-    assert(disjoint(x) && disjoint(y) && disjoint(mod));
+    assert(disjoint(r, x) && disjoint(r, y) && disjoint(r, mod));
 
     switch (n % 4)
     {
