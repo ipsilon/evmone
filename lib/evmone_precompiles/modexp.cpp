@@ -49,19 +49,14 @@ constexpr void sqr(std::span<uint64_t> r, std::span<uint64_t> x) noexcept
 
     // Row i adds x[i]⋅x[j] and x[j]⋅x[i] for all j > i at once as x[i]⋅2x[j], so it multiplies
     // x[i] by x[i..] with the number above x[i] doubled. The doubling is done in place.
-    uint64_t top_bit = 0;
-    for (size_t i = 1; i != n; ++i)
-    {
-        const auto xi = x[i];
-        x[i] = (xi << 1) | top_bit;
-        top_bit = xi >> 63;
-    }
+    if (const auto high = x.subspan(1); !high.empty())
+        shl(high, std::span<const uint64_t>{high}, 1);
 
     crypto::mul(r, x, x[0]);
     for (size_t i = 1; 2 * i < n; ++i)
     {
         // Restore x[i] and take its top bit out of the doubled number above it.
-        x[i] = (x[i] >> 1) | (x[i + 1] << 63);
+        x[i] = fshr(x[i + 1], x[i], 1);
         x[i + 1] &= ~uint64_t{1};
         addmul(r.subspan(2 * i), x.subspan(i, n - 2 * i), x[i]);
     }
