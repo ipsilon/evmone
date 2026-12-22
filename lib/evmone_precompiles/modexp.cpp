@@ -810,29 +810,22 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
         const auto odd_size = mod_odd.size();
         const size_t pow2_size = (mod_tz + 63) / 64;
 
-        // Combining results via CRT is needed when both parts are non-trivial.
-        const auto need_crt = !pow2_is_trivial && !odd_is_trivial;
-
         // Allocate operation scratch (dead after each call, reused sequentially).
         const size_t odd_scratch =
             !odd_is_trivial ? (MAX_PRECOMPUTED + 3) * odd_size + 3 * base.size() + 2 : 0;
         const size_t op_scratch_size = std::max(odd_scratch, pow2_size);
         const auto op_scratch = std::span{alloc.allocate(op_scratch_size), op_scratch_size};
 
-        // Always place the odd result in the result buffer.
-        const auto result_odd = result.first(odd_size);
-        // Place the power-of-two result directly in the result buffer if the CRT is not needed.
-        const auto result_pow2 =
-            need_crt ? std::span{alloc.allocate(pow2_size), pow2_size} : result.first(pow2_size);
-
+        // The result modulo 1 is 0, already in the result buffer.
         if (!odd_is_trivial) [[likely]]
-            modexp_odd(result_odd, base, exp, mod_odd, op_scratch);
+            modexp_odd(result.first(odd_size), base, exp, mod_odd, op_scratch);
 
         if (!pow2_is_trivial)
+        {
+            const auto result_pow2 = std::span{alloc.allocate(pow2_size), pow2_size};
             modexp_pow2(result_pow2, base, exp, mod_tz, op_scratch);
-
-        if (need_crt)
             combine(result, result_pow2, mod_odd, mod_tz);
+        }
     }
 
     assert(result.back() == 0);
