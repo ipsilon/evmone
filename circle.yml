@@ -6,6 +6,8 @@ jobs:
     parameters:
       cc:
         type: string
+      n:
+        type: integer
     resource_class: m4pro.medium
     macos:
       xcode: 26.5
@@ -28,3 +30,4 @@ workflows:
           matrix:
             parameters:
               cc: [clang, gcc]
+              n: [1, 2]
