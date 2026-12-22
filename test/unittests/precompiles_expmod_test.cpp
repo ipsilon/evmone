@@ -282,7 +282,7 @@ TEST_P(expmod, inputs)
         // Even modulus with leading zeros: 3^3 mod 12, where 12 is encoded as 16 bytes.
         {"03", "03", "0000000000000000000000000000000c", "00000000000000000000000000000003"},
         // Even modulus with leading zeros: 3^3 mod 12, where 12 is encoded as 32 bytes.
-        // CRT product size (odd_size + pow2_size = 2) < declared_mod_size (4 words).
+        // The modulus has 1 word, but its odd and power-of-two parts have 1 word each.
         {"03", "03", "000000000000000000000000000000000000000000000000000000000000000c",
             "0000000000000000000000000000000000000000000000000000000000000003"},
         // Small base with even modulus having large pow2 factor
@@ -291,12 +291,11 @@ TEST_P(expmod, inputs)
         {"03", "05", "000000000000000500000000000000000000000000000000",
             "0000000000000000000000000000000000000000000000f3"},
         // Even modulus with 1-word odd part and multi-word pow2 factor.
-        // Exercises carry/borrow propagation in add/sub with shorter operand.
         // 2^64 mod (3 * 2^128).
         {"02", "40", "0300000000000000000000000000000000", "0000000000000000010000000000000000"},
-        // 2^128 mod (3 * 2^128): carry propagates through all high words in add.
+        // 2^128 mod (3 * 2^128): combining the parts carries through all words.
         {"02", "80", "0300000000000000000000000000000000", "0100000000000000000000000000000000"},
-        // 2^129 mod (7 * 2^128): carry propagates and is absorbed in nonzero word.
+        // 2^129 mod (7 * 2^128): combining the parts carries into a nonzero top word.
         {"02", "0081", "0700000000000000000000000000000000", "0200000000000000000000000000000000"},
 
         // Sliding-window exponentiation in modexp_odd. One case per window width w=1..5.
@@ -432,7 +431,7 @@ TEST_P(expmod, large_inputs)
         make_val(1025, 0x40, 0x03));
 
     // Even modulus with tiny odd part and large pow2 factor.
-    // mod = 3 * 256^1023 (1024 bytes). inv_scratch dominates op_scratch.
+    // mod = 3 * 256^1023 (1024 bytes).
     // 2^1 mod M = 2.
     expect_last_byte(run({0x02}, {0x01}, make_val(1024, 0x03)), 2);
 

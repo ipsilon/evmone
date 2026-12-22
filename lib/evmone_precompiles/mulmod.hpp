@@ -60,7 +60,7 @@ template <size_t N>
 [[gnu::always_inline]] constexpr uint64_t addmul(std::span<uint64_t, N> r,
     std::type_identity_t<std::span<const uint64_t, N>> x, uint64_t y, uint64_t c = 0) noexcept
 {
-    // TODO(clang-22): Clang 22 inlines it without always_inline.
+    // TODO(clang-22): Clang 22 inlines the fixed sizes without always_inline.
     assert(r.size() == x.size());
 
     if constexpr (N != std::dynamic_extent)
