@@ -5,6 +5,7 @@
 #include <evmone/vm_context.hpp>
 #include <gtest/gtest.h>
 #include <csignal>
+#include <deque>
 
 using namespace evmone;
 
@@ -23,7 +24,7 @@ const uint8_t* begin(const CallFrameSpace& frame) noexcept
 
 class vm_context : public testing::Test
 {
-    std::vector<std::unique_ptr<Memory>> memories;
+    std::deque<Memory> memories;  // Keeps the addresses of the registered memories.
 
 protected:
     VMContext ctx;
@@ -33,8 +34,7 @@ protected:
     /// Suspends the execution of the call frame with @p memory_size bytes of memory.
     void suspend(const CallFrameSpace& frame, size_t memory_size)
     {
-        auto& memory = *memories.emplace_back(
-            std::make_unique<Memory>(frame.memory_data(), frame.memory_reservation));
+        auto& memory = memories.emplace_back(frame.memory_data(), frame.memory_reservation);
         if (memory_size != 0)
             memory.grow(memory_size);
         *frame.memory_slot = &memory;
@@ -45,10 +45,9 @@ protected:
 TEST_F(vm_context, call_frame_size_gas)
 {
     // One word more of memory and return data than in the least call frame costs over 2^28 gas,
-    // whatever the split.
+    // whatever the split: the cost is convex, so the even split is the cheapest.
     constexpr auto n = int64_t{(MIN_CALL_FRAME_SIZE - STACK_SPACE_SIZE) / 32} + 1;
-    for (int64_t a = 0; a <= n; ++a)
-        ASSERT_GT(memory_cost(a) + memory_cost(n - a), int64_t{1} << 28) << a;
+    EXPECT_GT(memory_cost(n / 2) + memory_cost(n - n / 2), int64_t{1} << 28);
 }
 
 TEST_F(vm_context, first_call_frame)

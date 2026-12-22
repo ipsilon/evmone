@@ -20,14 +20,13 @@ uint8_t* VMContext::use_next_segment() noexcept
 {
     const auto& memory = *m_memories[m_num_call_frames];
     const auto* const segment_end = memory.end() + memory.rest_size();
-    size_t i = 0;
-    while (m_segments[i]->data + SEGMENT_SIZE != segment_end)
+    size_t i = 1;
+    while (m_segments[i - 1]->data + SEGMENT_SIZE != segment_end)
     {
         ++i;
-        assert(i < m_segments.size());
+        assert(i <= m_segments.size());
     }
 
-    ++i;
     return i < m_segments.size() ? m_segments[i]->data : add_segment();
 }
 
