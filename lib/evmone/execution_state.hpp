@@ -44,8 +44,8 @@ class Memory
     /// The size of the reservation.
     size_t m_reservation = 0;
 
-    /// The output of the last call or create. It stays valid until the next call (evmc_call_fn):
-    /// calls and creates clear it before they call the host.
+    /// The output of the last call or create. It stays valid until the next call (evmc_call_fn).
+    // Calls and creates clear it before they call the host.
     bytes_view m_return_data;
 
     /// Returns the pointer to the data at the offset, a multiple of CALL_FRAME_ALIGNMENT, so
@@ -64,13 +64,12 @@ class Memory
         m_size = new_size;
     }
 
-    /// grow() past the capacity. Out of line, so that the growths within the capacity pay nothing
-    /// for moving the return data.
+    /// grow() past the capacity: moves the return data to the end of the reservation if it is in
+    /// the way. Aborts the process if the memory still doesn't fit.
     [[gnu::noinline]] void grow_capacity(uint64_t new_size) noexcept
     {
         if (m_capacity < m_reservation)
         {
-            // The return data is in the way.
             auto* const return_data = &m_data[m_reservation - m_return_data.size()];
             std::memmove(return_data, m_return_data.data(), m_return_data.size());
             m_return_data = {return_data, m_return_data.size()};
@@ -115,6 +114,7 @@ public:
             // The offset of the return data wraps around if the return data is before the memory.
             const auto offset = reinterpret_cast<uintptr_t>(return_data.data()) -
                                 reinterpret_cast<uintptr_t>(m_data);
+            assert(offset >= m_reservation || return_data.size() <= m_reservation - offset);
             m_capacity = std::min(m_capacity, size_t{offset});
         }
     }
@@ -123,9 +123,10 @@ public:
     /// Aborts the process if it doesn't fit in the reservation together with the return data there.
     ///
     /// @param new_size  New memory size. Must be larger than the current size and multiple of 32.
-    // The size is 64-bit to not wrap around with 32-bit size_t.
     void grow(uint64_t new_size) noexcept
     {
+        // The size is 64-bit to not wrap around with 32-bit size_t.
+
         // Restriction for future changes. EVM always has memory size as multiple of 32 bytes.
         INTX_REQUIRE(new_size % 32 == 0);
 
@@ -206,7 +207,7 @@ public:
     [[nodiscard]] bool in_static_mode() const { return (msg->flags & EVMC_STATIC) != 0; }
 
     /// Reports the end of the memory to the VM context before a nested call: the call frame of the
-    /// nested execution starts there.
+    /// nested execution starts there if enough of the segment is left.
     void suspend_call_frame() noexcept { *m_memory_end = memory.end(); }
 
     /// Returns the transaction context, which the nested executions share, from the host at
@@ -224,7 +225,8 @@ public:
 /// Applies the frame-exit rules shared by the baseline and advanced interpreters: an exceptional
 /// halt consumes all gas (only a success or revert keeps it), the gas refund counts only on
 /// success, and the output is the memory range recorded in the state. The output is not copied:
-/// it stays valid until another execution with the VM context starts.
+/// it stays valid until another execution with the VM context starts or the memory of the caller
+/// grows.
 inline evmc_result make_execution_result(ExecutionState& state, int64_t gas_left) noexcept
 {
     if (state.rev >= Revision::AMSTERDAM && state.status != EVMC_SUCCESS)

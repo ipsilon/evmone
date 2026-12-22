@@ -116,7 +116,7 @@ public:
     }
 
     /// Leaves the innermost call frame. Its memory, with the output of the execution, stays valid
-    /// until a call frame is entered.
+    /// until a call frame is entered or the memory of the caller grows.
     void leave_call_frame() noexcept
     {
         assert(m_innermost != m_call_frames.data());

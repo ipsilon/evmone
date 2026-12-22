@@ -159,8 +159,7 @@ class InstructionTracer : public Tracer
         m_out << R"(,"gas":"0x)" << std::hex << gas << '"';
         m_out << R"(,"gasCost":"0x)" << std::hex << instr::gas_costs[state.rev][opcode] << '"';
 
-        // Full memory can be dumped as evmc::hex({state.memory.data(), state.memory.size()}),
-        // but this should not be done by default. Adding --tracing=+memory option would be nice.
+        // The full memory is not dumped by default. Adding --tracing=+memory option would be nice.
         m_out << R"(,"memSize":)" << std::dec << state.memory.size();
 
         output_stack(stack_top, stack_height);
