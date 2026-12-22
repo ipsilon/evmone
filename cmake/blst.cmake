@@ -17,8 +17,7 @@ else()
         set(BLST_CC "${BLST_CC} ${CMAKE_C_FLAGS}")
     endif()
 
-    # Select the ADX code at run time. Otherwise, build.sh selects it if the build machine has ADX,
-    # and the binaries crash on the x86-64 CPUs without it.
+    # Set up the build script, with ADX selected at run time instead of by the build machine's CPU.
     set(BLST_BUILD_SCRIPT ./build.sh CC='${BLST_CC}' AR='${CMAKE_AR}' RANLIB='${CMAKE_RANLIB}' -D__BLST_PORTABLE__)
 endif()
 
