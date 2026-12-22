@@ -369,6 +369,9 @@ TEST_P(expmod, inputs)
         {"05", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "06", "05"},
         // Odd base, k=8: the exponent 64 == 2^6 reduces to 0, the power-of-two part is 1.
         {"03", "40", "ff00", "aa01"},
+        // Odd base, k=128: the exponent 2^126 reduces to 0, the 2-word power-of-two part is 1.
+        {"05", "40000000000000000000000000000000", "0300000000000000000000000000000000",
+            "0000000000000000000000000000000001"},
         // Odd base, k=8: the exponent reduces to its low 6 bits.
         {"ab", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "7fffffffffffffffffffffffffffff00", "47548b40b49c4c051dfb86e2c2c5fc03"},
@@ -384,6 +387,11 @@ TEST_P(expmod, inputs)
         // Modulus 2^64 (trivial odd part) with odd base.
         {"ab", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "010000000000000000", "0080bfa02fe80bfa03"},
+        // Modulus 2^256: (2^192 + 2^128 + 1)^3 = 3 * 2^192 + 3 * 2^128 + 1.
+        // The multiplication by the base needs all its words.
+        {"01000000000000000100000000000000000000000000000001", "03",
+            "010000000000000000000000000000000000000000000000000000000000000000",
+            "000000000000000003000000000000000300000000000000000000000000000001"},
         // Modulus 2^64 with even base and exp >= k.
         {"06", "0100", "010000000000000000", "000000000000000000"},
         // Even modulus with k=2: the exponent reduces to a single bit.
