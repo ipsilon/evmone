@@ -31,31 +31,31 @@ constexpr void mul(
 }
 
 /// Computes the square of x and truncates the result to the size of r and x: r[] = x[]².
-/// d[] is scratch space of the same size. r[], x[] and d[] must not overlap.
-constexpr void sqr(
-    std::span<uint64_t> r, std::span<const uint64_t> x, std::span<uint64_t> d) noexcept
+/// x[] is clobbered. r[] and x[] must not overlap.
+constexpr void sqr(std::span<uint64_t> r, std::span<uint64_t> x) noexcept
 {
     const auto n = r.size();
     INTX_REQUIRE(n != 0);
     INTX_REQUIRE(x.size() == n);
-    INTX_REQUIRE(d.size() == n);
 
     // Row i adds x[i]⋅x[j] and x[j]⋅x[i] for all j > i at once as x[i]⋅2x[j], so it multiplies
-    // x[i] by d[i..], which is x[i..] with the number above x[i] doubled.
-    d[0] = x[0];
+    // x[i] by x[i..] with the number above x[i] doubled. The doubling is done in place.
+    const auto x0 = x[0];
     uint64_t top_bit = 0;
     for (size_t i = 1; i != n; ++i)
     {
-        d[i] = (x[i] << 1) | top_bit;
-        top_bit = x[i] >> 63;
+        const auto xi = x[i];
+        x[i] = (xi << 1) | top_bit;
+        top_bit = xi >> 63;
     }
 
-    crypto::mul(r, d, x[0]);
+    crypto::mul(r, x, x0);
     for (size_t i = 1; 2 * i < n; ++i)
     {
-        d[i] = x[i];
-        d[i + 1] = x[i + 1] << 1;  // Without the top bit of x[i].
-        addmul(r.subspan(2 * i), d.subspan(i, n - 2 * i), x[i]);
+        // Restore x[i] and take its top bit out of the doubled number above it.
+        x[i] = (x[i] >> 1) | (x[i + 1] << 63);
+        x[i + 1] &= ~uint64_t{1};
+        addmul(r.subspan(2 * i), x.subspan(i, n - 2 * i), x[i]);
     }
 }
 
@@ -646,7 +646,7 @@ void mask_pow2(std::span<uint64_t> x, unsigned k) noexcept
 /// Computes r[] = base[]^exp % 2^k.
 /// Only the low-order words matching the k bits of the base are used.
 /// Also, the same amount of the result words are produced. The rest is not modified.
-/// Scratch space required: 2 * ((k + 63) / 64) words.
+/// Scratch space required: (k + 63) / 64 words.
 void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent exp, unsigned k,
     std::span<uint64_t> scratch) noexcept
 {
@@ -657,11 +657,10 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
 
     const size_t num_pow2_words = (k + 63) / 64;
     assert(r.size() >= num_pow2_words);
-    assert(scratch.size() >= 2 * num_pow2_words);
+    assert(scratch.size() >= num_pow2_words);
 
     auto r_k = r.subspan(0, num_pow2_words);
     auto tmp = scratch.subspan(0, num_pow2_words);
-    const auto sqr_scratch = scratch.subspan(num_pow2_words, num_pow2_words);
 
     const auto base_k = base.subspan(0, std::min(base.size(), num_pow2_words));
 
@@ -704,7 +703,7 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
 
     for (auto i = num_bits - 1; i != 0; --i)
     {
-        sqr(tmp, r_k, sqr_scratch);
+        sqr(tmp, r_k);  // The clobbered r_k is overwritten next.
         std::swap(r_k, tmp);
 
         if (exp[i - 1])
@@ -783,8 +782,7 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
         // Allocate operation scratch (dead after each call, reused sequentially).
         const size_t odd_scratch =
             !odd_is_trivial ? (MAX_PRECOMPUTED + 3) * odd_size + 3 * base.size() + 2 : 0;
-        const size_t pow2_scratch = 2 * pow2_size;
-        const size_t op_scratch_size = std::max(odd_scratch, pow2_scratch);
+        const size_t op_scratch_size = std::max(odd_scratch, pow2_size);
         const auto op_scratch = std::span{alloc.allocate(op_scratch_size), op_scratch_size};
 
         // Always place the odd result in the result buffer.
