@@ -746,6 +746,7 @@ void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
         assert(r[i + odd_size] == 0);  // The sum was less than mod_odd⋅2^(64i).
         r[i + odd_size] = hi;
     }
+    assert((r[pow2_size - 1] & top_word_mask(k)) == r_pow2.back());
 }
 
 }  // namespace
