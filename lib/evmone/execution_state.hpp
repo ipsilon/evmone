@@ -151,7 +151,7 @@ public:
 class CallFrameSpace
 {
     /// The memory of the call frame this one is nested in, or the root memory.
-    const Memory* m_caller_memory = nullptr;
+    const Memory& m_caller_memory;
 
 public:
     uint256* stack_bottom = nullptr;
@@ -166,7 +166,7 @@ public:
 
     CallFrameSpace(uint256* stack, size_t reservation, std::optional<evmc_tx_context>& tx,
         const Memory*& innermost) noexcept
-      : m_caller_memory{innermost},
+      : m_caller_memory{*innermost},
         stack_bottom{stack},
         memory_reservation{reservation},
         tx_context{tx},
@@ -175,7 +175,7 @@ public:
 
     CallFrameSpace(const CallFrameSpace&) = delete;
     CallFrameSpace& operator=(const CallFrameSpace&) = delete;
-    ~CallFrameSpace() noexcept { innermost_memory = m_caller_memory; }
+    ~CallFrameSpace() noexcept { innermost_memory = &m_caller_memory; }
 
     /// Returns the beginning of the memory reservation.
     [[nodiscard]] uint8_t* memory_data() const noexcept
@@ -207,7 +207,7 @@ public:
 
 private:
     /// The transaction context cache of the VM context.
-    std::optional<evmc_tx_context>* m_tx_context = nullptr;
+    std::optional<evmc_tx_context>& m_tx_context;
 
 public:
     /// The frame's state-gas counters (EIP-8037).
@@ -227,7 +227,7 @@ public:
         msg{&message},
         host{host_interface, host_ctx},
         rev{revision},
-        m_tx_context{&space.tx_context},
+        m_tx_context{space.tx_context},
         state_gas{{.left = message.state_gas}},
         stack_bottom{space.stack_bottom}
     {
@@ -240,9 +240,9 @@ public:
     /// the first use.
     const evmc_tx_context& get_tx_context() noexcept
     {
-        if (INTX_UNLIKELY(!m_tx_context->has_value()))
-            m_tx_context->emplace(host.get_tx_context());
-        return **m_tx_context;
+        if (INTX_UNLIKELY(!m_tx_context.has_value()))
+            m_tx_context.emplace(host.get_tx_context());
+        return *m_tx_context;
     }
 };
 
