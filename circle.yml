@@ -14,7 +14,7 @@ jobs:
       - when:
           condition: {equal: [gcc, << parameters.cc >>]}
           steps:
-            - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install gcc
+            - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install gcc || true
             - run: bench-modexp/run.sh gcc "$(ls "$(brew --prefix)"/bin/g++-[0-9]* | tail -1)"
       - when:
           condition: {equal: [clang, << parameters.cc >>]}
