@@ -720,6 +720,37 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
         std::ranges::copy(r_k, r.begin());
 }
 
+/// Combines the results modulo mod_odd[] and modulo 2^k into the one modulo mod_odd⋅2^k with
+/// the Chinese remainder theorem. On entry r[] holds the result modulo mod_odd[] extended with
+/// zeros to the size of mod_odd⋅2^k, on exit the combined one. r_pow2[] is the result modulo 2^k.
+void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
+    std::span<const uint64_t> mod_odd, unsigned k) noexcept
+{
+    const auto odd_size = mod_odd.size();
+    const auto pow2_size = r_pow2.size();
+    assert(pow2_size == (k + 63) / 64);
+
+    // Add mod_odd⋅y to r in place, for the y < 2^k that makes the sum ≡ r_pow2 (mod 2^k).
+    // As in the Montgomery reduction, the word y[i] is the one that makes the word i of the sum
+    // right, and the words of y above it do not change that word. So only the inverse of
+    // the lowest word of mod_odd is needed.
+    const auto mod_odd_inv = modinv_pow2(mod_odd[0]);
+    for (size_t i = 0; i != pow2_size; ++i)
+    {
+        auto y = (r_pow2[i] - r[i]) * mod_odd_inv;
+        if (i == pow2_size - 1)
+            y &= ~uint64_t{0} >> (-k % 64);
+
+        const auto hi = addmul(r.subspan(i, odd_size), mod_odd, y);
+        assert(i == pow2_size - 1 || r[i] == r_pow2[i]);
+
+        // The sum was less than mod_odd⋅2^(64i), and in the end it is less than mod_odd⋅2^k.
+        assert(i + odd_size != r.size() ? r[i + odd_size] == 0 : hi == 0);
+        if (i + odd_size != r.size())
+            r[i + odd_size] = hi;
+    }
+}
+
 }  // namespace
 
 void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_bytes,
@@ -798,27 +829,7 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
             modexp_pow2(result_pow2, base, exp, mod_tz, op_scratch);
 
         if (need_crt)
-        {
-            // Add mod_odd⋅y to result_odd in place, for the y < 2^mod_tz that makes the sum
-            // ≡ result_pow2 (mod 2^mod_tz). As in the Montgomery reduction, the word y[i] is the
-            // one that makes the word i of the sum right, and the words of y above it do not
-            // change that word. So only the inverse of the lowest word of mod_odd is needed.
-            const auto mod_odd_inv = modinv_pow2(mod_odd[0]);
-            for (size_t i = 0; i != pow2_size; ++i)
-            {
-                auto y = (result_pow2[i] - result[i]) * mod_odd_inv;
-                if (i == pow2_size - 1)
-                    y &= ~uint64_t{0} >> (-mod_tz % 64);
-
-                const auto hi = addmul(result.subspan(i, odd_size), mod_odd, y);
-                assert(i == pow2_size - 1 || result[i] == result_pow2[i]);
-
-                // The sum was less than mod_odd⋅2^(64i), and in the end it is less than mod.
-                assert(i + odd_size != mod_size ? result[i + odd_size] == 0 : hi == 0);
-                if (i + odd_size != mod_size)
-                    result[i + odd_size] = hi;
-            }
-        }
+            combine(result, result_pow2, mod_odd, mod_tz);
     }
 
     store(std::span{output, mod_bytes.size()}, result);
