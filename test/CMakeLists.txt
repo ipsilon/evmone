@@ -24,6 +24,7 @@ block(PROPAGATE benchmark_libs)
             URL https://github.com/google/benchmark/archive/refs/tags/v1.9.5.tar.gz
             URL_HASH SHA256=9631341c82bac4a288bef951f8b26b41f69021794184ece969f8473977eaa340
             SYSTEM
+            EXCLUDE_FROM_ALL
         )
     else()
         # Replace google/benchmark with CodSpeed's fork of it to report the benchmark results
@@ -37,6 +38,7 @@ block(PROPAGATE benchmark_libs)
             GIT_SHALLOW FALSE
             SOURCE_SUBDIR google_benchmark
             SYSTEM
+            EXCLUDE_FROM_ALL
         )
         list(APPEND benchmark_libs codspeed instrument_hooks)
         # Also reports the tests `evmone test` runs as benchmarks (utils/test_driver.cpp).
