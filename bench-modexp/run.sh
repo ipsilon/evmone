@@ -8,14 +8,14 @@ echo "### $name: $($cxx --version | head -1)"
 if [ "$(uname -s)" = Darwin ]; then sysctl -n machdep.cpu.brand_string; sw_vers -productVersion; fi
 o=${OUT:-out}/$name; mkdir -p "$o"
 c++ -O2 -std=c++20 -o "$o/runner" runner.cpp ${LDL:-}
-FL=(-w -std=c++23 -O3 -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-stack-protector -I../include -Iinc "$@")
+FL=(-w -std=c++23 -O3 -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-stack-protector -I../include "$@")
 libs=()
 for v in $VARIANTS; do
   src=v/$v; pads=(0 8); [ $v = main2 ] && src=v/main && pads=(4 12)
   for p in "${pads[@]}"; do
     # Shift the code by p nops.
     { echo '__asm__(".text\n.rept '$p'\nnop\n.endr");'; echo "#include \"$PWD/$src/modexp.cpp\""; } > "$o/$v.$p.cpp"
-    $cxx "${FL[@]}" -I$src -I../lib/evmone_precompiles -c "$o/$v.$p.cpp" -o "$o/$v.$p.o" &
+    $cxx "${FL[@]}" -I$src -Iinc -I../lib/evmone_precompiles -c "$o/$v.$p.cpp" -o "$o/$v.$p.o" &
   done
   wait
   $cxx "${FL[@]}" -I../lib/evmone_precompiles -c shim.cpp -o "$o/shim.o"
