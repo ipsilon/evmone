@@ -50,12 +50,8 @@ class VMContext
     /// The root memory, of no execution: empty, with the first segment as the reservation.
     const Memory m_root_memory;
 
-    /// The root memory and then the memories of the call frames in the nesting order of the
-    /// executions, whose states register them.
-    std::array<const Memory*, MAX_CALL_DEPTH + 2> m_memories{&m_root_memory};
-
-    /// The number of the call frames entered.
-    size_t m_num_call_frames = 0;
+    /// The memory of the innermost execution, whose state registers it, or the root memory.
+    const Memory* m_innermost_memory = &m_root_memory;
 
     /// The transaction context of the outermost execution, which the nested ones share,
     /// empty until the first use.
@@ -84,11 +80,10 @@ public:
     CallFrameSpace enter_call_frame(const evmc_message& msg) noexcept
     {
         abort_unless(static_cast<size_t>(msg.depth) <= MAX_CALL_DEPTH, "call depth above 1024");
-        abort_unless(m_num_call_frames <= MAX_CALL_DEPTH, "too many nested executions");
-        if (m_num_call_frames == 0)  // The outermost call frame.
+        const auto& caller_memory = *m_innermost_memory;
+        if (&caller_memory == &m_root_memory)  // The outermost call frame.
             m_tx_context.reset();
 
-        const auto& caller_memory = *m_memories[m_num_call_frames];
         // The call frame may overwrite the return data of the caller: the call has cleared it.
         assert(caller_memory.return_data().empty());
         auto* begin = caller_memory.end();
@@ -99,18 +94,17 @@ public:
             size = SEGMENT_SIZE;
         }
 
-        ++m_num_call_frames;
         // The stack items are not initialized: a stack slot is written before it is read.
         return {reinterpret_cast<uint256*>(begin), size - STACK_SPACE_SIZE, &m_tx_context,
-            &m_memories[m_num_call_frames]};
+            &caller_memory, &m_innermost_memory};
     }
 
-    /// Leaves the innermost call frame. Its memory, with the output of the execution, stays valid
-    /// until a call frame is entered or the memory of the caller grows.
-    void leave_call_frame() noexcept
+    /// Leaves the innermost call frame, which enter_call_frame() lent. Its memory, with the output
+    /// of the execution, stays valid until a call frame is entered or the memory of the caller
+    /// grows.
+    void leave_call_frame(const CallFrameSpace& space) noexcept
     {
-        assert(m_num_call_frames != 0);
-        --m_num_call_frames;
+        m_innermost_memory = space.caller_memory;
     }
 };
 }  // namespace evmone

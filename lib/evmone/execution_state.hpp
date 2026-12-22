@@ -151,9 +151,12 @@ struct CallFrameSpace
     size_t memory_reservation = 0;
     std::optional<evmc_tx_context>* tx_context = nullptr;
 
-    /// Where the execution state registers its memory. The VM context places the call frame of
-    /// a nested execution after it.
-    const Memory** memory_slot = nullptr;
+    /// The memory of the call frame this one is nested in, or the root memory.
+    const Memory* caller_memory = nullptr;
+
+    /// Where the execution state registers its memory as the innermost one. The VM context places
+    /// the call frame of a nested execution after it.
+    const Memory** innermost_memory = nullptr;
 
     /// Returns the beginning of the memory reservation.
     [[nodiscard]] uint8_t* memory_data() const noexcept
@@ -209,7 +212,7 @@ public:
         state_gas{{.left = message.state_gas}},
         stack_bottom{space.stack_bottom}
     {
-        *space.memory_slot = &memory;
+        *space.innermost_memory = &memory;
     }
 
     [[nodiscard]] bool in_static_mode() const { return (msg->flags & EVMC_STATIC) != 0; }

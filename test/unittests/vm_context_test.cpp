@@ -4,7 +4,6 @@
 
 #include <evmone/vm_context.hpp>
 #include <gtest/gtest.h>
-#include <csignal>
 #include <deque>
 
 using namespace evmone;
@@ -37,7 +36,7 @@ protected:
         auto& memory = memories.emplace_back(frame.memory_data(), frame.memory_reservation);
         if (memory_size != 0)
             memory.grow(memory_size);
-        *frame.memory_slot = &memory;
+        *frame.innermost_memory = &memory;
     }
 };
 }  // namespace
@@ -55,10 +54,11 @@ TEST_F(vm_context, first_call_frame)
     const auto frame = enter();
     EXPECT_EQ(frame.memory_data(), begin(frame) + STACK_SPACE_SIZE);
     EXPECT_EQ(frame.memory_reservation, SEGMENT_SIZE - STACK_SPACE_SIZE);
-    ctx.leave_call_frame();
+    ctx.leave_call_frame(frame);
 
-    EXPECT_EQ(begin(enter()), begin(frame));
-    ctx.leave_call_frame();
+    const auto again = enter();
+    EXPECT_EQ(begin(again), begin(frame));
+    ctx.leave_call_frame(again);
 }
 
 TEST_F(vm_context, nested_call_frame)
@@ -74,7 +74,7 @@ TEST_F(vm_context, nested_call_frame)
         const auto callee = enter();
         EXPECT_EQ(begin(callee), caller.memory_data() + size);
         EXPECT_EQ(callee.memory_reservation, caller.memory_reservation - size - STACK_SPACE_SIZE);
-        ctx.leave_call_frame();
+        ctx.leave_call_frame(callee);
     }
 
     // Otherwise, it starts the next segment, which is kept.
@@ -82,12 +82,13 @@ TEST_F(vm_context, nested_call_frame)
     const auto next = enter();
     EXPECT_NE(begin(next), caller.memory_data() + max_size + 32);
     EXPECT_EQ(next.memory_reservation, SEGMENT_SIZE - STACK_SPACE_SIZE);
-    ctx.leave_call_frame();
+    ctx.leave_call_frame(next);
 
     suspend(caller, caller.memory_reservation);
-    EXPECT_EQ(begin(enter()), begin(next));
-    ctx.leave_call_frame();
-    ctx.leave_call_frame();
+    const auto again = enter();
+    EXPECT_EQ(begin(again), begin(next));
+    ctx.leave_call_frame(again);
+    ctx.leave_call_frame(caller);
 }
 
 TEST_F(vm_context, many_segments)
@@ -111,30 +112,34 @@ TEST_F(vm_context, many_segments)
     }
 
     // Leave the call frames in the last two segments and enter them again.
-    for (size_t i = 2; i < frames.size(); ++i)
-        ctx.leave_call_frame();
+    for (size_t i = frames.size(); i-- > 2;)
+        ctx.leave_call_frame(frames[i]);
     for (size_t i = 2; i < frames.size(); ++i)
     {
         const auto frame = enter();
         EXPECT_EQ(begin(frame), begin(frames[i]));
         suspend(frame, MIN_CALL_FRAME_SIZE - STACK_SPACE_SIZE);
     }
-    for (size_t i = 0; i < frames.size(); ++i)
-        ctx.leave_call_frame();
+    for (size_t i = frames.size(); i-- > 0;)
+        ctx.leave_call_frame(frames[i]);
 }
 
-TEST_F(vm_context, too_many_nested_executions)
+TEST_F(vm_context, max_nested_executions)
 {
     // The executions nested in one another have greater depths, so at most MAX_CALL_DEPTH + 1.
+    std::vector<CallFrameSpace> frames;
     for (int i = 0; i <= MAX_CALL_DEPTH; ++i)
-        suspend(enter(), 0);
-    EXPECT_DEATH(
-        {
-            // Exit on abort to write the coverage profile.
-            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
-            (void)enter();
-        },
-        "evmone: too many nested executions");
-    for (int i = 0; i <= MAX_CALL_DEPTH; ++i)
-        ctx.leave_call_frame();
+    {
+        frames.push_back(enter());
+        suspend(frames.back(), 32);
+    }
+
+    // Leaving a call frame makes its caller the innermost one again.
+    for (; !frames.empty(); frames.pop_back())
+    {
+        ctx.leave_call_frame(frames.back());
+        const auto again = enter();
+        EXPECT_EQ(begin(again), begin(frames.back()));
+        ctx.leave_call_frame(again);
+    }
 }
