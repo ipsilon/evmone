@@ -21,18 +21,24 @@ const uint8_t* begin(const CallFrameSpace& frame) noexcept
     return reinterpret_cast<const uint8_t*>(frame.stack_bottom);
 }
 
-/// Suspends the execution of the call frame with @p memory_size bytes of memory.
-void suspend(const CallFrameSpace& frame, size_t memory_size) noexcept
-{
-    *frame.memory_end = frame.memory_data + memory_size;
-}
-
 class vm_context : public testing::Test
 {
+    std::vector<std::unique_ptr<Memory>> memories;
+
 protected:
     VMContext ctx;
 
     CallFrameSpace enter() noexcept { return ctx.enter_call_frame({}); }
+
+    /// Suspends the execution of the call frame with @p memory_size bytes of memory.
+    void suspend(const CallFrameSpace& frame, size_t memory_size)
+    {
+        auto& memory = *memories.emplace_back(
+            std::make_unique<Memory>(frame.memory_data, frame.memory_reservation));
+        if (memory_size != 0)
+            memory.grow(memory_size);
+        *frame.memory_slot = &memory;
+    }
 };
 }  // namespace
 

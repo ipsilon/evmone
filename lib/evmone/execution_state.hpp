@@ -22,7 +22,7 @@ using intx::uint256;
 
 
 /// The alignment of the call frames: of the EVM stack spaces and memories.
-constexpr size_t CALL_FRAME_ALIGNMENT = 32;
+constexpr size_t CALL_FRAME_ALIGNMENT = sizeof(uint256);
 
 /// The EVM memory, a view of the reservation the VM context lends for it, and the return data.
 ///
@@ -72,8 +72,7 @@ class Memory
         {
             auto* const return_data = &m_data[m_reservation - m_return_data.size()];
             std::memmove(return_data, m_return_data.data(), m_return_data.size());
-            m_return_data = {return_data, m_return_data.size()};
-            m_capacity = m_reservation - m_return_data.size();
+            set_return_data({return_data, m_return_data.size()});
         }
         abort_unless(new_size <= m_capacity, "EVM memory too large");
         grow_within_capacity(static_cast<size_t>(new_size));
@@ -100,7 +99,10 @@ public:
     [[nodiscard]] size_t capacity() const noexcept { return m_capacity; }
 
     /// Returns the pointer to the end of the memory.
-    [[nodiscard]] uint8_t* end() noexcept { return &m_data[m_size]; }
+    [[nodiscard]] uint8_t* end() const noexcept { return &m_data[m_size]; }
+
+    /// Returns the size of the rest of the reservation, after the memory.
+    [[nodiscard]] size_t rest_size() const noexcept { return m_reservation - m_size; }
 
     [[nodiscard]] bytes_view return_data() const noexcept { return m_return_data; }
 
@@ -149,8 +151,9 @@ struct CallFrameSpace
     size_t memory_reservation = 0;
     std::optional<evmc_tx_context>* tx_context = nullptr;
 
-    /// Where the execution reports the end of its memory before a nested call.
-    uint8_t** memory_end = nullptr;
+    /// Where the execution state registers its memory. The VM context places the call frame of
+    /// a nested execution after it.
+    const Memory** memory_slot = nullptr;
 };
 
 /// Generic execution state for generic instructions implementations.
@@ -178,9 +181,6 @@ private:
     /// The transaction context cache of the VM context.
     std::optional<evmc_tx_context>* m_tx_context = nullptr;
 
-    /// Where the VM context reads the end of the memory for the call frame of a nested execution.
-    uint8_t** m_memory_end = nullptr;
-
 public:
     /// The frame's state-gas counters (EIP-8037).
     StateGas state_gas;
@@ -189,7 +189,8 @@ public:
     uint256* stack_bottom = nullptr;
 
     /// Creates the state for the execution of the message in the call frame's stack space and
-    /// memory, with the transaction context cache.
+    /// memory, with the transaction context cache. Registers the memory in the VM context, which
+    /// refers to it until VMContext::leave_call_frame().
     ExecutionState(const CallFrameSpace& space, const evmc_message& message, Revision revision,
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
         bytes_view _code) noexcept
@@ -199,16 +200,13 @@ public:
         host{host_interface, host_ctx},
         rev{revision},
         m_tx_context{space.tx_context},
-        m_memory_end{space.memory_end},
         state_gas{{.left = message.state_gas}},
         stack_bottom{space.stack_bottom}
-    {}
+    {
+        *space.memory_slot = &memory;
+    }
 
     [[nodiscard]] bool in_static_mode() const { return (msg->flags & EVMC_STATIC) != 0; }
-
-    /// Reports the end of the memory to the VM context before a nested call: the call frame of the
-    /// nested execution starts there if enough of the segment is left.
-    void suspend_call_frame() noexcept { *m_memory_end = memory.end(); }
 
     /// Returns the transaction context, which the nested executions share, from the host at
     /// the first use.

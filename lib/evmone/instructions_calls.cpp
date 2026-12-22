@@ -222,7 +222,6 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     if (state.rev < Revision::OSAKA && state.msg->depth >= MAX_CALL_DEPTH)
         return {EVMC_SUCCESS, gas_left};  // "Light" failure.
 
-    state.suspend_call_frame();
     const auto result = state.host.call(msg);
     state.memory.set_return_data({result.output_data, result.output_size});
     stack.top() = result.status_code == EVMC_SUCCESS;
@@ -330,7 +329,6 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     msg.depth = state.msg->depth + 1;
     msg.value = intx::be::store<evmc::uint256be>(endowment);
 
-    state.suspend_call_frame();
     const auto result = state.host.call(msg);
     gas_left -= msg.gas - result.gas_left;
     state.gas_refund += result.gas_refund;

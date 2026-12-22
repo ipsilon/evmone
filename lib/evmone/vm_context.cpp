@@ -7,31 +7,28 @@
 
 namespace evmone
 {
-VMContext::VMContext() noexcept
-{
-    auto* const segment = add_segment();
-    m_call_frames[0] = {segment, segment + SEGMENT_SIZE};
-}
+VMContext::VMContext() noexcept : m_root_memory{add_segment(), SEGMENT_SIZE} {}
 
 uint8_t* VMContext::add_segment() noexcept
 {
-    auto* const segment = static_cast<uint8_t*>(
-        ::operator new[](SEGMENT_SIZE, std::align_val_t{CALL_FRAME_ALIGNMENT}, std::nothrow));
+    auto* const segment = new (std::nothrow) Segment;  // Not Segment{}, which zeroes the data.
     abort_unless(segment != nullptr, "out of memory");
-    return m_segments.emplace_back(segment).get();
+    return m_segments.emplace_back(segment)->data;
 }
 
 uint8_t* VMContext::use_next_segment() noexcept
 {
+    const auto& memory = *m_memories[m_num_call_frames];
+    const auto* const segment_end = memory.end() + memory.rest_size();
     size_t i = 0;
-    while (m_segments[i].get() + SEGMENT_SIZE != m_innermost->segment_end)
+    while (m_segments[i]->data + SEGMENT_SIZE != segment_end)
     {
         ++i;
         assert(i < m_segments.size());
     }
 
     ++i;
-    return i < m_segments.size() ? m_segments[i].get() : add_segment();
+    return i < m_segments.size() ? m_segments[i]->data : add_segment();
 }
 
 VMContextPtr create_vm_context() noexcept

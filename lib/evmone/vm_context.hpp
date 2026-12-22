@@ -25,9 +25,9 @@ constexpr size_t SEGMENT_SIZE = 2 * MIN_CALL_FRAME_SIZE;
 ///
 /// A call frame holds the EVM stack space and then the reservation of the EVM memory: the rest of
 /// the segment. A nested call frame starts where the memory of the call frame it is nested in
-/// ends, as reported by ExecutionState::suspend_call_frame(), which doesn't change before the
-/// nested execution ends. If less than MIN_CALL_FRAME_SIZE is left there, it starts the next
-/// segment. The segments are allocated as needed and kept until the context is destroyed.
+/// ends, which doesn't change before the nested execution ends. If less than MIN_CALL_FRAME_SIZE
+/// is left there, it starts the next segment. The segments are allocated as needed and kept until
+/// the context is destroyed.
 ///
 /// This gives the following properties:
 /// - The EVM memory never moves.
@@ -38,33 +38,24 @@ constexpr size_t SEGMENT_SIZE = 2 * MIN_CALL_FRAME_SIZE;
 ///   for a nested one.
 class VMContext
 {
-    /// The record of a call frame.
-    struct CallFrame
+    /// A segment of memory for the call frames.
+    struct Segment
     {
-        /// The end of the memory, reported before a nested call, null before.
-        uint8_t* memory_end = nullptr;
-
-        /// The end of the segment and of the memory reservation.
-        uint8_t* segment_end = nullptr;
-    };
-
-    struct SegmentDeleter
-    {
-        void operator()(uint8_t* p) const noexcept
-        {
-            ::operator delete[](p, std::align_val_t{CALL_FRAME_ALIGNMENT});
-        }
+        alignas(CALL_FRAME_ALIGNMENT) uint8_t data[SEGMENT_SIZE];
     };
 
     /// The segments, uninitialized, used in the nesting order of the call frames.
-    std::vector<std::unique_ptr<uint8_t[], SegmentDeleter>> m_segments;
+    std::vector<std::unique_ptr<Segment>> m_segments;
 
-    /// The root record, of no execution, whose memory is empty in the first segment, and then the
-    /// records of the call frames in the nesting order of the executions.
-    std::array<CallFrame, MAX_CALL_DEPTH + 2> m_call_frames;
+    /// The root memory, of no execution: empty, with the first segment as the reservation.
+    const Memory m_root_memory;
 
-    /// The record of the innermost call frame, or the root record.
-    CallFrame* m_innermost = m_call_frames.data();
+    /// The root memory and then the memories of the call frames in the nesting order of the
+    /// executions, whose states register them.
+    std::array<const Memory*, MAX_CALL_DEPTH + 2> m_memories{&m_root_memory};
+
+    /// The number of the call frames entered.
+    size_t m_num_call_frames = 0;
 
     /// The transaction context of the outermost execution, which the nested ones share,
     /// empty until the first use.
@@ -89,38 +80,37 @@ public:
     /// Enters the call frame of the execution of the message, nested in the call frames entered
     /// before, and lends its stack space and memory reservation until leave_call_frame(). Entering
     /// the outermost call frame drops the cached transaction context.
-    /// Requires msg.depth ≤ MAX_CALL_DEPTH, and the innermost execution suspended in a call.
+    /// Requires msg.depth ≤ MAX_CALL_DEPTH, and the innermost execution waiting for a call.
     CallFrameSpace enter_call_frame(const evmc_message& msg) noexcept
     {
         abort_unless(static_cast<size_t>(msg.depth) <= MAX_CALL_DEPTH, "call depth above 1024");
-        auto* const caller = m_innermost;
-        abort_unless(caller != &m_call_frames.back(), "too many nested executions");
-        if (caller == m_call_frames.data())  // The outermost call frame.
+        abort_unless(m_num_call_frames <= MAX_CALL_DEPTH, "too many nested executions");
+        if (m_num_call_frames == 0)  // The outermost call frame.
             m_tx_context.reset();
 
-        assert(caller->memory_end != nullptr);
-        auto* begin = caller->memory_end;
-        auto* end = caller->segment_end;
-        if (std::cmp_less(end - begin, MIN_CALL_FRAME_SIZE)) [[unlikely]]
+        const auto& caller_memory = *m_memories[m_num_call_frames];
+        // The call frame may overwrite the return data of the caller: the call has cleared it.
+        assert(caller_memory.return_data().empty());
+        auto* begin = caller_memory.end();
+        auto size = caller_memory.rest_size();
+        if (size < MIN_CALL_FRAME_SIZE) [[unlikely]]
         {
             begin = use_next_segment();
-            end = begin + SEGMENT_SIZE;
+            size = SEGMENT_SIZE;
         }
 
-        m_innermost = caller + 1;
-        *m_innermost = {.segment_end = end};
-        auto* const memory = begin + STACK_SPACE_SIZE;
+        ++m_num_call_frames;
         // The stack items are not initialized: a stack slot is written before it is read.
-        return {reinterpret_cast<uint256*>(begin), memory, static_cast<size_t>(end - memory),
-            &m_tx_context, &m_innermost->memory_end};
+        return {reinterpret_cast<uint256*>(begin), begin + STACK_SPACE_SIZE,
+            size - STACK_SPACE_SIZE, &m_tx_context, &m_memories[m_num_call_frames]};
     }
 
     /// Leaves the innermost call frame. Its memory, with the output of the execution, stays valid
     /// until a call frame is entered or the memory of the caller grows.
     void leave_call_frame() noexcept
     {
-        assert(m_innermost != m_call_frames.data());
-        --m_innermost;
+        assert(m_num_call_frames != 0);
+        --m_num_call_frames;
     }
 };
 }  // namespace evmone
