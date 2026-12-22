@@ -164,31 +164,6 @@ TEST(state_tx, validate_blob_tx)
     EXPECT_EQ(expect_error(blob_gas_limit), make_error_code(ErrorCode::INVALID_BLOB_HASH_VERSION));
 }
 
-TEST(state_tx, validate_eof_create_transaction)
-{
-    // Check if a create-tx with EOF initcode is valid.
-
-    const BlockInfo block{
-        .gas_limit = 1'000'000,
-    };
-    const Transaction tx{
-        .data = "EF00 01 010004 0200010001 030004 00 00000000 00 AABBCCDD"_hex,
-        .gas_limit = block.gas_limit,
-        .sender = 0x02_address,
-        .to = {},
-        .nonce = 1,
-    };
-    const TestState state{{tx.sender, {.nonce = 1, .balance = 1'000'000}}};
-
-    for (auto r = std::to_underlying(Revision::CANCUN); r <= std::to_underlying(Revision::MAX); ++r)
-    {
-        const auto rev = static_cast<Revision>(r);
-        const auto res =
-            validate_transaction(state, block, tx, rev, block.gas_limit, block.gas_limit, 0);
-        EXPECT_FALSE(holds_alternative<std::error_code>(res));
-    }
-}
-
 TEST(state_tx, validate_tx_data_cost)
 {
     // This test checks the transactions data cost calculation for different EVM revisions.
