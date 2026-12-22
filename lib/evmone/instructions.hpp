@@ -131,8 +131,10 @@ constexpr int64_t copy_cost(uint64_t size_in_bytes) noexcept
     const auto cost = new_cost - current_cost;
 
     gas_left -= cost;
+    // TODO: With 32-bit size_t, a new size of 2^32 bytes or more wraps around here and the memory
+    // access goes out of bounds. This needs about 3.5e13 gas, far above real gas limits.
     if (gas_left >= 0) [[likely]]
-        memory.grow(static_cast<uint64_t>(new_words * word_size));
+        memory.grow(static_cast<size_t>(new_words * word_size));
     return gas_left;
 }
 

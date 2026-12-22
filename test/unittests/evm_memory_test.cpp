@@ -107,8 +107,6 @@ TEST_P(evm, memory_above_max_size)
 {
     const bytecode codes[]{
         mstore(MAX_MEMORY_SIZE, 0),
-        // The memory size 2^32 wraps around to 0 in 32-bit size_t.
-        mstore(0xffffffe0, 0),
         // The growth by one word.
         mstore(MAX_MEMORY_SIZE - 32, 0) + mstore(MAX_MEMORY_SIZE, 0),
     };

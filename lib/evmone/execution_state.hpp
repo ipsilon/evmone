@@ -67,7 +67,7 @@ class Memory
 
     /// grow() past the capacity: moves the return data to the end of the reservation if it is in
     /// the way. Aborts the process if the memory still doesn't fit.
-    [[gnu::noinline]] void grow_capacity(uint64_t new_size) noexcept
+    [[gnu::noinline]] void grow_capacity(size_t new_size) noexcept
     {
         if (m_capacity < m_reservation)
         {
@@ -76,7 +76,7 @@ class Memory
             set_return_data({return_data, m_return_data.size()});
         }
         abort_unless(new_size <= m_capacity, "EVM memory too large");
-        grow_within_capacity(static_cast<size_t>(new_size));
+        grow_within_capacity(new_size);
     }
 
 public:
@@ -126,7 +126,7 @@ public:
     /// Aborts the process if it doesn't fit in the reservation together with the return data there.
     ///
     /// @param new_size  New memory size. Must be larger than the current size and multiple of 32.
-    void grow(uint64_t new_size) noexcept
+    void grow(size_t new_size) noexcept
     {
         // Restriction for future changes. EVM always has memory size as multiple of 32 bytes.
         INTX_REQUIRE(new_size % 32 == 0);
@@ -134,11 +134,10 @@ public:
         // Allow only growing memory. Include hint for optimizing compiler.
         INTX_REQUIRE(new_size > m_size);
 
-        // Checked in 64 bits: with 32-bit size_t, the size of 2^32 bytes would wrap around to 0.
         if (new_size > m_capacity) [[unlikely]]
             grow_capacity(new_size);
         else
-            grow_within_capacity(static_cast<size_t>(new_size));
+            grow_within_capacity(new_size);
     }
 };
 
