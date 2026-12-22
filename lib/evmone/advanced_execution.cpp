@@ -20,9 +20,7 @@ evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host, evmc_hos
     while (instr != nullptr)
         instr = instr->fn(instr, state);
 
-    const auto result = make_execution_result(base, state.gas_left);
-    vm_ctx.leave_call_frame(space);
-    return result;
+    return make_execution_result(base, state.gas_left);
 }
 
 evmc_result execute(evmc_vm* /*unused*/, VMContext& vm_ctx, const evmc_host_interface* host,

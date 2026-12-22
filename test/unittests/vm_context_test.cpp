@@ -16,28 +16,29 @@ constexpr int64_t memory_cost(int64_t n) noexcept
     return 3 * n + n * n / 512;
 }
 
-const uint8_t* begin(const CallFrameSpace& frame) noexcept
+/// The call frame of an execution, which waits for a call with memory_size bytes of memory.
+struct CallFrame
 {
-    return reinterpret_cast<const uint8_t*>(frame.stack_bottom);
-}
+    CallFrameSpace space;
+    Memory memory{space.memory_data(), space.memory_reservation};
+
+    explicit CallFrame(VMContext& ctx, size_t memory_size = 0) : space{ctx.enter_call_frame({})}
+    {
+        if (memory_size != 0)
+            memory.grow(memory_size);
+        space.innermost_memory = &memory;
+    }
+
+    [[nodiscard]] const uint8_t* begin() const noexcept
+    {
+        return reinterpret_cast<const uint8_t*>(space.stack_bottom);
+    }
+};
 
 class vm_context : public testing::Test
 {
-    std::deque<Memory> memories;  // Keeps the addresses of the registered memories.
-
 protected:
     VMContext ctx;
-
-    CallFrameSpace enter() noexcept { return ctx.enter_call_frame({}); }
-
-    /// Suspends the execution of the call frame with @p memory_size bytes of memory.
-    void suspend(const CallFrameSpace& frame, size_t memory_size)
-    {
-        auto& memory = memories.emplace_back(frame.memory_data(), frame.memory_reservation);
-        if (memory_size != 0)
-            memory.grow(memory_size);
-        *frame.innermost_memory = &memory;
-    }
 };
 }  // namespace
 
@@ -51,95 +52,85 @@ TEST_F(vm_context, call_frame_size_gas)
 
 TEST_F(vm_context, first_call_frame)
 {
-    const auto frame = enter();
-    EXPECT_EQ(frame.memory_data(), begin(frame) + STACK_SPACE_SIZE);
-    EXPECT_EQ(frame.memory_reservation, SEGMENT_SIZE - STACK_SPACE_SIZE);
-    ctx.leave_call_frame(frame);
-
-    const auto again = enter();
-    EXPECT_EQ(begin(again), begin(frame));
-    ctx.leave_call_frame(again);
+    const uint8_t* begin = nullptr;
+    {
+        const CallFrame frame{ctx};
+        begin = frame.begin();
+        EXPECT_EQ(frame.space.memory_data(), begin + STACK_SPACE_SIZE);
+        EXPECT_EQ(frame.space.memory_reservation, SEGMENT_SIZE - STACK_SPACE_SIZE);
+    }
+    EXPECT_EQ(CallFrame{ctx}.begin(), begin);
 }
 
 TEST_F(vm_context, nested_call_frame)
 {
-    const auto caller = enter();
-
     // The callee's call frame starts at the end of the caller's memory if MIN_CALL_FRAME_SIZE is
     // left there; the rest of the segment is the reservation.
-    constexpr auto max_size = SEGMENT_SIZE - STACK_SPACE_SIZE - MIN_CALL_FRAME_SIZE;
+    constexpr auto reservation = SEGMENT_SIZE - STACK_SPACE_SIZE;
+    constexpr auto max_size = reservation - MIN_CALL_FRAME_SIZE;
     for (const auto size : {size_t{0}, size_t{1024}, max_size})
     {
-        suspend(caller, size);
-        const auto callee = enter();
-        EXPECT_EQ(begin(callee), caller.memory_data() + size);
-        EXPECT_EQ(callee.memory_reservation, caller.memory_reservation - size - STACK_SPACE_SIZE);
-        ctx.leave_call_frame(callee);
+        const CallFrame caller{ctx, size};
+        const CallFrame callee{ctx};
+        EXPECT_EQ(callee.begin(), caller.space.memory_data() + size);
+        EXPECT_EQ(callee.space.memory_reservation, reservation - size - STACK_SPACE_SIZE);
     }
 
     // Otherwise, it starts the next segment, which is kept.
-    suspend(caller, max_size + 32);
-    const auto next = enter();
-    EXPECT_NE(begin(next), caller.memory_data() + max_size + 32);
-    EXPECT_EQ(next.memory_reservation, SEGMENT_SIZE - STACK_SPACE_SIZE);
-    ctx.leave_call_frame(next);
-
-    suspend(caller, caller.memory_reservation);
-    const auto again = enter();
-    EXPECT_EQ(begin(again), begin(next));
-    ctx.leave_call_frame(again);
-    ctx.leave_call_frame(caller);
+    const uint8_t* next = nullptr;
+    {
+        const CallFrame caller{ctx, max_size + 32};
+        const CallFrame callee{ctx};
+        next = callee.begin();
+        EXPECT_NE(next, caller.space.memory_data() + max_size + 32);
+        EXPECT_EQ(callee.space.memory_reservation, reservation);
+    }
+    const CallFrame caller{ctx, reservation};
+    EXPECT_EQ(CallFrame{ctx}.begin(), next);
 }
 
 TEST_F(vm_context, many_segments)
 {
     // The call frames of half of a segment: two in each segment.
-    std::vector<CallFrameSpace> frames;
+    constexpr auto memory_size = MIN_CALL_FRAME_SIZE - STACK_SPACE_SIZE;
+    std::deque<CallFrame> frames;
+    std::vector<const uint8_t*> begins;
     for (size_t i = 0; i < 6; ++i)
     {
-        const auto frame = enter();
+        const auto& frame = frames.emplace_back(ctx, memory_size);
         const auto odd = i % 2 != 0;
-        EXPECT_EQ(frame.memory_reservation,
+        EXPECT_EQ(frame.space.memory_reservation,
             (odd ? MIN_CALL_FRAME_SIZE : SEGMENT_SIZE) - STACK_SPACE_SIZE);
         if (odd)
         {
-            EXPECT_EQ(begin(frame), begin(frames.back()) + MIN_CALL_FRAME_SIZE);
+            EXPECT_EQ(frame.begin(), begins.back() + MIN_CALL_FRAME_SIZE);
         }
-        for (const auto& live : frames)
-            EXPECT_NE(begin(frame), begin(live));
-        suspend(frame, MIN_CALL_FRAME_SIZE - STACK_SPACE_SIZE);
-        frames.push_back(frame);
+        for (const auto* const live : begins)
+            EXPECT_NE(frame.begin(), live);
+        begins.push_back(frame.begin());
     }
 
     // Leave the call frames in the last two segments and enter them again.
-    for (size_t i = frames.size(); i-- > 2;)
-        ctx.leave_call_frame(frames[i]);
-    for (size_t i = 2; i < frames.size(); ++i)
-    {
-        const auto frame = enter();
-        EXPECT_EQ(begin(frame), begin(frames[i]));
-        suspend(frame, MIN_CALL_FRAME_SIZE - STACK_SPACE_SIZE);
-    }
-    for (size_t i = frames.size(); i-- > 0;)
-        ctx.leave_call_frame(frames[i]);
+    while (frames.size() > 2)
+        frames.pop_back();
+    for (size_t i = 2; i < begins.size(); ++i)
+        EXPECT_EQ(frames.emplace_back(ctx, memory_size).begin(), begins[i]);
+    while (!frames.empty())
+        frames.pop_back();
 }
 
 TEST_F(vm_context, max_nested_executions)
 {
     // The executions nested in one another have greater depths, so at most MAX_CALL_DEPTH + 1.
-    std::vector<CallFrameSpace> frames;
+    std::deque<CallFrame> frames;
     for (int i = 0; i <= MAX_CALL_DEPTH; ++i)
-    {
-        frames.push_back(enter());
-        suspend(frames.back(), 32);
-    }
+        frames.emplace_back(ctx, 32);
 
     // Leaving a call frame makes its caller the innermost one again.
-    for (; !frames.empty(); frames.pop_back())
+    while (!frames.empty())
     {
-        ctx.leave_call_frame(frames.back());
-        const auto again = enter();
-        EXPECT_EQ(begin(again), begin(frames.back()));
-        ctx.leave_call_frame(again);
+        const auto* const begin = frames.back().begin();
+        frames.pop_back();
+        EXPECT_EQ(CallFrame{ctx}.begin(), begin);
     }
 }

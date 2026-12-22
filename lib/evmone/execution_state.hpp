@@ -142,23 +142,40 @@ public:
     }
 };
 
-/// The EVM stack space and memory reservation of a call frame, which
-/// VMContext::enter_call_frame() lends until VMContext::leave_call_frame(), and the links to
-/// the VM context: the transaction context cache and the innermost memory.
-struct CallFrameSpace
+/// The call frame of an execution in the VM context: its EVM stack space and memory reservation,
+/// and the links to the VM context: the transaction context cache and the innermost memory.
+///
+/// Created by VMContext::enter_call_frame(). The destruction leaves the call frame, which must be
+/// the innermost one. The memory, with the output of the execution, stays valid until a call frame
+/// is entered or the memory of the caller grows.
+class CallFrameSpace
 {
+    /// The memory of the call frame this one is nested in, or the root memory.
+    const Memory* m_caller_memory = nullptr;
+
+public:
     uint256* stack_bottom = nullptr;
 
     /// The size of the memory reservation, which follows the STACK_LIMIT items of the stack space.
     size_t memory_reservation = 0;
-    std::optional<evmc_tx_context>* tx_context = nullptr;
-
-    /// The memory of the call frame this one is nested in, or the root memory.
-    const Memory* caller_memory = nullptr;
+    std::optional<evmc_tx_context>& tx_context;
 
     /// Where the execution state registers its memory as the innermost one. The VM context places
     /// the call frame of a nested execution after it.
-    const Memory** innermost_memory = nullptr;
+    const Memory*& innermost_memory;
+
+    CallFrameSpace(uint256* stack, size_t reservation, std::optional<evmc_tx_context>& tx,
+        const Memory*& innermost) noexcept
+      : m_caller_memory{innermost},
+        stack_bottom{stack},
+        memory_reservation{reservation},
+        tx_context{tx},
+        innermost_memory{innermost}
+    {}
+
+    CallFrameSpace(const CallFrameSpace&) = delete;
+    CallFrameSpace& operator=(const CallFrameSpace&) = delete;
+    ~CallFrameSpace() noexcept { innermost_memory = m_caller_memory; }
 
     /// Returns the beginning of the memory reservation.
     [[nodiscard]] uint8_t* memory_data() const noexcept
@@ -201,7 +218,7 @@ public:
 
     /// Creates the state for the execution of the message in the call frame's stack space and
     /// memory, with the transaction context cache. Registers the memory in the VM context, which
-    /// refers to it until VMContext::leave_call_frame().
+    /// refers to it until the call frame is left.
     ExecutionState(const CallFrameSpace& space, const evmc_message& message, Revision revision,
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
         bytes_view _code) noexcept
@@ -210,11 +227,11 @@ public:
         msg{&message},
         host{host_interface, host_ctx},
         rev{revision},
-        m_tx_context{space.tx_context},
+        m_tx_context{&space.tx_context},
         state_gas{{.left = message.state_gas}},
         stack_bottom{space.stack_bottom}
     {
-        *space.innermost_memory = &memory;
+        space.innermost_memory = &memory;
     }
 
     [[nodiscard]] bool in_static_mode() const { return (msg->flags & EVMC_STATIC) != 0; }

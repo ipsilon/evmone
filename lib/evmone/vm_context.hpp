@@ -74,8 +74,8 @@ public:
     VMContext& operator=(const VMContext&) = delete;
 
     /// Enters the call frame of the execution of the message, nested in the call frames entered
-    /// before, and lends its stack space and memory reservation until leave_call_frame(). Entering
-    /// the outermost call frame drops the cached transaction context.
+    /// before, and lends its stack space and memory reservation until the result is destroyed.
+    /// Entering the outermost call frame drops the cached transaction context.
     /// Requires msg.depth ≤ MAX_CALL_DEPTH, and the innermost execution waiting for a call.
     CallFrameSpace enter_call_frame(const evmc_message& msg) noexcept
     {
@@ -95,16 +95,8 @@ public:
         }
 
         // The stack items are not initialized: a stack slot is written before it is read.
-        return {reinterpret_cast<uint256*>(begin), size - STACK_SPACE_SIZE, &m_tx_context,
-            &caller_memory, &m_innermost_memory};
-    }
-
-    /// Leaves the innermost call frame, which enter_call_frame() lent. Its memory, with the output
-    /// of the execution, stays valid until a call frame is entered or the memory of the caller
-    /// grows.
-    void leave_call_frame(const CallFrameSpace& space) noexcept
-    {
-        m_innermost_memory = space.caller_memory;
+        return {reinterpret_cast<uint256*>(begin), size - STACK_SPACE_SIZE, m_tx_context,
+            m_innermost_memory};
     }
 };
 }  // namespace evmone
