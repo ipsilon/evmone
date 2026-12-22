@@ -119,6 +119,7 @@ public:
         if (!std::less{}(begin, m_data) && std::less{}(begin, m_data + m_reservation))
         {
             m_capacity = static_cast<size_t>(begin - m_data);
+            assert(m_size <= m_capacity);
             assert(return_data.size() <= m_reservation - m_capacity);
         }
     }
