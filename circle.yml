@@ -495,13 +495,13 @@ jobs:
       #     fixtures_suffix: _glamsterdam-devnet
       # - collect_coverage_clang:
       #     flags: eest-develop
-      #     ignore_filename_regex: lib/evmone/(advanced|cpu_check|eof|lru_cache|tracing|vm\.)|test/(experimental|unittests)
+      #     ignore_filename_regex: lib/evmone/(advanced|cpu_check|lru_cache|tracing)|test/(experimental|unittests)
       #     binaries: evmone
       - run_execution_spec_tests:
           release: tests@v21.0.3
       - collect_coverage_clang:
           flags: eest-stable
-          ignore_filename_regex: lib/evmone/(advanced|cpu_check|eof|lru_cache|tracing|vm\.)|test/(experimental|unittests)
+          ignore_filename_regex: lib/evmone/(advanced|cpu_check|lru_cache|tracing)|test/(experimental|unittests)
           binaries: evmone
 
   ethereum-tests:
