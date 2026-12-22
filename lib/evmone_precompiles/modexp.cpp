@@ -305,33 +305,43 @@ template <size_t P, size_t S, size_t E, size_t K>
 }
 
 /// Row I of the CIOS method on the W words of x[] and m[]: adds x[]⋅y[I] and then q[I]⋅m[] to the
-/// sum in a[I..I+W], with q[I] set to a[I]⋅m_inv, which makes the word I of the sum 0. That word is
-/// not stored, so the sum divided by 2⁶⁴ ends in a[I+1..I+W+1]. The top words a[I+W] on entry and
-/// a[I+W+1] on exit are at most 1. m_inv must be −m[0]⁻¹ mod 2⁶⁴.
-template <size_t W, size_t I, size_t R>
+/// sum in a[I..I+W], with q[I] set to a[I]⋅m_inv, which makes the word I of the sum 0, so the sum
+/// divided by 2⁶⁴ ends in a[I+1..I+W+1]. a[I] is unspecified on exit. The top words a[I+W] on entry
+/// and a[I+W+1] on exit are at most 1. m_inv must be −m[0]⁻¹ mod 2⁶⁴. SINGLE is as in low_chunk().
+template <size_t W, size_t I, bool SINGLE, size_t R>
 [[gnu::always_inline]] inline void low_chunk_row(std::array<uint64_t, W + R + 1>& a,
     std::array<uint64_t, R>& q, std::span<const uint64_t, W> x, std::span<const uint64_t, R> y,
     std::span<const uint64_t, W> m, uint64_t m_inv) noexcept
 {
-    const auto ar = std::span{a}.template subspan<I, W>();
-    const auto h = addmul(ar, x, y[I]);
-    q[I] = a[I] * m_inv;
-    // The low word of m[0]⋅q[I] + a[I] is 0, so it carries out exactly when a[I] != 0.
-    assert(m[0] * q[I] + a[I] == 0);
-    auto c = umul(m[0], q[I])[1] + uint64_t{a[I] != 0};
-    const auto am = std::span{a}.template subspan<I + 1, W - 1>();
-    c = addmul(am, m.template subspan<1>(), q[I], c);
-    // The top words of both products go in together with a[I+W], the carry of the row before.
     assert(a[I + W] <= 1);
-    bool carry = false;
-    std::tie(a[I + W], carry) = addc(h, c, a[I + W] != 0);
-    a[I + W + 1] = carry;
+    if constexpr (!SINGLE)
+    {
+        add_product<W, I>(a, x, y[I]);
+        q[I] = a[I] * m_inv;
+        add_product<W, I>(a, m, q[I]);
+        assert(a[I] == 0);
+    }
+    else
+    {
+        const auto ar = std::span{a}.template subspan<I, W>();
+        const auto h = addmul(ar, x, y[I]);
+        q[I] = a[I] * m_inv;
+        // The low word of m[0]⋅q[I] + a[I] is 0, so it carries out exactly when a[I] != 0.
+        assert(m[0] * q[I] + a[I] == 0);
+        auto c = umul(m[0], q[I])[1] + uint64_t{a[I] != 0};
+        const auto am = std::span{a}.template subspan<I + 1, W - 1>();
+        c = addmul(am, m.template subspan<1>(), q[I], c);
+        // The top words of both products go in together with a[I+W], the carry of the row before.
+        bool carry = false;
+        std::tie(a[I + W], carry) = addc(h, c, a[I + W] != 0);
+        a[I + W + 1] = carry;
+    }
 }
 
 /// The lowest chunk of a block of R rows, of W ≥ R words: computes q[], stores the words that are
 /// done to t[0..W-R-1] and the carry into the next chunk to c[]. With ADD_T it starts from the
-/// accumulator words t[].
-template <size_t W, size_t R, bool ADD_T>
+/// accumulator words t[]. SINGLE selects the code for a multiplication of a single chunk.
+template <size_t W, size_t R, bool ADD_T, bool SINGLE>
 [[gnu::always_inline]] inline void low_chunk(std::array<uint64_t, R + 1>& c,
     std::array<uint64_t, R>& q, std::span<uint64_t, W> t, std::span<const uint64_t, W> x,
     std::span<const uint64_t, R> y, std::span<const uint64_t, W> m, uint64_t m_inv) noexcept
@@ -340,7 +350,8 @@ template <size_t W, size_t R, bool ADD_T>
     std::array<uint64_t, W + R + 1> a{};
     if constexpr (ADD_T)
         copy(std::span{a}.template first<W>(), t);
-    unroll<R>([&] [[gnu::always_inline]] (auto i) { low_chunk_row<W, i>(a, q, x, y, m, m_inv); });
+    unroll<R>(
+        [&] [[gnu::always_inline]] (auto i) { low_chunk_row<W, i, SINGLE>(a, q, x, y, m, m_inv); });
     copy(t.template first<W - R>(), std::span{a}.template subspan<R, W - R>());
     copy(std::span{c}, std::span{a}.template subspan<W, R + 1>());
 }
@@ -394,7 +405,7 @@ template <size_t R, bool ADD_T, size_t T>
 {
     std::array<uint64_t, R + 1> c;  // NOLINT(*-member-init): set by low_chunk().
     std::array<uint64_t, R> q;      // NOLINT(*-member-init): set by low_chunk().
-    low_chunk<4, R, ADD_T>(c, q, t.first<4>(), x.first<4>(), y, m.first<4>(), m_inv);
+    low_chunk<4, R, ADD_T, false>(c, q, t.first<4>(), x.first<4>(), y, m.first<4>(), m_inv);
     const auto k = t.size() / 4;
     const auto last = T == 4 ? k - 1 : k;
     for (size_t j = 1; j < last; ++j)
@@ -437,7 +448,7 @@ template <size_t N>
 
     std::array<uint64_t, N + 1> c;  // NOLINT(*-member-init): set by low_chunk().
     std::array<uint64_t, N> q;      // NOLINT(*-member-init): set by low_chunk().
-    low_chunk<N, N, false>(c, q, r, x, y, m, m_inv);
+    low_chunk<N, N, false, true>(c, q, r, x, y, m, m_inv);
     const auto result = std::span{c}.template first<N>();
     assert(c[N] == 0 || less(result, m));
     // CIOS subtracts m from any result ≥ m, the AMM only from a result ≥ R.
