@@ -11,9 +11,7 @@ VMContext::VMContext() noexcept : m_root_memory{add_segment(), SEGMENT_SIZE} {}
 
 uint8_t* VMContext::add_segment() noexcept
 {
-    auto* const segment = new (std::nothrow) Segment;  // Not Segment{}, which zeroes the data.
-    abort_unless(segment != nullptr, "out of memory");
-    return m_segments.emplace_back(segment)->data;
+    return m_segments.emplace_back(std::make_unique_for_overwrite<Segment>())->data;
 }
 
 uint8_t* VMContext::use_next_segment() noexcept
