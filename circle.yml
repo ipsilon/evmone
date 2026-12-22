@@ -9,7 +9,6 @@ jobs:
     resource_class: m4pro.medium
     macos:
       xcode: 26.5
-    parallelism: 2
     steps:
       - checkout
       - when:
