@@ -22,4 +22,4 @@ for v in main main2 e3 pr; do
   for p in "${pads[@]}"; do $cxx -w -shared -o "$o/$v.$p.so" "$o/$v.$p.o" "$o/shim.o"; libs+=("$o/$v.$p.so"); done
   size "$o/$v.${pads[0]}.o" | tail -1
 done
-python3 -I report.py "$o/runner" "${ROUNDS:-25}" "${PROCS:-3}" "${libs[@]}"
+python3 -I sweep.py "$o/runner" "${libs[@]}"

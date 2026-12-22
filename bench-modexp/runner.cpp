@@ -48,6 +48,10 @@ Input make(const Case& c, std::mt19937_64& g)
 int main(int argc, char** argv)
 {
     if (argc < 5) { fprintf(stderr, "usage\n"); return 2; }
+    // Shift the stack of everything below by STACKPAD bytes.
+    const auto* sp = getenv("STACKPAD");
+    auto* volatile pad = static_cast<char*>(__builtin_alloca(sp != nullptr ? strtoul(sp, nullptr, 10) + 16 : 16));
+    pad[0] = 1;
     const int rounds = atoi(argv[1]);
     const auto seed = strtoull(argv[2], nullptr, 0);
     std::vector<Case> cases;

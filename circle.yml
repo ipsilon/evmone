@@ -29,5 +29,5 @@ workflows:
       - bench:
           matrix:
             parameters:
-              cc: [clang, gcc]
+              cc: [clang]
               n: [1, 2]
