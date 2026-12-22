@@ -56,7 +56,7 @@ constexpr void sqr(std::span<uint64_t> r, std::span<uint64_t> x) noexcept
     for (size_t i = 1; 2 * i < n; ++i)
     {
         // Restore x[i] and take its top bit out of the doubled number above it.
-        x[i] = (x[i] >> 1) | (x[i + 1] << 63);
+        x[i] = fshr(x[i + 1], x[i], 1);
         x[i + 1] &= ~uint64_t{1};
         addmul(r.subspan(2 * i), x.subspan(i, n - 2 * i), x[i]);
     }

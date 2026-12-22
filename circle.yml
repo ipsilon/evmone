@@ -27,6 +27,6 @@ workflows:
             parameters:
               n: [1, 2]
           name: sweep-<< matrix.n >>
-          variants: pr c3 shl fshr new
+          variants: fshr shl dn1 dnsc up upsc
           report: sweep.py
-          args: "256 7"
+          args: "512 7"
