@@ -28,6 +28,7 @@ set(PROJECT_VERSION 0.26.0)
 set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
 
 option(EVMONE_TOOLS "Build evmone tools" ${PROJECT_IS_TOP_LEVEL})
+option(EVMONE_TOOLING_LIBS "Build evmone::state without the evmone tools" OFF)
 
 string(REGEX MATCH "([0-9]+)\\.([0-9]+)" _ ${PROJECT_VERSION})
 set(PROJECT_VERSION_MAJOR ${CMAKE_MATCH_1})
@@ -157,10 +158,13 @@ set(include_dir ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 add_subdirectory(lib)
 
+if(EVMONE_TOOLS OR EVMONE_TOOLING_LIBS)
+    add_subdirectory(test/state)
+endif()
+
 if(EVMONE_TOOLS)
     hunter_add_package(nlohmann_json)
     find_package(nlohmann_json CONFIG REQUIRED)
-    add_subdirectory(test/state)
     add_subdirectory(test/utils)
     add_subdirectory(tools)
 endif()

@@ -88,7 +88,7 @@ To build the evmone EVMC module (shared library), test, and benchmark:
 Ethereum Precompiled Contracts (_precompiles_ for short) are implemented in two places:
 the core parts are in the `evmone_precompiles` library (`lib/evmone_precompiles`),
 and the dispatch is in the evmone state library (`test/state`),
-which is built with the evmone tools (`EVMONE_TOOLS`).
+which is built with the evmone tools (`EVMONE_TOOLS`) or without them (`EVMONE_TOOLING_LIBS`).
 Two CMake options switch a precompile to an external library instead:
 
 1. `EVMONE_PRECOMPILES_LIBSECP256K1=ON` uses [libsecp256k1] for `ecrecover`.
