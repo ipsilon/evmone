@@ -9,40 +9,29 @@ namespace evmone
 {
 VMContext::VMContext() noexcept
 {
-    const auto& segment = m_segments.emplace_back(SEGMENT_SIZE);
-    m_call_frames[0] = {segment.data(), segment.data() + segment.size()};
+    auto* const segment = add_segment();
+    m_call_frames[0] = {segment, segment + SEGMENT_SIZE};
 }
 
-std::pair<uint8_t*, size_t> VMContext::use_next_segment(int64_t gas) noexcept
+uint8_t* VMContext::add_segment() noexcept
 {
-    // The segment of the innermost call frame, where its memory reservation ends: every reservation
-    // ends at the end of its segment.
-    const auto* const reservation_end = m_innermost->reservation_end;
-    size_t segment = 0;
-    while (m_segments[segment].data() + m_segments[segment].size() != reservation_end)
+    auto* const segment = static_cast<uint8_t*>(
+        ::operator new[](SEGMENT_SIZE, std::align_val_t{CALL_FRAME_ALIGNMENT}, std::nothrow));
+    abort_unless(segment != nullptr, "out of memory");
+    return m_segments.emplace_back(segment).get();
+}
+
+uint8_t* VMContext::use_next_segment() noexcept
+{
+    size_t i = 0;
+    while (m_segments[i].get() + SEGMENT_SIZE != m_innermost->segment_end)
     {
-        ++segment;
-        assert(segment < m_segments.size());
+        ++i;
+        assert(i < m_segments.size());
     }
 
-    // The segments after it are free: use the next one if it is large enough for two such call
-    // frames.
-    ++segment;
-    [[maybe_unused]] const auto is_free = [this](const Segment& next) noexcept {
-        for (const auto* frame = m_call_frames.data(); frame <= m_innermost; ++frame)
-        {
-            if (frame->reservation_end == next.data() + next.size())
-                return false;
-        }
-        return true;
-    };
-    assert(segment == m_segments.size() || is_free(m_segments[segment]));
-    const auto size = call_frame_fits(SEGMENT_SIZE / 2, gas) ? SEGMENT_SIZE : LARGE_SEGMENT_SIZE;
-    if (segment == m_segments.size())
-        m_segments.emplace_back(size);
-    else if (m_segments[segment].size() < size)
-        m_segments[segment] = Segment{size};
-    return {m_segments[segment].data(), m_segments[segment].size()};
+    ++i;
+    return i < m_segments.size() ? m_segments[i].get() : add_segment();
 }
 
 VMContextPtr create_vm_context() noexcept

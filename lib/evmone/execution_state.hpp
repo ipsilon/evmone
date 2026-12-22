@@ -21,18 +21,13 @@ using evmc::bytes_view;
 using intx::uint256;
 
 
-/// The largest EVM memory of an execution the implementation can handle: 64 MiB.
-/// The memory expansion to it costs over 8e9 gas.
-constexpr size_t INTERNAL_MAX_MEMORY_SIZE = size_t{64} << 20;
-
 /// The alignment of the call frames: of the EVM stack spaces and memories.
 constexpr size_t CALL_FRAME_ALIGNMENT = 32;
 
 /// The EVM memory, a view of the reservation the VM context lends for it, and the return data.
 ///
-/// The reservation holds the largest memory and return data the execution can pay for together,
-/// each up to INTERNAL_MAX_MEMORY_SIZE, so the memory never moves. The return data may lie in the
-/// reservation, after the memory: the growth over it first moves it to the end of the reservation.
+/// The memory never moves. The return data may lie in the reservation, after the memory: the
+/// growth over it first moves it to the end of the reservation.
 class Memory
 {
     /// The memory data, aligned to CALL_FRAME_ALIGNMENT.
@@ -42,8 +37,8 @@ class Memory
 
     size_t m_size = 0;
 
-    /// The size the memory grows to without moving the return data: the reservation, up to
-    /// INTERNAL_MAX_MEMORY_SIZE, or less, up to the return data in it.
+    /// The size the memory grows to without moving the return data: the reservation, or less,
+    /// up to the return data in it.
     size_t m_capacity = 0;
 
     /// The size of the reservation.
@@ -52,12 +47,6 @@ class Memory
     /// The output of the last call or create. It stays valid until the next call (evmc_call_fn):
     /// calls and creates clear it before they call the host.
     bytes_view m_return_data;
-
-    /// Returns the capacity with no return data in the reservation.
-    [[nodiscard]] size_t max_capacity() const noexcept
-    {
-        return std::min(m_reservation, INTERNAL_MAX_MEMORY_SIZE);
-    }
 
     /// Returns the pointer to the data at the offset, a multiple of CALL_FRAME_ALIGNMENT, so
     /// aligned as the data.
@@ -77,21 +66,18 @@ class Memory
 
     /// grow() past the capacity. Out of line, so that the growths within the capacity pay nothing
     /// for moving the return data.
-    [[gnu::noinline]] void grow_capacity(size_t new_size) noexcept
+    [[gnu::noinline]] void grow_capacity(uint64_t new_size) noexcept
     {
-        abort_unless(new_size <= INTERNAL_MAX_MEMORY_SIZE, "EVM memory above 64 MiB");
-
-        if (m_capacity < max_capacity())
+        if (m_capacity < m_reservation)
         {
-            // The return data is in the way. At the end of the reservation, the memory the gas
-            // pays for doesn't reach it.
+            // The return data is in the way.
             auto* const return_data = &m_data[m_reservation - m_return_data.size()];
             std::memmove(return_data, m_return_data.data(), m_return_data.size());
             m_return_data = {return_data, m_return_data.size()};
-            m_capacity = std::min(m_reservation - m_return_data.size(), INTERNAL_MAX_MEMORY_SIZE);
+            m_capacity = m_reservation - m_return_data.size();
         }
-        assert(new_size <= m_capacity);
-        grow_within_capacity(new_size);
+        abort_unless(new_size <= m_capacity, "EVM memory too large");
+        grow_within_capacity(static_cast<size_t>(new_size));
     }
 
 public:
@@ -101,9 +87,7 @@ public:
     /// Creates the empty memory in the reservation at @p data of @p reservation bytes, a multiple
     /// of 32, aligned to CALL_FRAME_ALIGNMENT.
     Memory(uint8_t* data, size_t reservation) noexcept
-      : m_data{data},
-        m_capacity{std::min(reservation, INTERNAL_MAX_MEMORY_SIZE)},
-        m_reservation{reservation}
+      : m_data{data}, m_capacity{reservation}, m_reservation{reservation}
     {
         assert(reinterpret_cast<uintptr_t>(data) % CALL_FRAME_ALIGNMENT == 0);
         assert(reservation % 32 == 0);
@@ -125,7 +109,7 @@ public:
     void set_return_data(bytes_view return_data) noexcept
     {
         m_return_data = return_data;
-        m_capacity = max_capacity();
+        m_capacity = m_reservation;
         if (!return_data.empty())
         {
             // The offset of the return data wraps around if the return data is before the memory.
@@ -136,10 +120,11 @@ public:
     }
 
     /// Grows the memory to the given size. The extent is filled with zeros.
-    /// Aborts the process if the size exceeds INTERNAL_MAX_MEMORY_SIZE.
+    /// Aborts the process if it doesn't fit in the reservation together with the return data there.
     ///
     /// @param new_size  New memory size. Must be larger than the current size and multiple of 32.
-    void grow(size_t new_size) noexcept
+    // The size is 64-bit to not wrap around with 32-bit size_t.
+    void grow(uint64_t new_size) noexcept
     {
         // Restriction for future changes. EVM always has memory size as multiple of 32 bytes.
         INTX_REQUIRE(new_size % 32 == 0);
@@ -150,7 +135,7 @@ public:
         if (new_size > m_capacity) [[unlikely]]
             grow_capacity(new_size);
         else
-            grow_within_capacity(new_size);
+            grow_within_capacity(static_cast<size_t>(new_size));
     }
 };
 
@@ -240,11 +225,8 @@ public:
 /// halt consumes all gas (only a success or revert keeps it), the gas refund counts only on
 /// success, and the output is the memory range recorded in the state. The output is not copied:
 /// it stays valid until another execution with the VM context starts.
-/// Requires @p gas_left + state.state_gas.spilled ≤ state.msg->gas.
 inline evmc_result make_execution_result(ExecutionState& state, int64_t gas_left) noexcept
 {
-    assert(gas_left + state.state_gas.spilled <= state.msg->gas);
-
     if (state.rev >= Revision::AMSTERDAM && state.status != EVMC_SUCCESS)
     {
         // Unsuccessful frame doesn't commit any state changes, roll-back all state-gas costs.

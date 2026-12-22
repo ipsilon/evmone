@@ -402,8 +402,7 @@ struct evmc_result
      * The amount of gas left after the execution.
      *
      * If evmc_result::status_code is neither ::EVMC_SUCCESS nor ::EVMC_REVERT
-     * the value MUST be 0. Otherwise, together with evmc_state_gas::spilled, it MUST NOT
-     * exceed ::evmc_message::gas.
+     * the value MUST be 0.
      */
     int64_t gas_left;
 
