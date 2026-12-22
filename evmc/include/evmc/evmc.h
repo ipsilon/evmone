@@ -787,7 +787,8 @@ typedef enum evmc_access_status (*evmc_access_storage_fn)(struct evmc_host_conte
  * @param context  The pointer to the Host execution context.
  * @param msg      The call parameters.
  * @return         The result of the call. Its output MUST stay valid until the next call
- *                 with the same @p context.
+ *                 with the same @p context, except when it is the output of an execution nested
+ *                 in the VM context of the caller: the VM keeps this output valid for itself.
  */
 typedef struct evmc_result (*evmc_call_fn)(struct evmc_host_context* context,
                                            const struct evmc_message* msg);
