@@ -765,7 +765,7 @@ jobs:
     executor: linux-base
     steps:
       - install_cmake:
-          version: 3.25.3
+          version: 3.28.6
       - build
       - test
 
