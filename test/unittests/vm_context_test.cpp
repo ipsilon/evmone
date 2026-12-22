@@ -16,17 +16,18 @@ constexpr int64_t memory_cost(int64_t n) noexcept
     return 3 * n + n * n / 512;
 }
 
-/// The call frame of an execution, which waits for a call with memory_size bytes of memory.
+/// An execution, which waits for a call with memory_size bytes of memory, in its call frame.
 struct CallFrame
 {
-    CallFrameSpace space;
-    Memory memory{space.memory_data(), space.memory_reservation};
+    static constexpr evmc_message MSG{};
 
-    explicit CallFrame(VMContext& ctx, size_t memory_size = 0) : space{ctx.enter_call_frame({})}
+    CallFrameSpace space;
+    ExecutionState state{space, MSG, {}, evmc::Host::get_interface(), nullptr, {}};
+
+    explicit CallFrame(VMContext& ctx, size_t memory_size = 0) : space{ctx.enter_call_frame(MSG)}
     {
         if (memory_size != 0)
-            memory.grow(memory_size);
-        space.innermost_memory = &memory;
+            state.memory.grow(memory_size);
     }
 
     [[nodiscard]] const uint8_t* begin() const noexcept

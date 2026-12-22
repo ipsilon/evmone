@@ -54,7 +54,7 @@ class Memory
     [[nodiscard, gnu::returns_nonnull]] uint8_t* aligned_at(size_t offset) noexcept
     {
         assert(offset % CALL_FRAME_ALIGNMENT == 0);
-        assert(offset < m_reservation);
+        assert(offset < m_capacity);
         return std::assume_aligned<CALL_FRAME_ALIGNMENT>(&m_data[offset]);
     }
 
@@ -154,28 +154,37 @@ class CallFrameSpace
     const Memory& m_caller_memory;
 
 public:
-    uint256* stack_bottom = nullptr;
+    uint256* const stack_bottom;
 
     /// The size of the memory reservation, which follows the STACK_LIMIT items of the stack space.
-    size_t memory_reservation = 0;
+    const size_t memory_reservation;
     std::optional<evmc_tx_context>& tx_context;
 
-    /// Where the execution state registers its memory as the innermost one. The VM context places
-    /// the call frame of a nested execution after it.
-    const Memory*& innermost_memory;
+private:
+    /// The VM context's pointer to the innermost memory.
+    const Memory*& m_innermost_memory;
 
+public:
     CallFrameSpace(uint256* stack, size_t reservation, std::optional<evmc_tx_context>& tx,
         const Memory*& innermost) noexcept
       : m_caller_memory{*innermost},
         stack_bottom{stack},
         memory_reservation{reservation},
         tx_context{tx},
-        innermost_memory{innermost}
+        m_innermost_memory{innermost}
     {}
 
     CallFrameSpace(const CallFrameSpace&) = delete;
     CallFrameSpace& operator=(const CallFrameSpace&) = delete;
-    ~CallFrameSpace() noexcept { innermost_memory = &m_caller_memory; }
+    ~CallFrameSpace() noexcept { m_innermost_memory = &m_caller_memory; }
+
+    /// Registers the memory created in the reservation as the innermost one until the call frame
+    /// is left: the VM context places the call frame of a nested execution after it.
+    void register_memory(const Memory& memory) const noexcept
+    {
+        assert(m_innermost_memory == &m_caller_memory);
+        m_innermost_memory = &memory;
+    }
 
     /// Returns the beginning of the memory reservation.
     [[nodiscard]] uint8_t* memory_data() const noexcept
@@ -231,7 +240,7 @@ public:
         state_gas{{.left = message.state_gas}},
         stack_bottom{space.stack_bottom}
     {
-        space.innermost_memory = &memory;
+        space.register_memory(memory);
     }
 
     [[nodiscard]] bool in_static_mode() const { return (msg->flags & EVMC_STATIC) != 0; }
