@@ -638,14 +638,11 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     assert(less(result, mod));
 }
 
-/// Trims the multi-word number x[] to k bits.
-void mask_pow2(std::span<uint64_t> x, unsigned k) noexcept
+/// Returns the mask of the bits of a k-bit number in its top word.
+constexpr uint64_t top_word_mask(unsigned k) noexcept
 {
     assert(k != 0);
-    assert(x.size() == (k + 63) / 64);
-    // This implementation assumes the x.size() matches the k so we always mask the top word.
-    // For k % 64 == 0, we don't mask anything.
-    x.back() &= ~uint64_t{0} >> (-k % 64);
+    return ~uint64_t{0} >> (-k % 64);  // All bits for k % 64 == 0.
 }
 
 /// Computes r[] = base[]^exp % 2^k.
@@ -718,7 +715,7 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
         }
     }
 
-    mask_pow2(r_k, k);
+    r_k.back() &= top_word_mask(k);
 
     // r_k may point to scratch. Copy back to the result buffer if needed.
     if (r_k.data() != r.data())
@@ -746,7 +743,7 @@ void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
     {
         auto y = (r_pow2[i] - r[i]) * mod_odd_inv;
         if (i == pow2_size - 1)
-            y &= ~uint64_t{0} >> (-k % 64);
+            y &= top_word_mask(k);
 
         const auto hi = addmul(r.subspan(i, odd_size), mod_odd, y);
         assert(i == pow2_size - 1 || r[i] == r_pow2[i]);
