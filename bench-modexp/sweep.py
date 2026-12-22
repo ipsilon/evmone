@@ -1,15 +1,16 @@
 import collections, os, statistics as st, subprocess, sys
-run, libs = sys.argv[1], sys.argv[2:]
-cases = "16:0:17:s,17:0:17:s,24:0:17:s,32:0:17:s,32:0:2:d,33:0:17:s,48:0:2:d,4:0:33:r"
+# Sweeps the stack offset for the squarings modulo a power of two.
+run, libs = sys.argv[1], sys.argv[4:]
+cases = "2:126:256:q,4:254:256:q,6:382:256:q,8:510:256:q,16:1022:128:q,32:2046:64:q,64:4032:64:r"
 name = lambda l: os.path.basename(l).split(".")[0]
 names = list(dict.fromkeys(map(name, libs))); d = collections.defaultdict(list)
-for pad in range(0, 16384, 256):
-    r = subprocess.run([run, "7", "1", cases, *libs], capture_output=True, text=True, env=dict(os.environ, STACKPAD=str(pad)))
+for pad in range(0, 8192, int(sys.argv[2])):
+    r = subprocess.run([run, sys.argv[3], "1", cases, *libs], capture_output=True, text=True, env=dict(os.environ, STACKPAD=str(pad)))
     if r.returncode: sys.exit(r.stderr)
     for l in r.stdout.splitlines():
         c, lib, med, lo = l.split(","); d[c, name(lib)].append(float(med))
-print("stack offset sweep, 64 offsets x 2 code offsets: ns min / median / mean / max, share of samples > 1.1 min")
+print("stack offset sweep: ns min / q1 / median / q3 / max")
 for c in cases.split(","):
     for n in names:
-        v = d[c, n]; m = min(v)
-        print(f"sweep {c:10s} {n:6s} {m:9.0f} {st.median(v):9.0f} {st.mean(v):9.0f} {max(v):9.0f} {sum(x > 1.1 * m for x in v) / len(v):6.2f}")
+        v = sorted(d[c, n]); q = st.quantiles(v, n=4)
+        print(f"sweep {c:14s} {n:6s} {v[0]:9.0f} {q[0]:9.0f} {q[1]:9.0f} {q[2]:9.0f} {v[-1]:9.0f}  n={len(v)}")

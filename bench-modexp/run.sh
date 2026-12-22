@@ -10,7 +10,7 @@ o=${OUT:-out}/$name; mkdir -p "$o"
 c++ -O2 -std=c++20 -o "$o/runner" runner.cpp ${LDL:-}
 FL=(-w -std=c++23 -O3 -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-stack-protector -I../include -Iinc "$@")
 libs=()
-for v in main main2 pr new; do
+for v in $VARIANTS; do
   src=v/$v; pads=(0 8); [ $v = main2 ] && src=v/main && pads=(4 12)
   for p in "${pads[@]}"; do
     # Shift the code by p nops.
@@ -22,4 +22,4 @@ for v in main main2 pr new; do
   for p in "${pads[@]}"; do $cxx -w -shared -o "$o/$v.$p.so" "$o/$v.$p.o" "$o/shim.o"; libs+=("$o/$v.$p.so"); done
   size "$o/$v.${pads[0]}.o" | tail -1
 done
-python3 -I report.py "$o/runner" 15 3 "${libs[@]}"
+python3 -I ${REPORT:-report.py} "$o/runner" ${N:-15 3} "${libs[@]}"

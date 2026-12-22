@@ -4,24 +4,20 @@ version: 2.1
 jobs:
   bench:
     parameters:
-      cc:
-        type: string
       n:
         type: integer
+      variants:
+        type: string
+      report:
+        type: string
+      args:
+        type: string
     resource_class: m4pro.medium
     macos:
       xcode: 26.5
     steps:
       - checkout
-      - when:
-          condition: {equal: [gcc, << parameters.cc >>]}
-          steps:
-            - run: HOMEBREW_NO_AUTO_UPDATE=1 brew install gcc || true
-            - run: bench-modexp/run.sh gcc "$(ls "$(brew --prefix)"/bin/g++-[0-9]* | tail -1)"
-      - when:
-          condition: {equal: [clang, << parameters.cc >>]}
-          steps:
-            - run: bench-modexp/run.sh apple-clang c++
+      - run: VARIANTS="<< parameters.variants >>" REPORT=<< parameters.report >> N="<< parameters.args >>" bench-modexp/run.sh apple-clang c++
 
 workflows:
   bench:
@@ -29,5 +25,14 @@ workflows:
       - bench:
           matrix:
             parameters:
-              cc: [clang]
               n: [1, 2]
+          name: kernel-<< matrix.n >>
+          variants: main main2 k2 k3
+          report: report.py
+          args: "15 3"
+      - bench:
+          name: sweep
+          n: 0
+          variants: main pr new
+          report: sweep.py
+          args: "256 7"

@@ -268,8 +268,8 @@ public:
 // chunks of 4 words: a chunk adds the products of all the block's rows to a window of words,
 // stores the words that are done and passes the others as the carry into the next chunk. The
 // window is a std::array indexed by constants, which the compilers can keep in registers. The
-// lowest chunk computes the block's q[]. In the other chunks q[] is known, so their rows go over
-// the words of x[] and m[] instead. For T = n mod 4, or 4 if that is 0, the first block takes T
+// lowest chunk computes the block's q[]. In the other chunks q[] is known, so their rows can also
+// go over the words of x[] and m[]. For T = n mod 4, or 4 if that is 0, the first block takes T
 // rows and the last chunk of every block T words. The accumulator is r[] and a top word of at most
 // 1. For n ≤ 4 the whole multiplication is a single chunk of a single block.
 
@@ -375,19 +375,30 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
     std::span<uint64_t, W + R> out, std::span<const uint64_t, W> x, std::span<const uint64_t, R> y,
     std::span<const uint64_t, W> m, const std::array<uint64_t, R>& q, uint64_t& top) noexcept
 {
-    // Row i multiplies y[] and q[] by the words i of x[] and m[], so each of those words is used in
-    // a single row and takes no register or stack slot in the other rows.
+    // All of q[] is known here, so with SWAP the rows go over the words of x[] and m[] instead and
+    // multiply y[] and q[]. The longer rows take fewer carries. For W = R the swap uses each word
+    // of x[] and m[] in a single row, so it takes no register or stack slot in the other rows.
+    constexpr auto SWAP = W <= R;
+    constexpr auto N = SWAP ? W : R;      // The number of rows, row i completes the word i.
     constexpr auto E = LAST ? W + R : W;  // The number of words to store.
     std::array<uint64_t, W + R + 1> a{};
     copy(std::span{a}.template first<R + 1>(), std::span{c});
     if constexpr (ADD_T)
         add_at<0, W, R>(a, out.template subspan<R, W>(), LAST ? top : 0);
-    unroll<W>([&] [[gnu::always_inline]] (auto i) {
-        add_product<R, i>(a, y, x[i]);
-        add_product<R, i>(a, std::span{q}, m[i]);
+    unroll<N>([&] [[gnu::always_inline]] (auto i) {
+        if constexpr (SWAP)
+        {
+            add_product<R, i>(a, y, x[i]);
+            add_product<R, i>(a, std::span{q}, m[i]);
+        }
+        else
+        {
+            add_product<W, i>(a, x, y[i]);
+            add_product<W, i>(a, m, q[i]);
+        }
         out[i] = a[i];
     });
-    copy(out.template subspan<W, E - W>(), std::span{a}.template subspan<W, E - W>());
+    copy(out.template subspan<N, E - N>(), std::span{a}.template subspan<N, E - N>());
     if constexpr (LAST)
         top = a[W + R];
     else
