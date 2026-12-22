@@ -773,7 +773,9 @@ jobs:
     executor: linux-gcc-latest
     environment:
       BUILD_TYPE: Release
-      QEMU_CPU: core2duo  # The lowest 64-bit CPU I could find, but qemu64 should be good too.
+      QEMU_CPU: Haswell-noTSX  # Has BMI2 but not ADX.
+      # By default, blst uses ADX if the build machine has it.
+      CMAKE_OPTIONS: -DCMAKE_TEST_LAUNCHER=qemu-x86_64 -DCMAKE_C_FLAGS=-D__BLST_PORTABLE__
     steps:
       - build
       - run:
@@ -782,22 +784,16 @@ jobs:
       - run:
           name: "Check evmone-cli"
           working_directory: ~/build
+          environment:
+            QEMU_CPU: &min-cpu core2duo  # The lowest 64-bit CPU I could find, but qemu64 should be good too.
           command: (! qemu-x86_64 bin/evmone --trace run 6000 2>&1) | grep "CPU does not support"
       - run:
           name: "Check unittests"
           working_directory: ~/build
-          command: (! qemu-x86_64 bin/evmone-unittests 2>&1) | grep "CPU does not support"
-      - download_execution_spec_tests:
-          release: tests@v21.0.3
-          formats: state_tests
-      - run:
-          name: "Execution spec tests of modexp without ADX"
-          working_directory: ~/build
           environment:
-            QEMU_CPU: Haswell-noTSX  # Has BMI2 but not ADX.
-          command: >
-            qemu-x86_64 bin/evmone test
-            $(find ~/spec-tests/fixtures/state_tests -type d -name '*modexp*' -prune)
+            QEMU_CPU: *min-cpu
+          command: (! qemu-x86_64 bin/evmone-unittests 2>&1) | grep "CPU does not support"
+      - test
 
   riscv32:
     executor: linux-gcc-latest
