@@ -10,7 +10,7 @@ o=${OUT:-out}/$name; mkdir -p "$o"
 c++ -O2 -std=c++20 -o "$o/runner" runner.cpp ${LDL:-}
 FL=(-w -std=c++23 -O3 -DNDEBUG -fPIC -fvisibility=hidden -fvisibility-inlines-hidden -fno-stack-protector -I../include -Iinc "$@")
 libs=()
-for v in main main2 k1 k2 k4 k5; do
+for v in main main2 e3 pr; do
   src=v/$v; pads=(0 8); [ $v = main2 ] && src=v/main && pads=(4 12)
   for p in "${pads[@]}"; do
     # Shift the code by p nops.

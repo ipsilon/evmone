@@ -37,10 +37,12 @@ Input make(const Case& c, std::mt19937_64& g)
     for (auto& x : in.b) x = static_cast<uint8_t>(g());
     const auto nb = static_cast<size_t>((c.bits + 7) / 8);
     in.e.resize(nb);
-    for (auto& x : in.e) x = c.kind == 'r' ? static_cast<uint8_t>(g()) : c.kind == 'd' ? 0xff : 0;
+    for (auto& x : in.e) x = c.kind == 'r' ? static_cast<uint8_t>(g()) : (c.kind == 'd' || c.kind == 'A') ? 0xff : 0;
     const int top = (c.bits - 1) % 8;
     in.e[0] = static_cast<uint8_t>((in.e[0] & ((1 << (top + 1)) - 1)) | (1 << top));
     if (c.kind == 's') in.e[nb - 1] |= 1;
+    if (c.kind == 'q') { in.b.back() |= 1; for (auto& x : in.e) x = static_cast<uint8_t>(g()); in.e[0] |= 0x80; }
+    if (c.kind == 'A') { for (auto& x : in.b) x = 0xff; for (auto& x : in.m) if (x != 0 && &x != &in.m[0]) x = 0xff; }
     return in;
 }
 int main(int argc, char** argv)
