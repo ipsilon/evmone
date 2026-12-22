@@ -722,13 +722,15 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
 
 /// Combines the results modulo mod_odd[] and modulo 2^k into the one modulo mod_odd⋅2^k with
 /// the Chinese remainder theorem. On entry r[] holds the result modulo mod_odd[] extended with
-/// zeros to the size of mod_odd⋅2^k, on exit the combined one. r_pow2[] is the result modulo 2^k.
+/// zeros, on exit the combined one. r_pow2[] is the result modulo 2^k. The size of r[] must be at
+/// least the sum of the sizes of mod_odd[] and r_pow2[].
 void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
     std::span<const uint64_t> mod_odd, unsigned k) noexcept
 {
     const auto odd_size = mod_odd.size();
     const auto pow2_size = r_pow2.size();
     assert(pow2_size == (k + 63) / 64);
+    assert(r.size() >= odd_size + pow2_size);
 
     // Add mod_odd⋅y to r in place, for the y < 2^k that makes the sum ≡ r_pow2 (mod 2^k).
     // As in the Montgomery reduction, the word y[i] is the one that makes the word i of the sum
@@ -744,10 +746,8 @@ void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
         const auto hi = addmul(r.subspan(i, odd_size), mod_odd, y);
         assert(i == pow2_size - 1 || r[i] == r_pow2[i]);
 
-        // The sum was less than mod_odd⋅2^(64i), and in the end it is less than mod_odd⋅2^k.
-        assert(i + odd_size != r.size() ? r[i + odd_size] == 0 : hi == 0);
-        if (i + odd_size != r.size())
-            r[i + odd_size] = hi;
+        assert(r[i + odd_size] == 0);  // The sum was less than mod_odd⋅2^(64i).
+        r[i + odd_size] = hi;
     }
 }
 
@@ -763,11 +763,11 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
 
     // Bump allocator for all working memory (values + scratch).
     // Stack buffer covers inputs up to the EIP-7823 limit (1024 bytes).
-    // Capacity: values[b+2m] + op scratch[(MAX_PRECOMPUTED+3)m+3b+2] + CRT[1]
-    //           = 4b + (MAX_PRECOMPUTED+5)m + 3 words.
+    // Capacity: values[b+2m+1] + op scratch[(MAX_PRECOMPUTED+3)m+3b+2] + CRT[1]
+    //           = 4b + (MAX_PRECOMPUTED+5)m + 4 words.
     // The worst case is an even modulus with 1 trailing zero bit (odd_size=m, pow2_size=1).
     static constexpr size_t MAX_SIZE = 1024 / sizeof(uint64_t);  // EIP-7823
-    static constexpr size_t STACK_CAPACITY = 4 * MAX_SIZE + (5 + MAX_PRECOMPUTED) * MAX_SIZE + 3;
+    static constexpr size_t STACK_CAPACITY = 4 * MAX_SIZE + (5 + MAX_PRECOMPUTED) * MAX_SIZE + 4;
     alignas(uint64_t) std::byte stack_buf[STACK_CAPACITY * sizeof(uint64_t)];
     std::pmr::monotonic_buffer_resource pool{stack_buf, sizeof(stack_buf)};
     std::pmr::polymorphic_allocator<uint64_t> alloc{&pool};
@@ -779,7 +779,8 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
         load_mod({alloc.allocate(declared_mod_size), declared_mod_size}, mod_bytes);
     INTX_REQUIRE(!mod_odd.empty());  // Modulus of zero must be handled outside.
     // Result sized to actual mod value, not declared byte length. store() zero-fills leading bytes.
-    const auto result = std::span{alloc.allocate(mod_size), mod_size};
+    // The spare top word is for the carry in combine() and is 0 in the end.
+    const auto result = std::span{alloc.allocate(mod_size + 1), mod_size + 1};
     std::ranges::fill(result, uint64_t{0});
 
     if (exp.empty())  // Exponent is 0:
@@ -832,6 +833,7 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
             combine(result, result_pow2, mod_odd, mod_tz);
     }
 
-    store(std::span{output, mod_bytes.size()}, result);
+    assert(result.back() == 0);
+    store(std::span{output, mod_bytes.size()}, result.first(mod_size));
 }
 }  // namespace evmone::crypto
