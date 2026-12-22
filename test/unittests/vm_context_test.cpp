@@ -99,6 +99,8 @@ TEST_F(vm_context, many_segments)
         {
             EXPECT_EQ(begin(frame), begin(frames.back()) + MIN_CALL_FRAME_SIZE);
         }
+        for (const auto& live : frames)
+            EXPECT_NE(begin(frame), begin(live));
         suspend(frame, MIN_CALL_FRAME_SIZE - STACK_SPACE_SIZE);
         frames.push_back(frame);
     }

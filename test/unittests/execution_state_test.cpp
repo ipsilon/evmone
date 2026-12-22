@@ -4,6 +4,7 @@
 
 #include <evmone/execution_state.hpp>
 #include <gtest/gtest.h>
+#include <csignal>
 
 TEST(execution_state, memory_view)
 {
@@ -50,4 +51,19 @@ TEST(execution_state, memory_growth_moves_return_data)
 
     memory.set_return_data({});
     EXPECT_EQ(memory.capacity(), 128);
+}
+
+TEST(execution_state, memory_growth_no_room_for_return_data)
+{
+    // The memory alone fits in the reservation, but not together with the return data.
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[128]{};
+    evmone::Memory memory{data, sizeof(data)};
+    memory.set_return_data({&data[64], 32});
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            memory.grow(128);
+        },
+        "evmone: EVM memory too large");
 }
