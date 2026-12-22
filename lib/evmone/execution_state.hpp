@@ -71,9 +71,10 @@ class Memory
     {
         if (m_capacity < m_reservation)
         {
-            auto* const return_data = &m_data[m_reservation - m_return_data.size()];
+            m_capacity = m_reservation - m_return_data.size();
+            auto* const return_data = &m_data[m_capacity];
             std::memmove(return_data, m_return_data.data(), m_return_data.size());
-            set_return_data({return_data, m_return_data.size()});
+            m_return_data = {return_data, m_return_data.size()};
         }
         abort_unless(new_size <= m_capacity, "EVM memory too large");
         grow_within_capacity(new_size);
@@ -142,7 +143,8 @@ public:
 };
 
 /// The EVM stack space and memory reservation of a call frame, which
-/// VMContext::enter_call_frame() lends, and the transaction context cache.
+/// VMContext::enter_call_frame() lends until VMContext::leave_call_frame(), and the links to
+/// the VM context: the transaction context cache and the innermost memory.
 struct CallFrameSpace
 {
     uint256* stack_bottom = nullptr;
