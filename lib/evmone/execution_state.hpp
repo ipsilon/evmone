@@ -4,6 +4,7 @@
 #pragma once
 
 #include "bitset_span.hpp"
+#include "constants.hpp"
 #include "fatal_error.hpp"
 #include "state_gas.hpp"
 #include <evmc/evmc.hpp>
@@ -22,7 +23,7 @@ using intx::uint256;
 
 
 /// The alignment of the call frames: of the EVM stack spaces and memories.
-constexpr size_t CALL_FRAME_ALIGNMENT = sizeof(uint256);
+constexpr auto CALL_FRAME_ALIGNMENT = sizeof(uint256);
 
 /// The EVM memory, a view of the reservation the VM context lends for it, and the return data.
 ///
@@ -111,13 +112,13 @@ public:
     {
         m_return_data = return_data;
         m_capacity = m_reservation;
-        if (!return_data.empty())
+
+        // The return data may be in another allocation: std::less orders also such pointers.
+        const auto* const begin = return_data.data();
+        if (!std::less{}(begin, m_data) && std::less{}(begin, m_data + m_reservation))
         {
-            // The offset of the return data wraps around if the return data is before the memory.
-            const auto offset = reinterpret_cast<uintptr_t>(return_data.data()) -
-                                reinterpret_cast<uintptr_t>(m_data);
-            assert(offset >= m_reservation || return_data.size() <= m_reservation - offset);
-            m_capacity = std::min(m_capacity, size_t{offset});
+            m_capacity = static_cast<size_t>(begin - m_data);
+            assert(return_data.size() <= m_reservation - m_capacity);
         }
     }
 
@@ -127,14 +128,13 @@ public:
     /// @param new_size  New memory size. Must be larger than the current size and multiple of 32.
     void grow(uint64_t new_size) noexcept
     {
-        // The size is 64-bit to not wrap around with 32-bit size_t.
-
         // Restriction for future changes. EVM always has memory size as multiple of 32 bytes.
         INTX_REQUIRE(new_size % 32 == 0);
 
         // Allow only growing memory. Include hint for optimizing compiler.
         INTX_REQUIRE(new_size > m_size);
 
+        // Checked in 64 bits: with 32-bit size_t, the size of 2^32 bytes would wrap around to 0.
         if (new_size > m_capacity) [[unlikely]]
             grow_capacity(new_size);
         else
@@ -147,13 +147,20 @@ public:
 struct CallFrameSpace
 {
     uint256* stack_bottom = nullptr;
-    uint8_t* memory_data = nullptr;
+
+    /// The size of the memory reservation, which follows the STACK_LIMIT items of the stack space.
     size_t memory_reservation = 0;
     std::optional<evmc_tx_context>* tx_context = nullptr;
 
     /// Where the execution state registers its memory. The VM context places the call frame of
     /// a nested execution after it.
     const Memory** memory_slot = nullptr;
+
+    /// Returns the beginning of the memory reservation.
+    [[nodiscard]] uint8_t* memory_data() const noexcept
+    {
+        return reinterpret_cast<uint8_t*>(stack_bottom + STACK_LIMIT);
+    }
 };
 
 /// Generic execution state for generic instructions implementations.
@@ -195,7 +202,7 @@ public:
         const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
         bytes_view _code) noexcept
       : code{_code},
-        memory{space.memory_data, space.memory_reservation},
+        memory{space.memory_data(), space.memory_reservation},
         msg{&message},
         host{host_interface, host_ctx},
         rev{revision},

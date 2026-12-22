@@ -9,16 +9,16 @@
 namespace evmone
 {
 /// The size of the EVM stack space of a call frame.
-constexpr size_t STACK_SPACE_SIZE = STACK_LIMIT * sizeof(uint256);
+constexpr auto STACK_SPACE_SIZE = STACK_LIMIT * sizeof(uint256);
 
 /// The least size of a call frame: of its stack space, and its EVM memory and return data together.
 /// An execution with up to 2^28 gas can't pay for more.
 // TODO: Consider 8 MiB, i.e. segments of 16 MiB. The execution-specs tests pass with it, but the
 // safe gas limit lowers to 2^26 (about 67M).
-constexpr size_t MIN_CALL_FRAME_SIZE = size_t{16} << 20;
+constexpr auto MIN_CALL_FRAME_SIZE = 16 * 1024 * 1024;
 
 /// The size of a segment: two call frames of MIN_CALL_FRAME_SIZE.
-constexpr size_t SEGMENT_SIZE = 2 * MIN_CALL_FRAME_SIZE;
+constexpr auto SEGMENT_SIZE = 2 * MIN_CALL_FRAME_SIZE;
 
 /// The VM context: the resources reused by executions, the segments of memory for the EVM stacks
 /// and memories of their call frames, which it lends to the execution states.
@@ -101,8 +101,8 @@ public:
 
         ++m_num_call_frames;
         // The stack items are not initialized: a stack slot is written before it is read.
-        return {reinterpret_cast<uint256*>(begin), begin + STACK_SPACE_SIZE,
-            size - STACK_SPACE_SIZE, &m_tx_context, &m_memories[m_num_call_frames]};
+        return {reinterpret_cast<uint256*>(begin), size - STACK_SPACE_SIZE, &m_tx_context,
+            &m_memories[m_num_call_frames]};
     }
 
     /// Leaves the innermost call frame. Its memory, with the output of the execution, stays valid

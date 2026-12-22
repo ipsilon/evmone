@@ -34,7 +34,7 @@ protected:
     void suspend(const CallFrameSpace& frame, size_t memory_size)
     {
         auto& memory = *memories.emplace_back(
-            std::make_unique<Memory>(frame.memory_data, frame.memory_reservation));
+            std::make_unique<Memory>(frame.memory_data(), frame.memory_reservation));
         if (memory_size != 0)
             memory.grow(memory_size);
         *frame.memory_slot = &memory;
@@ -54,7 +54,7 @@ TEST_F(vm_context, call_frame_size_gas)
 TEST_F(vm_context, first_call_frame)
 {
     const auto frame = enter();
-    EXPECT_EQ(frame.memory_data, begin(frame) + STACK_SPACE_SIZE);
+    EXPECT_EQ(frame.memory_data(), begin(frame) + STACK_SPACE_SIZE);
     EXPECT_EQ(frame.memory_reservation, SEGMENT_SIZE - STACK_SPACE_SIZE);
     ctx.leave_call_frame();
 
@@ -73,7 +73,7 @@ TEST_F(vm_context, nested_call_frame)
     {
         suspend(caller, size);
         const auto callee = enter();
-        EXPECT_EQ(begin(callee), caller.memory_data + size);
+        EXPECT_EQ(begin(callee), caller.memory_data() + size);
         EXPECT_EQ(callee.memory_reservation, caller.memory_reservation - size - STACK_SPACE_SIZE);
         ctx.leave_call_frame();
     }
@@ -81,7 +81,7 @@ TEST_F(vm_context, nested_call_frame)
     // Otherwise, it starts the next segment, which is kept.
     suspend(caller, max_size + 32);
     const auto next = enter();
-    EXPECT_NE(begin(next), caller.memory_data + max_size + 32);
+    EXPECT_NE(begin(next), caller.memory_data() + max_size + 32);
     EXPECT_EQ(next.memory_reservation, SEGMENT_SIZE - STACK_SPACE_SIZE);
     ctx.leave_call_frame();
 
