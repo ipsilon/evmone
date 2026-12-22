@@ -25,6 +25,8 @@ include(Hunter/init)
 project(evmone LANGUAGES CXX C)
 set(PROJECT_VERSION 0.26.0)
 
+set(CMAKE_CXX_SCAN_FOR_MODULES OFF)
+
 option(EVMONE_TOOLS "Build evmone tools" ${PROJECT_IS_TOP_LEVEL})
 
 string(REGEX MATCH "([0-9]+)\\.([0-9]+)" _ ${PROJECT_VERSION})
