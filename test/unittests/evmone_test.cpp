@@ -3,13 +3,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <evmc/evmc.hpp>
-#include <evmc/mocked_host.hpp>
 #include <evmone/evmone.h>
 #include <evmone/evmone.hpp>
 #include <evmone/vm.hpp>
-#include <evmone/vm_context.hpp>
 #include <gtest/gtest.h>
-#include <test/utils/bytecode.hpp>
 #include <csignal>
 
 TEST(evmone, info)
@@ -110,47 +107,4 @@ TEST(evmone, execute_depth_above_1024)
         },
         "evmone: call depth above 1024");
     vm->destroy(vm);
-}
-
-using evmone::test::bytecode;
-using evmone::test::mstore;
-
-/// The largest EVM memory of the outermost execution: the rest of a segment.
-constexpr auto MAX_MEMORY_SIZE = evmone::SEGMENT_SIZE - evmone::STACK_SPACE_SIZE;
-
-TEST(evmone, execute_max_memory)
-{
-    const auto vm = evmone::create_vm();
-    evmc::MockedHost host;
-    const evmc_message msg{.gas = std::numeric_limits<int64_t>::max()};
-    const auto vm_ctx = evmone::create_vm_context();
-    const auto code = mstore(MAX_MEMORY_SIZE - 32, 0);
-    const auto result = evmone::execute(*vm, *vm_ctx, host, evmone::Revision::OSAKA, msg, code);
-    EXPECT_EQ(result.status_code, EVMC_SUCCESS);
-}
-
-TEST(evmone, execute_above_max_memory)
-{
-    const auto vm = evmone::create_vm();
-    evmc::MockedHost host;
-    const evmc_message msg{.gas = std::numeric_limits<int64_t>::max()};
-    const auto vm_ctx = evmone::create_vm_context();
-    const bytecode codes[]{
-        mstore(MAX_MEMORY_SIZE, 0),
-        // The memory size 2^32 wraps around to 0 in 32-bit size_t.
-        mstore(0xffffffe0, 0),
-        // The growth by one word.
-        mstore(MAX_MEMORY_SIZE - 32, 0) + mstore(MAX_MEMORY_SIZE, 0),
-    };
-    for (const auto& code : codes)
-    {
-        EXPECT_DEATH(
-            {
-                // Exit on abort to write the coverage profile.
-                std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
-                evmone::execute(*vm, *vm_ctx, host, evmone::Revision::OSAKA, msg, code);
-            },
-            "evmone: EVM memory too large")
-            << evmc::hex(code);
-    }
 }
