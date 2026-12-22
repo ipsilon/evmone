@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <evmc/hex.hpp>
+#include <evmone_precompiles/modexp.hpp>
 #include <gtest/gtest.h>
 #include <intx/intx.hpp>
 #include <test/state/precompiles_internal.hpp>
 #include <test/utils/utils.hpp>
+#include <memory_resource>
 #ifdef EVMONE_PRECOMPILES_GMP
 #include <test/state/precompiles_gmp.hpp>
 #endif
@@ -139,8 +141,7 @@ TEST_P(expmod, inputs)
         {"0100", "01", "07", "04"},  // large base, small odd mod
         {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "01", "0006", "0003"},
         {"02", "05", "060000000000000000", "000000000000000020"},
-        // Even modulus with large base: odd part (3) has fewer significant words than the
-        // result buffer. Regression test for zeroing trailing words in modexp_odd().
+        // Base and even modulus with leading zeros: 2^3 mod 6, encoded as 16 bytes.
         {"00000000000000000000000000000002", "03", "00000000000000000000000000000006",
             "00000000000000000000000000000002"},
         {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "02",
@@ -278,8 +279,7 @@ TEST_P(expmod, inputs)
         // Small base with multi-word power-of-two modulus (pow2 path: base shorter than mod).
         {"03", "07", "00000000000000000100000000000000000000000000000000",
             "0000000000000000000000000000000000000000000000088b"},
-        // Small base with multi-word even modulus (even path: trimmed mod shorter than w).
-        // 3^3 mod 12, where 12 is encoded as 16 bytes.
+        // Even modulus with leading zeros: 3^3 mod 12, where 12 is encoded as 16 bytes.
         {"03", "03", "0000000000000000000000000000000c", "00000000000000000000000000000003"},
         // Even modulus with leading zeros: 3^3 mod 12, where 12 is encoded as 32 bytes.
         // CRT product size (odd_size + pow2_size = 2) < declared_mod_size (4 words).
@@ -412,12 +412,13 @@ TEST_P(expmod, large_inputs)
     expect_last_byte(run({0x02}, {0x01}, make_val(1024, 0x01)), 2);     // power-of-two
     expect_last_byte(run({0x02}, {0x01}, make_val(1024, 0x80, 2)), 2);  // even (1-bit tz)
 
-    // 1025-byte inputs (exceeds EIP-7823, exercises heap fallback for native impl).
+    // 1025-byte inputs (over the EIP-7823 limit).
     expect_last_byte(run({0x02}, {0x01}, make_val(1025, 0x80, 1)), 2);  // odd
     expect_last_byte(run({0x02}, {0x01}, make_val(1025, 0x01)), 2);     // power-of-two
     expect_last_byte(run({0x02}, {0x01}, make_val(1025, 0x80, 2)), 2);  // even (1-bit tz)
 
     // Large base AND even modulus (both 1025 bytes, CRT path with large base).
+    // The evmone implementation needs a heap allocation.
     // base < mod, so base^1 mod M = base.
     EXPECT_EQ(run(make_val(1025, 0x40, 0x03), {0x01}, make_val(1025, 0x80, 2)),
         make_val(1025, 0x40, 0x03));
@@ -492,6 +493,21 @@ TEST_P(expmod, saturated_words)
             }
         }
     }
+}
+
+TEST(expmod, no_heap_allocation)
+{
+    // The working memory for inputs up to the EIP-7823 limit fits the stack buffer.
+    // The modulus with 1 trailing zero bit needs the most of it.
+    const auto base = make_val(1024, 0x80, 1);
+    const auto mod = make_val(1024, 0x80, 2);
+    evmc::bytes result(mod.size(), 0xfe);
+
+    // A heap allocation throws in the noexcept modexp(), which terminates the test.
+    auto* const heap = std::pmr::set_default_resource(std::pmr::null_memory_resource());
+    evmone::crypto::modexp(base, evmc::bytes{0x01}, mod, result.data());
+    std::pmr::set_default_resource(heap);
+    EXPECT_EQ(result, base);
 }
 
 TEST(expmod, analysis_oog)
@@ -575,8 +591,7 @@ TEST(expmod, incomplete_inputs)
 
 TEST(expmod, huge_inputs_analysis)
 {
-    // Tests expmod_analyze for inputs with huge moduli that exceed the native modexp
-    // implementation's size limit. These are near the gas limit boundary:
+    // Tests expmod_analyze for inputs with huge moduli. These are near the gas limit boundary:
     // the max mod_len for a given exp magnitude that still fits within GAS_LIMIT.
     //
     // Must be pre-Osaka: EIP-7823 (Osaka) caps mod_len at 1024 bytes, so inputs with
