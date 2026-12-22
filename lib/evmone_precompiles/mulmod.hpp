@@ -21,12 +21,12 @@ constexpr bool less(std::span<const uint64_t> x, std::span<const uint64_t> y) no
     return std::ranges::lexicographical_compare(std::views::reverse(x), std::views::reverse(y));
 }
 
-/// Subtracts y from x: x[] -= y[]. The result is truncated to the size of x.
+/// Subtracts y from x of the same size: x[] -= y[]. The final borrow is discarded.
 template <size_t N>
 constexpr void sub(
     std::span<uint64_t, N> x, std::type_identity_t<std::span<const uint64_t, N>> y) noexcept
 {
-    assert(x.size() >= y.size());
+    assert(x.size() == y.size());
 
     bool borrow = false;
     if constexpr (N != std::dynamic_extent)
@@ -36,10 +36,8 @@ constexpr void sub(
     }
     else
     {
-        for (size_t i = 0; i < y.size(); ++i)
+        for (size_t i = 0; i != x.size(); ++i)
             std::tie(x[i], borrow) = subc(x[i], y[i], borrow);
-        for (size_t i = y.size(); borrow && i < x.size(); ++i)
-            std::tie(x[i], borrow) = subc(x[i], uint64_t{0}, borrow);
     }
 }
 
