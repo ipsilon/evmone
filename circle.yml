@@ -26,13 +26,7 @@ workflows:
           matrix:
             parameters:
               n: [1, 2]
-          name: kernel-<< matrix.n >>
-          variants: main main2 k2 k3
-          report: report.py
-          args: "15 3"
-      - bench:
-          name: sweep
-          n: 0
-          variants: main pr new
+          name: sweep-<< matrix.n >>
+          variants: pr c3 shl fshr new
           report: sweep.py
           args: "256 7"
