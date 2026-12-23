@@ -248,6 +248,7 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
         gas_left -= execution_cost;
         if (gas_left < 0 || !state_gas.charge(gas_left, state_cost))
             return evmc::Result{EVMC_FAILURE, {.left = msg.state_gas}};
+        m_code_deposit_gas += execution_cost + state_cost;
     }
     else
     {
@@ -260,6 +261,7 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
                        evmc::Result{EVMC_SUCCESS, result.gas_left, result.gas_refund} :
                        evmc::Result{EVMC_FAILURE, {.left = msg.state_gas}};
         }
+        m_code_deposit_gas += cost;
     }
 
     if (!code.empty())
