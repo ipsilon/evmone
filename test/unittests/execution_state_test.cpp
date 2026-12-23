@@ -53,6 +53,17 @@ TEST(execution_state, memory_growth_moves_return_data)
     EXPECT_EQ(memory.capacity(), 128);
 }
 
+TEST(execution_state, memory_empty_return_data)
+{
+    // The host may return the empty output with any pointer, e.g. of the call input in the memory.
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[128];
+    evmone::Memory memory{data, sizeof(data)};
+    memory.grow(32);
+    memory.set_return_data({&data[0], 0});
+    EXPECT_TRUE(memory.return_data().empty());
+    EXPECT_EQ(memory.capacity(), 128);
+}
+
 TEST(execution_state, memory_growth_no_room_for_return_data)
 {
     // The memory alone fits in the reservation, but not together with the return data.

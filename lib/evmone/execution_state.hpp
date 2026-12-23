@@ -108,11 +108,13 @@ public:
 
     [[nodiscard]] bytes_view return_data() const noexcept { return m_return_data; }
 
-    /// Sets the return data, which may lie in the reservation, after the memory.
+    /// Sets the return data. If not empty, it may lie in the reservation, after the memory.
     void set_return_data(bytes_view return_data) noexcept
     {
         m_return_data = return_data;
         m_capacity = m_reservation;
+        if (return_data.empty())  // The pointer may be anything.
+            return;
 
         // The return data may be in another allocation: std::less orders also such pointers.
         const auto* const begin = return_data.data();
