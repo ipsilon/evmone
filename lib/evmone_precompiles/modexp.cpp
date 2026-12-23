@@ -15,46 +15,51 @@ namespace evmone::crypto
 {
 namespace
 {
-/// Adds y to x: x[] += y[]. The result is truncated to the size of x. Returns the carry bit.
-constexpr bool add(std::span<uint64_t> x, std::span<const uint64_t> y) noexcept
+/// Checks if two word arrays do not overlap.
+[[maybe_unused]] constexpr bool disjoint(
+    std::span<const uint64_t> x, std::span<const uint64_t> y) noexcept
 {
-    assert(x.size() >= y.size());
-
-    bool carry = false;
-    for (size_t i = 0; i < y.size(); ++i)
-        std::tie(x[i], carry) = addc(x[i], y[i], carry);
-    for (size_t i = y.size(); carry && i < x.size(); ++i)
-        std::tie(x[i], carry) = addc(x[i], uint64_t{0}, carry);
-    return carry;
+    return x.data() + x.size() <= y.data() || y.data() + y.size() <= x.data();
 }
 
-/// Computes multiplication of x times y and truncates the result to the size of r:
-/// r[] = x[] * y[].
+/// Computes multiplication of x times y and truncates the result to the size of r and x:
+/// r[] = x[] * y[]. r[] must not overlap x[] or y[].
 constexpr void mul(
     std::span<uint64_t> r, std::span<const uint64_t> x, std::span<const uint64_t> y) noexcept
 {
-    INTX_REQUIRE(!x.empty());
     INTX_REQUIRE(!y.empty());
-    INTX_REQUIRE(r.size() >= std::max(x.size(), y.size()));
-    INTX_REQUIRE(r.size() <= x.size() + y.size());  // No tail zeroing: r may truncate, not exceed.
-
-    // Ensure y is the shorter one to simplify the implementation and to have shorter outer loop.
-    if (x.size() < y.size())
-        std::swap(x, y);
+    INTX_REQUIRE(x.size() == r.size());
+    INTX_REQUIRE(y.size() <= r.size());
+    assert(disjoint(r, x) && disjoint(r, y));
 
     // First iteration: use mul (not addmul) since r is uninitialized.
-    const auto hi0 = crypto::mul(r.first(x.size()), x, y[0]);
-    if (r.size() > x.size())
-        r[x.size()] = hi0;
+    crypto::mul(r, x, y[0]);
+    for (size_t i = 1; i != y.size(); ++i)
+        addmul(r.subspan(i), x.first(r.size() - i), y[i]);
+}
 
-    // Growing phase: each iteration produces a new high word at r[j + x.size()].
-    const auto hi_iters = std::min(y.size(), r.size() - x.size());
-    for (size_t j = 1; j < hi_iters; ++j)
-        r[j + x.size()] = addmul(r.subspan(j, x.size()), x, y[j]);
+/// Computes the square of x and truncates the result to the size of r and x: r[] = x[]².
+/// x[] is clobbered. r[] and x[] must not overlap.
+constexpr void sqr(std::span<uint64_t> r, std::span<uint64_t> x) noexcept
+{
+    const auto n = r.size();
+    INTX_REQUIRE(n != 0);
+    INTX_REQUIRE(x.size() == n);
+    assert(disjoint(r, x));
 
-    // Truncating phase: product is wider than r, discard high words.
-    for (size_t j = std::max(hi_iters, size_t{1}); j < y.size(); ++j)
-        addmul(r.subspan(j), x.first(r.size() - j), y[j]);
+    // Row i adds x[i]⋅x[j] and x[j]⋅x[i] for all j > i at once as x[i]⋅2x[j], so it multiplies
+    // x[i] by x[i..] with the number above x[i] doubled. The doubling is done in place.
+    const auto high = x.subspan(1);
+    shl(high, std::span<const uint64_t>{high}, 1);
+
+    crypto::mul(r, x, x[0]);
+    for (size_t i = 1; 2 * i < n; ++i)
+    {
+        // Restore x[i] and take its top bit out of the doubled number above it.
+        x[i] = fshr(x[i + 1], x[i], 1);
+        x[i + 1] &= ~uint64_t{1};
+        addmul(r.subspan(2 * i), x.subspan(i, n - 2 * i), x[i]);
+    }
 }
 
 /// Trims a little-endian word array to significant words.
@@ -457,10 +462,7 @@ void mul_amm(std::span<uint64_t> r, std::span<const uint64_t> x, std::span<const
     assert(n > 4);
     assert(x.size() == n && y.size() == n && mod.size() == n);
     assert(mod[0] * mod_inv + 1 == 0);  // Negative mod inverse identity.
-    [[maybe_unused]] const auto disjoint = [r](std::span<const uint64_t> s) noexcept {
-        return r.data() + r.size() <= s.data() || s.data() + s.size() <= r.data();
-    };
-    assert(disjoint(x) && disjoint(y) && disjoint(mod));
+    assert(disjoint(r, x) && disjoint(r, y) && disjoint(r, mod));
 
     switch (n % 4)
     {
@@ -631,14 +633,11 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     assert(less(result, mod));
 }
 
-/// Trims the multi-word number x[] to k bits.
-void mask_pow2(std::span<uint64_t> x, unsigned k) noexcept
+/// Returns the mask of the bits of a k-bit number in its top word.
+constexpr uint64_t top_word_mask(unsigned k) noexcept
 {
     assert(k != 0);
-    assert(x.size() == (k + 63) / 64);
-    // This implementation assumes the x.size() matches the k so we always mask the top word.
-    // For k % 64 == 0, we don't mask anything.
-    x.back() &= ~uint64_t{0} >> (-k % 64);
+    return ~uint64_t{0} >> (-k % 64);  // All bits for k % 64 == 0.
 }
 
 /// Computes r[] = base[]^exp % 2^k.
@@ -701,7 +700,7 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
 
     for (auto i = num_bits - 1; i != 0; --i)
     {
-        mul(tmp, r_k, r_k);
+        sqr(tmp, r_k);  // The clobbered r_k is overwritten next.
         std::swap(r_k, tmp);
 
         if (exp[i - 1])
@@ -711,43 +710,43 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
         }
     }
 
-    mask_pow2(r_k, k);
+    r_k.back() &= top_word_mask(k);
 
     // r_k may point to scratch. Copy back to the result buffer if needed.
     if (r_k.data() != r.data())
         std::ranges::copy(r_k, r.begin());
 }
 
-/// Computes modular inversion of the multi-word number x[] modulo 2^(r.size() * 64).
-/// Scratch space required: 2 * r.size() words.
-void modinv_pow2(
-    std::span<uint64_t> r, std::span<const uint64_t> x, std::span<uint64_t> scratch) noexcept
+/// Combines the results modulo mod_odd[] and modulo 2^k into the one modulo mod_odd⋅2^k with
+/// the Chinese remainder theorem. On entry r[] holds the result modulo mod_odd[] extended with
+/// zeros, on exit the combined one. r_pow2[] is the result modulo 2^k. The size of r[] must be at
+/// least the sum of the sizes of mod_odd[] and r_pow2[].
+void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
+    std::span<const uint64_t> mod_odd, unsigned k) noexcept
 {
-    INTX_REQUIRE(!x.empty() && (x[0] & 1) != 0);  // x must be odd.
-    INTX_REQUIRE(!r.empty());
-    assert(scratch.size() >= 2 * r.size());
+    const auto odd_size = mod_odd.size();
+    const auto pow2_size = r_pow2.size();
+    assert(pow2_size == (k + 63) / 64);
+    assert(r.size() >= odd_size + pow2_size);
 
-    r[0] = crypto::modinv_pow2(x[0]);              // Good start: 64 correct bits.
-    std::ranges::fill(r.subspan(1), uint64_t{0});  // Zero the rest for correct final subtraction.
-
-    // Newton-Raphson iteration for modular inverse: inv' = inv * (2 - x * inv).
-    // Rearranged as: inv' = 2 * inv - x * inv^2, which avoids the (2 - x) negation helper
-    // and computes the result directly into r (no copy needed).
-    // Each iteration doubles the number of correct bits. See modinv_pow2().
-    for (size_t i = 1; i < r.size(); i *= 2)
+    // Add mod_odd⋅y to r in place, for the y < 2^k that makes the sum ≡ r_pow2 (mod 2^k).
+    // As in the Montgomery reduction, the word y[i] is the one that makes the word i of the sum
+    // right, and the words of y above it do not change that word. So only the inverse of
+    // the lowest word of mod_odd is needed.
+    const auto mod_odd_inv = modinv_pow2(mod_odd[0]);
+    for (size_t i = 0; i != pow2_size; ++i)
     {
-        // We have i-word correct inverse in r[0..i). Double the precision to n = min(2i, r.size()).
-        const auto n = std::min(i * 2, r.size());
-        assert(n > i);
-        const auto t1 = scratch.subspan(0, n);
-        const auto t2 = scratch.subspan(n, n);
+        auto y = (r_pow2[i] - r[i]) * mod_odd_inv;
+        if (i == pow2_size - 1)
+            y &= top_word_mask(k);
 
-        const auto inv = r.first(i);
-        mul(t1, inv, inv);                            // t1 = inv^2
-        mul(t2, t1, x.first(std::min(n, x.size())));  // t2 = inv^2 * x, x clamped to n words.
-        r[i] = uint64_t{add(inv, inv)};               // r[0..i+1) = 2 * inv, carry into r[i]
-        sub(r.first(n), t2);                          // r[0..n) = 2 * inv - x * inv^2
+        const auto hi = addmul(r.subspan(i, odd_size), mod_odd, y);
+        assert(i == pow2_size - 1 || r[i] == r_pow2[i]);
+
+        assert(r[i + odd_size] == 0);  // The sum was less than mod_odd⋅2^(64i).
+        r[i + odd_size] = hi;
     }
+    assert((r[pow2_size - 1] & top_word_mask(k)) == r_pow2.back());
 }
 
 }  // namespace
@@ -762,11 +761,11 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
 
     // Bump allocator for all working memory (values + scratch).
     // Stack buffer covers inputs up to the EIP-7823 limit (1024 bytes).
-    // Capacity: values[b+2m] + op scratch[(MAX_PRECOMPUTED+3)m+3b+2] + CRT[m+2]
-    //           = 4b + (MAX_PRECOMPUTED+6)m + 4 words.
+    // Capacity: values[b+2m+1] + op scratch[(MAX_PRECOMPUTED+3)m+3b+2] + CRT[1]
+    //           = 4b + (MAX_PRECOMPUTED+5)m + 4 words.
     // The worst case is an even modulus with 1 trailing zero bit (odd_size=m, pow2_size=1).
     static constexpr size_t MAX_SIZE = 1024 / sizeof(uint64_t);  // EIP-7823
-    static constexpr size_t STACK_CAPACITY = 4 * MAX_SIZE + (6 + MAX_PRECOMPUTED) * MAX_SIZE + 4;
+    static constexpr size_t STACK_CAPACITY = 4 * MAX_SIZE + (5 + MAX_PRECOMPUTED) * MAX_SIZE + 4;
     alignas(uint64_t) std::byte stack_buf[STACK_CAPACITY * sizeof(uint64_t)];
     std::pmr::monotonic_buffer_resource pool{stack_buf, sizeof(stack_buf)};
     std::pmr::polymorphic_allocator<uint64_t> alloc{&pool};
@@ -778,7 +777,8 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
         load_mod({alloc.allocate(declared_mod_size), declared_mod_size}, mod_bytes);
     INTX_REQUIRE(!mod_odd.empty());  // Modulus of zero must be handled outside.
     // Result sized to actual mod value, not declared byte length. store() zero-fills leading bytes.
-    const auto result = std::span{alloc.allocate(mod_size), mod_size};
+    // The spare top word is for the carry in combine() and is 0 in the end.
+    const auto result = std::span{alloc.allocate(mod_size + 1), mod_size + 1};
     std::ranges::fill(result, uint64_t{0});
 
     if (exp.empty())  // Exponent is 0:
@@ -806,43 +806,25 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
         const auto odd_size = mod_odd.size();
         const size_t pow2_size = (mod_tz + 63) / 64;
 
-        // Combining results via CRT is needed when both parts are non-trivial.
-        const auto need_crt = !pow2_is_trivial && !odd_is_trivial;
-
         // Allocate operation scratch (dead after each call, reused sequentially).
         const size_t odd_scratch =
             !odd_is_trivial ? (MAX_PRECOMPUTED + 3) * odd_size + 3 * base.size() + 2 : 0;
-        const size_t pow2_scratch = !pow2_is_trivial ? pow2_size : 0;
-        const size_t inv_scratch = need_crt ? 2 * pow2_size : 0;
-        const size_t op_scratch_size = std::max({odd_scratch, pow2_scratch, inv_scratch});
+        const size_t op_scratch_size = std::max(odd_scratch, pow2_size);
         const auto op_scratch = std::span{alloc.allocate(op_scratch_size), op_scratch_size};
 
-        // Place the odd result directly in the result buffer if the CRT is not needed.
-        const auto result_odd =
-            need_crt ? std::span{alloc.allocate(odd_size), odd_size} : result.first(odd_size);
-        // Always place the power-of-two result in the result buffer.
-        const auto result_pow2 = result.first(pow2_size);
-
+        // The result modulo 1 is 0, already in the result buffer.
         if (!odd_is_trivial) [[likely]]
-            modexp_odd(result_odd, base, exp, mod_odd, op_scratch);
+            modexp_odd(result.first(odd_size), base, exp, mod_odd, op_scratch);
 
         if (!pow2_is_trivial)
-            modexp_pow2(result_pow2, base, exp, mod_tz, op_scratch);
-
-        if (need_crt)
         {
-            const auto mod_odd_inv = std::span{alloc.allocate(pow2_size), pow2_size};
-            const auto y = std::span{alloc.allocate(pow2_size), pow2_size};
-
-            modinv_pow2(mod_odd_inv, mod_odd, op_scratch);
-            sub(result_pow2, result_odd.first(std::min(odd_size, pow2_size)));
-            mul(y, result_pow2, mod_odd_inv);
-            mask_pow2(y, mod_tz);
-            mul(result, mod_odd, y);
-            add(result, result_odd);
+            const auto result_pow2 = std::span{alloc.allocate(pow2_size), pow2_size};
+            modexp_pow2(result_pow2, base, exp, mod_tz, op_scratch);
+            combine(result, result_pow2, mod_odd, mod_tz);
         }
     }
 
-    store(std::span{output, mod_bytes.size()}, result);
+    assert(result.back() == 0);
+    store(std::span{output, mod_bytes.size()}, result.first(mod_size));
 }
 }  // namespace evmone::crypto
