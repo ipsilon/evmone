@@ -244,25 +244,123 @@ public:
 // window is a std::array indexed by constants, which the compilers can keep in registers. The
 // lowest chunk computes the block's q[]. For T = n mod 4, or 4 if that is 0, the first block
 // takes T rows and the last chunk of every block T words. The accumulator is r[] and a top word
-// of at most 1. For n ≤ 4 the whole multiplication is a single chunk of a single block.
+// of at most 1. For n ≤ 4 the whole multiplication is a single chunk of a single block. With ADX
+// the kernels add the products with add_product_adx().
+
+/// Adds the product of the W-word number s[] and the word y to a[P..P+W+1], where the sum must fit,
+/// with the BMI2 and ADX instructions, which the CPU must have. Only for x86-64.
+/// Uses two carry chains for W > 1, see E. Ozturk, J. Guilford, V. Gopal, W. Feghali, "New
+/// Instructions Supporting Large Integer Arithmetic on Intel Architecture Processors", Intel, 2012.
+template <size_t W, size_t P, size_t K>
+void add_product_adx(
+    std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept;
+
+#if !defined(_MSC_VER) && defined(__x86_64__)
+/// Whether the CPU has the BMI2 and ADX instructions of add_product_adx().
+const bool cpu_has_adx = [] noexcept {
+    // This is needed on macOS because of the bug: https://bugs.llvm.org/show_bug.cgi?id=48459.
+    __builtin_cpu_init();
+    return __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("adx");
+}();
+
+// NOLINTBEGIN(portability-no-assembler,misc-const-correctness): asm outputs are modifications.
+// clang-format off
+
+/// Adds the word at byte offset off of s times rdx to the accumulator: the low half to dl on CF,
+/// the high half to dh on OF.
+#define MULX_ADD(off, dl, dh)                   \
+    "mulxq " #off "(%[s]), %[lo], %[hi]\n\t" \
+    "adcxq %[lo], %[" #dl "]\n\t"             \
+    "adoxq %[hi], %[" #dh "]\n\t"
+
+/// Adds the word at byte offset off of s times rdx as MULX_ADD() and the pending CF carry to the
+/// high half before it is added. The register z holds zero.
+#define MULX_ADD_LAST(off, dl, dh)              \
+    "mulxq " #off "(%[s]), %[lo], %[hi]\n\t" \
+    "adcxq %[lo], %[" #dl "]\n\t"             \
+    "adcxq %[z], %[hi]\n\t"                   \
+    "adoxq %[hi], %[" #dh "]\n\t"
+
+template <size_t W, size_t P, size_t K>
+[[gnu::always_inline]] inline void add_product_adx(
+    std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept
+{
+    static_assert(W >= 1 && W <= 4);
+    // The low halves of the products are added on CF (ADCX), the high halves on OF (ADOX). The high
+    // half of a product is at most 2⁶⁴ − 2, so the last one absorbs the pending CF carry before it
+    // is added on OF. A single product needs only the CF chain.
+    //
+    // With several products, all outputs are early clobbers (&): all but the top two words are
+    // written before the last read of s and rdx, and marking those two as well measured faster
+    // with GCC 16. A single product reads s and rdx only in its first instruction.
+    uint64_t lo = 0;
+    uint64_t hi = 0;
+    uint64_t z = 0;
+    [[maybe_unused]] const auto top = a[P + W + 1];
+    // The words of s[] as a memory input, because the asm reads them through a register.
+    const auto& s_words = *reinterpret_cast<const uint64_t(*)[W]>(s.data());
+    if constexpr (W == 1)
+        asm("mulxq (%[s]), %[lo], %[hi]\n\t"
+            "addq %[lo], %[a0]\n\tadcq %[hi], %[a1]\n\tadcq $0, %[a2]"
+            : [a0] "+r"(a[P]), [a1] "+r"(a[P + 1]), [a2] "+r"(a[P + 2]), [lo] "=r"(lo),
+              [hi] "=r"(hi)
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
+            : "cc");
+    else if constexpr (W == 2)
+        asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1)
+            MULX_ADD_LAST(8, a1, a2) "adoxq %[z], %[a3]"
+            : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
+              [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
+            : "cc");
+    else if constexpr (W == 3)
+        asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2)
+            MULX_ADD_LAST(16, a2, a3) "adoxq %[z], %[a4]"
+            : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
+              [a4] "+&r"(a[P + 4]), [lo] "=&r"(lo), [hi] "=&r"(hi), [z] "=&r"(z)
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
+            : "cc");
+    else
+        asm("xorl %k[z], %k[z]\n\t" MULX_ADD(0, a0, a1) MULX_ADD(8, a1, a2) MULX_ADD(16, a2, a3)
+            MULX_ADD_LAST(24, a3, a4) "adoxq %[z], %[a5]"
+            : [a0] "+&r"(a[P]), [a1] "+&r"(a[P + 1]), [a2] "+&r"(a[P + 2]), [a3] "+&r"(a[P + 3]),
+              [a4] "+&r"(a[P + 4]), [a5] "+&r"(a[P + 5]), [lo] "=&r"(lo), [hi] "=&r"(hi),
+              [z] "=&r"(z)
+            : [s] "r"(s.data()), "d"(y), "m"(s_words)
+            : "cc");
+    assert(a[P + W + 1] >= top);
+}
+
+#undef MULX_ADD_LAST
+#undef MULX_ADD
+// clang-format on
+// NOLINTEND(portability-no-assembler,misc-const-correctness)
+#endif
 
 /// Adds the product of the W-word number s[] and the word y to a[P..P+W+1], where the sum must fit.
-template <size_t W, size_t P, size_t K>
+/// With ADX the CPU must have BMI2 and ADX, see add_product_adx().
+template <size_t W, size_t P, bool ADX, size_t K>
 [[gnu::always_inline]] inline void add_product(
     std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept
 {
-    // One carry chain for the low words of the products and one for the high words.
-    std::array<intx::uint128, W> p;
-    unroll<W>([&] [[gnu::always_inline]] (auto i) { p[i] = umul(s[i], y); });
-    bool carry = false;
-    unroll<W>([&] [[gnu::always_inline]] (
-                  auto i) { std::tie(a[P + i], carry) = addc(a[P + i], p[i][0], carry); });
-    p[W - 1][1] += carry;  // The high word of a product is at most 2⁶⁴ − 2.
-    carry = false;
-    unroll<W>([&] [[gnu::always_inline]] (
-                  auto i) { std::tie(a[P + 1 + i], carry) = addc(a[P + 1 + i], p[i][1], carry); });
-    assert(!carry || a[P + W + 1] != ~uint64_t{0});
-    a[P + W + 1] += carry;
+    if constexpr (ADX)
+        add_product_adx<W, P>(a, s, y);
+    else
+    {
+        // One carry chain for the low words of the products and one for the high words.
+        std::array<intx::uint128, W> p;
+        unroll<W>([&] [[gnu::always_inline]] (auto i) { p[i] = umul(s[i], y); });
+        bool carry = false;
+        unroll<W>([&] [[gnu::always_inline]] (
+                      auto i) { std::tie(a[P + i], carry) = addc(a[P + i], p[i][0], carry); });
+        p[W - 1][1] += carry;  // The high word of a product is at most 2⁶⁴ − 2.
+        carry = false;
+        unroll<W>([&] [[gnu::always_inline]] (auto i) {
+            std::tie(a[P + 1 + i], carry) = addc(a[P + 1 + i], p[i][1], carry);
+        });
+        assert(!carry || a[P + W + 1] != ~uint64_t{0});
+        a[P + W + 1] += carry;
+    }
 }
 
 /// Adds the S-word number s[] and top⋅2^(64S) to a[P..E], where the sum must fit.
@@ -285,33 +383,43 @@ template <size_t P, size_t S, size_t E, size_t K>
 }
 
 /// Row I of the CIOS method on the W words of x[] and m[]: adds x[]⋅y[I] and then q[I]⋅m[] to the
-/// sum in a[I..I+W], with q[I] set to a[I]⋅m_inv, which makes the word I of the sum 0. That word is
-/// not stored, so the sum divided by 2⁶⁴ ends in a[I+1..I+W+1]. The top words a[I+W] on entry and
-/// a[I+W+1] on exit are at most 1. m_inv must be −m[0]⁻¹ mod 2⁶⁴.
-template <size_t W, size_t I, size_t R>
+/// sum in a[I..I+W], with q[I] set to a[I]⋅m_inv, which makes the word I of the sum 0, so the sum
+/// divided by 2⁶⁴ ends in a[I+1..I+W+1]. a[I] is unspecified on exit. The top words a[I+W] on entry
+/// and a[I+W+1] on exit are at most 1. m_inv must be −m[0]⁻¹ mod 2⁶⁴.
+template <size_t W, size_t I, bool ADX, size_t R>
 [[gnu::always_inline]] inline void low_chunk_row(std::array<uint64_t, W + R + 1>& a,
     std::array<uint64_t, R>& q, std::span<const uint64_t, W> x, std::span<const uint64_t, R> y,
     std::span<const uint64_t, W> m, uint64_t m_inv) noexcept
 {
-    const auto ar = std::span{a}.template subspan<I, W>();
-    const auto h = addmul(ar, x, y[I]);
-    q[I] = a[I] * m_inv;
-    // The low word of m[0]⋅q[I] + a[I] is 0, so it carries out exactly when a[I] != 0.
-    assert(m[0] * q[I] + a[I] == 0);
-    auto c = umul(m[0], q[I])[1] + uint64_t{a[I] != 0};
-    const auto am = std::span{a}.template subspan<I + 1, W - 1>();
-    c = addmul(am, m.template subspan<1>(), q[I], c);
-    // The top words of both products go in together with a[I+W], the carry of the row before.
     assert(a[I + W] <= 1);
-    bool carry = false;
-    std::tie(a[I + W], carry) = addc(h, c, a[I + W] != 0);
-    a[I + W + 1] = carry;
+    if constexpr (ADX)
+    {
+        add_product_adx<W, I>(a, x, y[I]);
+        q[I] = a[I] * m_inv;
+        add_product_adx<W, I>(a, m, q[I]);
+        assert(a[I] == 0);
+    }
+    else
+    {
+        const auto ar = std::span{a}.template subspan<I, W>();
+        const auto h = addmul(ar, x, y[I]);
+        q[I] = a[I] * m_inv;
+        // The low word of m[0]⋅q[I] + a[I] is 0, so it carries out exactly when a[I] != 0.
+        assert(m[0] * q[I] + a[I] == 0);
+        auto c = umul(m[0], q[I])[1] + uint64_t{a[I] != 0};
+        const auto am = std::span{a}.template subspan<I + 1, W - 1>();
+        c = addmul(am, m.template subspan<1>(), q[I], c);
+        // The top words of both products go in together with a[I+W], the carry of the row before.
+        bool carry = false;
+        std::tie(a[I + W], carry) = addc(h, c, a[I + W] != 0);
+        a[I + W + 1] = carry;
+    }
 }
 
 /// The lowest chunk of a block of R rows, of W ≥ R words: computes q[], stores the words that are
 /// done to t[0..W-R-1] and the carry into the next chunk to c[]. With ADD_T it starts from the
 /// accumulator words t[].
-template <size_t W, size_t R, bool ADD_T>
+template <size_t W, size_t R, bool ADD_T, bool ADX>
 [[gnu::always_inline]] inline void low_chunk(std::array<uint64_t, R + 1>& c,
     std::array<uint64_t, R>& q, std::span<uint64_t, W> t, std::span<const uint64_t, W> x,
     std::span<const uint64_t, R> y, std::span<const uint64_t, W> m, uint64_t m_inv) noexcept
@@ -320,7 +428,8 @@ template <size_t W, size_t R, bool ADD_T>
     std::array<uint64_t, W + R + 1> a{};
     if constexpr (ADD_T)
         copy(std::span{a}.template first<W>(), t);
-    unroll<R>([&] [[gnu::always_inline]] (auto i) { low_chunk_row<W, i>(a, q, x, y, m, m_inv); });
+    unroll<R>(
+        [&] [[gnu::always_inline]] (auto i) { low_chunk_row<W, i, ADX>(a, q, x, y, m, m_inv); });
     copy(t.template first<W - R>(), std::span{a}.template subspan<R, W - R>());
     copy(std::span{c}, std::span{a}.template subspan<W, R + 1>());
 }
@@ -329,7 +438,7 @@ template <size_t W, size_t R, bool ADD_T>
 /// adds the accumulator words out[R..R+W-1] and, in the LAST chunk, top above them. It stores the
 /// done words to out[0..W-1] and the carry into the next chunk to c[]; the LAST chunk instead
 /// stores all its words but the new top word to out[], and that word to top.
-template <size_t W, size_t R, bool ADD_T, bool LAST>
+template <size_t W, size_t R, bool ADD_T, bool LAST, bool ADX>
 [[gnu::always_inline]] inline void chunk(std::array<uint64_t, R + 1>& c,
     std::span<uint64_t, W + R> out, std::span<const uint64_t, W> x, std::span<const uint64_t, R> y,
     std::span<const uint64_t, W> m, const std::array<uint64_t, R>& q, uint64_t& top) noexcept
@@ -342,8 +451,8 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
     if constexpr (ADD_T)
         add_at<0, W, R>(a, out.template subspan<R, W>(), LAST ? top : 0);
     unroll<R>([&] [[gnu::always_inline]] (auto i) {
-        add_product<W, i>(a, x, y[i]);
-        add_product<W, i>(a, m, q[i]);
+        add_product<W, i, ADX>(a, x, y[i]);
+        add_product<W, i, ADX>(a, m, q[i]);
         if constexpr (i <= W)
             out[i] = a[i];
     });
@@ -369,26 +478,26 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
 /// Adds x[]⋅y[] and q[]⋅m[] for the R words of y[] to the accumulator, t[] of n words and top, and
 /// shifts it down by R words. T is as in amm_blocks(). Without ADD_T the accumulator is 0: t[] and
 /// top are not read.
-template <size_t R, bool ADD_T, size_t T>
+template <size_t R, bool ADD_T, size_t T, bool ADX>
 [[gnu::always_inline]] inline void block(std::span<uint64_t> t, std::span<const uint64_t> x,
     std::span<const uint64_t, R> y, std::span<const uint64_t> m, uint64_t m_inv,
     uint64_t& top) noexcept
 {
     std::array<uint64_t, R + 1> c;  // NOLINT(*-member-init): set by low_chunk().
     std::array<uint64_t, R> q;      // NOLINT(*-member-init): set by low_chunk().
-    low_chunk<4, R, ADD_T>(c, q, t.first<4>(), x.first<4>(), y, m.first<4>(), m_inv);
+    low_chunk<4, R, ADD_T, ADX>(c, q, t.first<4>(), x.first<4>(), y, m.first<4>(), m_inv);
     const auto k = t.size() / 4;
     const auto last = T == 4 ? k - 1 : k;
     for (size_t j = 1; j < last; ++j)
-        chunk<4, R, ADD_T, false>(c, t.subspan(4 * j - R).first<4 + R>(),
+        chunk<4, R, ADD_T, false, ADX>(c, t.subspan(4 * j - R).first<4 + R>(),
             x.subspan(4 * j).first<4>(), y, m.subspan(4 * j).first<4>(), q, top);
-    chunk<T, R, ADD_T, true>(c, t.subspan(4 * last - R).first<T + R>(),
+    chunk<T, R, ADD_T, true, ADX>(c, t.subspan(4 * last - R).first<T + R>(),
         x.subspan(4 * last).first<T>(), y, m.subspan(4 * last).first<T>(), q, top);
 }
 
 /// Performs the Almost Montgomery Multiplication as the mul_amm() below, for n > 4 words.
-/// T must be n mod 4, or 4 if that is 0.
-template <size_t T>
+/// T must be n mod 4, or 4 if that is 0. With ADX the CPU must have BMI2 and ADX.
+template <size_t T, bool ADX>
 [[gnu::noinline]] void amm_blocks(uint64_t* __restrict r, const uint64_t* x, const uint64_t* y,
     const uint64_t* m, uint64_t m_inv, size_t n) noexcept
 {
@@ -398,13 +507,35 @@ template <size_t T>
     const std::span ys{y, n};
     const std::span ms{m, n};
     uint64_t top = 0;
-    block<T, false, T>(t, xs, ys.first<T>(), ms, m_inv, top);
+    block<T, false, T, ADX>(t, xs, ys.first<T>(), ms, m_inv, top);
     for (size_t i = T; i < n; i += 4)
-        block<4, true, T>(t, xs, ys.subspan(i).first<4>(), ms, m_inv, top);
+        block<4, true, T, ADX>(t, xs, ys.subspan(i).first<4>(), ms, m_inv, top);
     assert(top <= 1);
     assert(top == 0 || less(t, ms));
     if (top != 0)
         sub(t, ms);
+}
+
+/// Performs the Almost Montgomery Multiplication as amm_blocks() for T matching n.
+template <bool ADX>
+void amm_blocks(uint64_t* r, const uint64_t* x, const uint64_t* y, const uint64_t* m,
+    uint64_t m_inv, size_t n) noexcept
+{
+    switch (n % 4)
+    {
+    case 0:
+        amm_blocks<4, ADX>(r, x, y, m, m_inv, n);
+        break;
+    case 1:
+        amm_blocks<1, ADX>(r, x, y, m, m_inv, n);
+        break;
+    case 2:
+        amm_blocks<2, ADX>(r, x, y, m, m_inv, n);
+        break;
+    default:
+        amm_blocks<3, ADX>(r, x, y, m, m_inv, n);
+        break;
+    }
 }
 
 /// Performs the Almost Montgomery Multiplication as the mul_amm() below, for N ≤ 4 words.
@@ -419,7 +550,7 @@ template <size_t N>
 
     std::array<uint64_t, N + 1> c;  // NOLINT(*-member-init): set by low_chunk().
     std::array<uint64_t, N> q;      // NOLINT(*-member-init): set by low_chunk().
-    low_chunk<N, N, false>(c, q, r, x, y, m, m_inv);
+    low_chunk<N, N, false, false>(c, q, r, x, y, m, m_inv);
     const auto result = std::span{c}.template first<N>();
     assert(c[N] == 0 || less(result, m));
     // CIOS subtracts m from any result ≥ m, the AMM only from a result ≥ R.
@@ -462,21 +593,14 @@ void mul_amm(std::span<uint64_t> r, std::span<const uint64_t> x, std::span<const
     };
     assert(disjoint(x) && disjoint(y) && disjoint(mod));
 
-    switch (n % 4)
+#if !defined(_MSC_VER) && defined(__x86_64__)
+    if (cpu_has_adx)
     {
-    case 0:
-        amm_blocks<4>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
-    case 1:
-        amm_blocks<1>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
-    case 2:
-        amm_blocks<2>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
-    default:
-        amm_blocks<3>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
-        break;
+        amm_blocks<true>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
+        return;
     }
+#endif
+    amm_blocks<false>(r.data(), x.data(), y.data(), mod.data(), mod_inv, n);
 }
 
 /// Maximum window width used by the windowed method in modexp_odd.
