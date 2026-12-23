@@ -23,6 +23,9 @@ class Host : public evmc::Host
     const Transaction& m_tx;
     std::vector<Log> m_logs;
 
+    /// The gas charged for the code deposits, see TransactionReceipt::code_deposit_gas.
+    int64_t m_code_deposit_gas = 0;
+
 public:
     Host(Revision rev, VM& vm, VMContext& vm_ctx, State& state, const BlockInfo& block,
         const BlockHashes& block_hashes, const Transaction& tx) noexcept
@@ -36,6 +39,8 @@ public:
     {}
 
     [[nodiscard]] std::vector<Log>&& take_logs() noexcept { return std::move(m_logs); }
+
+    [[nodiscard]] int64_t code_deposit_gas() const noexcept { return m_code_deposit_gas; }
 
     evmc::Result call(const evmc_message& msg) noexcept override;
 
