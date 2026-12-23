@@ -17,7 +17,7 @@ jobs:
       xcode: 26.5
     steps:
       - checkout
-      - run: VARIANTS="<< parameters.variants >>" REPORT=<< parameters.report >> N="<< parameters.args >>" bench-modexp/run.sh apple-clang c++ && OUT=out/div bench-div/run.sh c++
+      - run: VARIANTS="<< parameters.variants >>" REPORT=<< parameters.report >> N="<< parameters.args >>" bench-modexp/run.sh apple-clang c++
 
 workflows:
   bench:
@@ -26,7 +26,7 @@ workflows:
           matrix:
             parameters:
               n: [1, 2]
-          name: isweep-<< matrix.n >>
-          variants: fshr ishl iup
-          report: sweep.py
-          args: "512 7"
+          name: pr1952-<< matrix.n >>
+          variants: main main2 prold pr
+          report: report.py
+          args: "15 << matrix.n >>"

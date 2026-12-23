@@ -49,20 +49,14 @@ constexpr void sqr(std::span<uint64_t> r, std::span<uint64_t> x) noexcept
 
     // Row i adds x[i]⋅x[j] and x[j]⋅x[i] for all j > i at once as x[i]⋅2x[j], so it multiplies
     // x[i] by x[i..] with the number above x[i] doubled. The doubling is done in place.
-    const auto x0 = x[0];
-    uint64_t top_bit = 0;
-    for (size_t i = 1; i != n; ++i)
-    {
-        const auto xi = x[i];
-        x[i] = (xi << 1) | top_bit;
-        top_bit = xi >> 63;
-    }
+    const auto high = x.subspan(1);
+    shl(high, std::span<const uint64_t>{high}, 1);
 
-    crypto::mul(r, x, x0);
+    crypto::mul(r, x, x[0]);
     for (size_t i = 1; 2 * i < n; ++i)
     {
         // Restore x[i] and take its top bit out of the doubled number above it.
-        x[i] = (x[i] >> 1) | (x[i + 1] << 63);
+        x[i] = fshr(x[i + 1], x[i], 1);
         x[i + 1] &= ~uint64_t{1};
         addmul(r.subspan(2 * i), x.subspan(i, n - 2 * i), x[i]);
     }
@@ -126,34 +120,6 @@ void store(std::span<uint8_t> r, std::span<const uint64_t> words) noexcept
     std::ranges::fill(r.subspan(0, pos), uint8_t{0});
 }
 
-/// Right-shifts a little-endian word array by k bits.
-/// Returns a subspan trimmed to significant (non-zero) words.
-std::span<const uint64_t> shr(
-    std::span<uint64_t> r, std::span<const uint64_t> x, unsigned k) noexcept
-{
-    const auto n = x.size();
-    assert(r.size() >= n);
-    assert(k < n * 64);
-    const auto word_shift = k / 64;
-    const auto bit_shift = k % 64;
-
-    // Shift words. std::copy requires d_first ∉ [first, last).
-    // When word_shift == 0 and r aliases x, it would be a self-copy — skip it.
-    if (word_shift != 0 || r.data() != x.data())
-        std::ranges::copy(x.subspan(word_shift), r.begin());
-    std::ranges::fill(r.subspan(n - word_shift), uint64_t{0});
-
-    // Shift remaining bits in place.
-    if (bit_shift != 0)
-    {
-        for (size_t i = 0; i < n - word_shift - 1; ++i)
-            r[i] = (r[i] >> bit_shift) | (r[i + 1] << (64 - bit_shift));
-        r[n - word_shift - 1] >>= bit_shift;
-    }
-
-    return trim(r.first(n));
-}
-
 /// Result of loading the modulus: the odd part, trailing zero count, and total word size.
 struct ModLoad
 {
@@ -183,8 +149,10 @@ ModLoad load_mod(std::span<uint64_t> storage, std::span<const uint8_t> data) noe
     if (mod_tz == 0)
         return {top, 0, top.size()};
 
-    // Right-shift in-place to extract the odd part.
-    return {shr(storage, top, mod_tz), mod_tz, top.size()};
+    // Drop the zero words and right-shift the rest in-place to extract the odd part.
+    const auto odd = storage.subspan(tz_words, top.size() - tz_words);
+    shr(odd, odd, bit_shift);
+    return {trim(odd), mod_tz, top.size()};
 }
 
 
@@ -665,14 +633,11 @@ void modexp_odd(std::span<uint64_t> result, std::span<const uint64_t> base, Expo
     assert(less(result, mod));
 }
 
-/// Trims the multi-word number x[] to k bits.
-void mask_pow2(std::span<uint64_t> x, unsigned k) noexcept
+/// Returns the mask of the bits of a k-bit number in its top word.
+constexpr uint64_t top_word_mask(unsigned k) noexcept
 {
     assert(k != 0);
-    assert(x.size() == (k + 63) / 64);
-    // This implementation assumes the x.size() matches the k so we always mask the top word.
-    // For k % 64 == 0, we don't mask anything.
-    x.back() &= ~uint64_t{0} >> (-k % 64);
+    return ~uint64_t{0} >> (-k % 64);  // All bits for k % 64 == 0.
 }
 
 /// Computes r[] = base[]^exp % 2^k.
@@ -745,7 +710,7 @@ void modexp_pow2(std::span<uint64_t> r, std::span<const uint64_t> base, Exponent
         }
     }
 
-    mask_pow2(r_k, k);
+    r_k.back() &= top_word_mask(k);
 
     // r_k may point to scratch. Copy back to the result buffer if needed.
     if (r_k.data() != r.data())
@@ -773,7 +738,7 @@ void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
     {
         auto y = (r_pow2[i] - r[i]) * mod_odd_inv;
         if (i == pow2_size - 1)
-            y &= ~uint64_t{0} >> (-k % 64);
+            y &= top_word_mask(k);
 
         const auto hi = addmul(r.subspan(i, odd_size), mod_odd, y);
         assert(i == pow2_size - 1 || r[i] == r_pow2[i]);
@@ -781,6 +746,7 @@ void combine(std::span<uint64_t> r, std::span<const uint64_t> r_pow2,
         assert(r[i + odd_size] == 0);  // The sum was less than mod_odd⋅2^(64i).
         r[i + odd_size] = hi;
     }
+    assert((r[pow2_size - 1] & top_word_mask(k)) == r_pow2.back());
 }
 
 }  // namespace
@@ -840,29 +806,22 @@ void modexp(std::span<const uint8_t> base_bytes, std::span<const uint8_t> exp_by
         const auto odd_size = mod_odd.size();
         const size_t pow2_size = (mod_tz + 63) / 64;
 
-        // Combining results via CRT is needed when both parts are non-trivial.
-        const auto need_crt = !pow2_is_trivial && !odd_is_trivial;
-
         // Allocate operation scratch (dead after each call, reused sequentially).
         const size_t odd_scratch =
             !odd_is_trivial ? (MAX_PRECOMPUTED + 3) * odd_size + 3 * base.size() + 2 : 0;
         const size_t op_scratch_size = std::max(odd_scratch, pow2_size);
         const auto op_scratch = std::span{alloc.allocate(op_scratch_size), op_scratch_size};
 
-        // Always place the odd result in the result buffer.
-        const auto result_odd = result.first(odd_size);
-        // Place the power-of-two result directly in the result buffer if the CRT is not needed.
-        const auto result_pow2 =
-            need_crt ? std::span{alloc.allocate(pow2_size), pow2_size} : result.first(pow2_size);
-
+        // The result modulo 1 is 0, already in the result buffer.
         if (!odd_is_trivial) [[likely]]
-            modexp_odd(result_odd, base, exp, mod_odd, op_scratch);
+            modexp_odd(result.first(odd_size), base, exp, mod_odd, op_scratch);
 
         if (!pow2_is_trivial)
+        {
+            const auto result_pow2 = std::span{alloc.allocate(pow2_size), pow2_size};
             modexp_pow2(result_pow2, base, exp, mod_tz, op_scratch);
-
-        if (need_crt)
             combine(result, result_pow2, mod_odd, mod_tz);
+        }
     }
 
     assert(result.back() == 0);
