@@ -22,8 +22,6 @@ class Host : public evmc::Host
     const BlockHashes& m_block_hashes;
     const Transaction& m_tx;
     std::vector<Log> m_logs;
-
-    /// The gas charged for the code deposits, see TransactionReceipt::code_deposit_gas.
     int64_t m_code_deposit_gas = 0;
 
 public:
