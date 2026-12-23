@@ -773,7 +773,8 @@ jobs:
     executor: linux-gcc-latest
     environment:
       BUILD_TYPE: Release
-      QEMU_CPU: core2duo  # The lowest 64-bit CPU I could find, but qemu64 should be good too.
+      QEMU_CPU: Nehalem  # x86-64-v2, the lowest supported level: no AVX, BMI2 or ADX.
+      CMAKE_OPTIONS: -DCMAKE_TEST_LAUNCHER=qemu-x86_64
     steps:
       - build
       - run:
@@ -782,11 +783,12 @@ jobs:
       - run:
           name: "Check evmone-cli"
           working_directory: ~/build
-          command: (! qemu-x86_64 bin/evmone --trace run 6000 2>&1) | grep "CPU does not support"
+          command: (! QEMU_CPU=core2duo qemu-x86_64 bin/evmone --trace run 6000 2>&1) | grep "CPU does not support"
       - run:
           name: "Check unittests"
           working_directory: ~/build
-          command: (! qemu-x86_64 bin/evmone-unittests 2>&1) | grep "CPU does not support"
+          command: (! QEMU_CPU=core2duo qemu-x86_64 bin/evmone-unittests 2>&1) | grep "CPU does not support"
+      - test
 
   riscv32:
     executor: linux-gcc-latest
