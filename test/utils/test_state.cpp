@@ -11,7 +11,7 @@ Hash TestAccount::get_code_hash() const noexcept
 {
     if (code_hash.has_value())
         return *code_hash;
-    return code.empty() ? state::Account::EMPTY_CODE_HASH : keccak256(code);
+    return code.empty() ? state::EMPTY_CODE_HASH : keccak256(code);
 }
 
 std::optional<state::StateView::Account> TestState::get_account(const Address& addr) const noexcept

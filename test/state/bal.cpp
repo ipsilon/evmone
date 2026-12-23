@@ -79,8 +79,7 @@ void BalBuilder::record_diff(
         auto& ad = m_accounts[addr];
         if (!ad.initial.has_value())  // A missing account reads as an empty one.
         {
-            ad.initial = pre_block_state.get_account(addr).value_or(
-                StateView::Account{.code_hash = Account::EMPTY_CODE_HASH});
+            ad.initial = pre_block_state.get_account(addr).value_or(StateView::Account{});
         }
         return ad;
     };
@@ -109,7 +108,7 @@ void BalBuilder::record_diff(
     {
         auto& ad = listed(addr);
         // Only a created or an empty account is deleted (EIP-161, EIP-6780).
-        assert(ad.initial->nonce == 0 && ad.initial->code_hash == Account::EMPTY_CODE_HASH);
+        assert(ad.initial->nonce == 0 && ad.initial->code_hash == EMPTY_CODE_HASH);
         record(ad.balance_changes, index, uint256{0}, ad.initial->balance);
     }
 }

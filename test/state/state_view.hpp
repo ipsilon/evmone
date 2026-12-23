@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "hash_utils.hpp"
 #include <evmc/evmc.hpp>
 #include <intx/intx.hpp>
 #include <optional>
@@ -12,6 +13,10 @@ namespace evmone::state
 using evmc::bytes;
 using intx::uint256;
 
+/// The hash of the empty code, i.e. keccak256({}).
+constexpr auto EMPTY_CODE_HASH =
+    0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470_hash;
+
 class StateView
 {
 public:
@@ -19,7 +24,7 @@ public:
     {
         uint64_t nonce = 0;
         uint256 balance;
-        Hash code_hash;
+        Hash code_hash = EMPTY_CODE_HASH;
         bool has_storage = false;
     };
 

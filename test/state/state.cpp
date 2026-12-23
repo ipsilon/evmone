@@ -183,7 +183,7 @@ struct AppliedAuthorization
         authority.access_status = EVMC_ACCESS_WARM;
 
         // 5. Verify the code of authority is either empty or already delegated.
-        if (authority.code_hash != Account::EMPTY_CODE_HASH &&
+        if (authority.code_hash != EMPTY_CODE_HASH &&
             !is_code_delegated(state.get_code(*authority_addr)))
             continue;
 
@@ -211,7 +211,7 @@ struct AppliedAuthorization
             // A new account and a net-new delegation designation: no code at the transaction start
             // and none set since. An applied authority is not empty because of its nonce bump.
             assert(!authority.is_empty() || !authority.code_changed);
-            if (authority.code_hash == Account::EMPTY_CODE_HASH && !authority.code_changed)
+            if (authority.code_hash == EMPTY_CODE_HASH && !authority.code_changed)
             {
                 int64_t state_gas_cost = 0;
                 // TODO: State knows the nonexistent → existent transition. Record it as a flag.
@@ -246,11 +246,11 @@ struct AppliedAuthorization
         // Clear the account’s code and reset the account’s code hash to the empty hash.
         if (auth.addr == Address{})
         {
-            if (authority.code_hash != Account::EMPTY_CODE_HASH)
+            if (authority.code_hash != EMPTY_CODE_HASH)
             {
                 authority.code_changed = true;
                 authority.code.clear();
-                authority.code_hash = Account::EMPTY_CODE_HASH;
+                authority.code_hash = EMPTY_CODE_HASH;
             }
         }
         // 8. Set the code of authority to be 0xef0100 || address. This is a delegation designation.
@@ -494,7 +494,7 @@ bytes_view State::get_code(const Address& addr)
 {
     // A nonexistent account has the empty code hash, so it needs no separate check.
     auto& a = get(addr);
-    if (a.code_hash == Account::EMPTY_CODE_HASH)
+    if (a.code_hash == EMPTY_CODE_HASH)
         return {};
     if (a.code.empty())
         a.code = m_initial.get_account_code(addr);
@@ -573,7 +573,7 @@ namespace
 void clear_value(Account& a) noexcept
 {
     a.nonce = 0;
-    a.code_hash = Account::EMPTY_CODE_HASH;
+    a.code_hash = EMPTY_CODE_HASH;
     a.code.clear();
     a.just_created = false;
     a.code_changed = false;
@@ -736,10 +736,9 @@ std::variant<TransactionProperties, std::error_code> validate_transaction(
 
     // We need some information about the sender so lookup the account in the state.
     // TODO: During transaction execution this account will be also needed, so we may pass it along.
-    const auto sender_acc = state_view.get_account(tx.sender).value_or(
-        StateView::Account{.code_hash = Account::EMPTY_CODE_HASH});
+    const auto sender_acc = state_view.get_account(tx.sender).value_or(StateView::Account{});
 
-    if (sender_acc.code_hash != Account::EMPTY_CODE_HASH &&
+    if (sender_acc.code_hash != EMPTY_CODE_HASH &&
         !is_code_delegated(state_view.get_account_code(tx.sender)))
         return make_error_code(SENDER_NOT_EOA);  // Origin must not be a contract (EIP-3607).
 
