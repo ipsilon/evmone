@@ -478,7 +478,8 @@ TEST_P(expmod, saturated_words)
         base_half_word[2] = ~uint64_t{0} >> 1;
         Uint base_ones;
         for (size_t j = 0; j < n; ++j)
-            base_ones[j] = j != (n - 1) / 2;
+            base_ones[j] = 1;
+        base_ones[(n - 1) / 2] = 0;
 
         for (const auto& mod : {max, max - 2, mod_zero_word, mod_top_one, mod_low_one})
         {
