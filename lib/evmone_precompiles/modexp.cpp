@@ -357,7 +357,8 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
 {
     // All of q[] is known here, so with SWAP the rows go over the words of x[] and m[] instead and
     // multiply y[] and q[]. The longer rows take fewer carries. For W = R the swap uses each word
-    // of x[] and m[] in a single row, so it takes no register or stack slot in the other rows.
+    // of x[] and m[] in a single row, so it takes no register or stack slot in the other rows. For
+    // W < R the swap is required: otherwise c[] overlaps the carries out of the first rows.
     constexpr auto SWAP = W <= R;
     constexpr auto N = SWAP ? W : R;      // The number of rows, row i completes the word i.
     constexpr auto E = LAST ? W + R : W;  // The number of words to store.
@@ -373,6 +374,7 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
         }
         else
         {
+            static_assert(W >= R);
             add_product<W, i>(a, x, y[i]);
             add_product<W, i>(a, m, q[i]);
         }
