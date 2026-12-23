@@ -520,7 +520,26 @@ TEST_F(state_transition, code_deposit_gas_amsterdam)
     rev = Revision::AMSTERDAM;
     tx.data = ret(0, 33);
 
-    // 2 words of the execution-gas and the state-gas of all bytes (EIP-8037).
-    expect.code_deposit_gas = 2 * 6 + 33 * COST_PER_STATE_BYTE;
+    // Only the state-gas (EIP-8037).
+    expect.code_deposit_gas = 33 * COST_PER_STATE_BYTE;
     expect.post[compute_create_address(Sender, tx.nonce)].code = bytes(33, 0);
+}
+
+TEST_F(state_transition, code_deposit_gas_amsterdam_reverted)
+{
+    // One creation stays, then the called contract makes another one and reverts it.
+    static constexpr auto REVERTER = 0x4e_address;
+    rev = Revision::AMSTERDAM;
+    const auto initcode = ret(0, 3);
+    const auto create_code =
+        mstore(0, push(initcode)) + create().input(32 - initcode.size(), initcode.size());
+    tx.to = To;
+    pre[To] = {.code = create_code + call(REVERTER).gas(OP_GAS)};
+    pre[REVERTER] = {.code = create_code + revert(0, 0)};
+
+    expect.code_deposit_gas = 3 * COST_PER_STATE_BYTE;
+    expect.post[To].exists = true;
+    expect.post[compute_create_address(To, pre[To].nonce)].code = bytes(3, 0);
+    expect.post[REVERTER].exists = true;
+    expect.post[compute_create_address(REVERTER, pre[REVERTER].nonce)].exists = false;
 }

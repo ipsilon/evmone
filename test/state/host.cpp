@@ -248,7 +248,7 @@ evmc::Result Host::create(const evmc_message& msg) noexcept
         gas_left -= execution_cost;
         if (gas_left < 0 || !state_gas.charge(gas_left, state_cost))
             return evmc::Result{EVMC_FAILURE, {.left = msg.state_gas}};
-        m_code_deposit_gas += execution_cost + state_cost;
+        m_code_deposit_gas += state_cost;
     }
     else
     {
@@ -337,6 +337,7 @@ evmc::Result Host::call(const evmc_message& msg) noexcept
 
     const auto logs_checkpoint = m_logs.size();
     const auto state_checkpoint = m_state.checkpoint();
+    const auto code_deposit_gas_checkpoint = m_code_deposit_gas;
 
     auto result = execute_message(msg);
 
@@ -354,6 +355,8 @@ evmc::Result Host::call(const evmc_message& msg) noexcept
         // Revert.
         m_state.rollback(state_checkpoint);
         m_logs.resize(logs_checkpoint);
+        if (m_rev >= Revision::AMSTERDAM)  // The state-gas is returned (EIP-8037).
+            m_code_deposit_gas = code_deposit_gas_checkpoint;
 
         if (is_03_touched) [[unlikely]]
             m_state.touch(ADDR_03);
