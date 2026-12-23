@@ -285,21 +285,21 @@ template <size_t W, size_t P, size_t K>
     a[P + W + 1] += carry;
 }
 
-/// Adds the S-word number s[] and top⋅2^(64S) to a[P..E], where the sum must fit.
-template <size_t P, size_t S, size_t E, size_t K>
-[[gnu::always_inline]] inline void add_at(
-    std::array<uint64_t, K>& a, std::span<const uint64_t, S> s, uint64_t top = 0) noexcept
+/// Adds the S-word number s[] and top⋅2^(64S) to a[0..E], where the sum must fit.
+template <size_t S, size_t E, size_t K>
+[[gnu::always_inline]] inline void add_number(
+    std::array<uint64_t, K>& a, std::span<const uint64_t, S> s, uint64_t top) noexcept
 {
-    static_assert(E - P >= S);
+    static_assert(E >= S);
     bool carry = false;
-    unroll<E - P + 1>([&] [[gnu::always_inline]] (auto i) {
+    unroll<E + 1>([&] [[gnu::always_inline]] (auto i) {
         // NOLINTNEXTLINE(misc-const-correctness): set in if constexpr (llvm/llvm-project#58778).
         uint64_t w = 0;
         if constexpr (i < S)
             w = s[i];
         else if constexpr (i == S)
             w = top;
-        std::tie(a[P + i], carry) = addc(a[P + i], w, carry);
+        std::tie(a[i], carry) = addc(a[i], w, carry);
     });
     assert(!carry);
 }
@@ -363,12 +363,12 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
     std::array<uint64_t, W + R + 1> a{};
     copy(std::span{a}.template first<R + 1>(), std::span{c});
     if constexpr (ADD_T)
-        add_at<0, W, R>(a, out.template subspan<R, W>(), LAST ? top : 0);
+        add_number<W, R>(a, out.template subspan<R, W>(), LAST ? top : 0);
     unroll<N>([&] [[gnu::always_inline]] (auto i) {
         if constexpr (SWAP)
         {
             add_product<R, i>(a, y, x[i]);
-            add_product<R, i>(a, std::span{q}, m[i]);
+            add_product<R, i>(a, q, m[i]);
         }
         else
         {
