@@ -6,6 +6,7 @@
 
 #include "evm_fixture.hpp"
 #include <evmone/create_address.hpp>
+#include <evmone/vm_context.hpp>
 #include <test/state/hash_utils.hpp>
 
 using namespace evmc::literals;
@@ -925,6 +926,8 @@ TEST_P(evm, vm_context_nested_call)
 {
     // While the execution waits for its CALL, the host executes the same VM in the same VM context
     // at the depth of the CALL. This must not change the stack or memory of the first execution.
+    // The nested execution places its stack and memory where the memory of the first one ends:
+    // this memory must read zeros after it grows over them.
     struct ReentrantHost : evmc::MockedHost
     {
         evmone::VM* vm = nullptr;
@@ -944,8 +947,10 @@ TEST_P(evm, vm_context_nested_call)
     reentrant_host.vm = &vm;
     reentrant_host.vm_ctx = vm_ctx.get();
 
-    // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
-    const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
+    // Keeps 1 on the stack and in memory over the CALL, and returns their sum with the words where
+    // the stack and the memory of the nested execution start.
+    const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + mload(32) +
+                      OP_ADD + mload(32 + evmone::STACK_SPACE_SIZE) + OP_ADD + ret_top();
     msg.gas = 100'000;
     result = evmone::execute(vm, *vm_ctx, reentrant_host, rev, msg, code);
     EXPECT_STATUS(EVMC_SUCCESS);

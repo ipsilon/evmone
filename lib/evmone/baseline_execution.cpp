@@ -274,7 +274,8 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
-    ExecutionState state{vm_ctx.enter_call_frame(msg), msg, rev, host, ctx, code};
+    const auto space = vm_ctx.enter_call_frame(msg);
+    ExecutionState state{space, msg, rev, host, ctx, code};
 
     state.jumpdest_bitset = analysis.jumpdest_bitset();
 
@@ -301,7 +302,6 @@ evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
     if (INTX_UNLIKELY(tracer != nullptr))
         tracer->notify_execution_end(result);
 
-    vm_ctx.leave_call_frame(state.memory);
     return result;
 }
 

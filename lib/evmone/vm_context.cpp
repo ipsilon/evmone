@@ -7,10 +7,25 @@
 
 namespace evmone
 {
-VMContext::CallFrameBuffers* VMContext::create_call_frame_buffers() noexcept
+VMContext::VMContext() noexcept : m_root_memory{add_segment(), SEGMENT_SIZE} {}
+
+uint8_t* VMContext::add_segment() noexcept
 {
-    // Out of line, to keep the emplace_back() out of execute().
-    return &m_call_frame_buffers.emplace_back();
+    return m_segments.emplace_back(std::make_unique_for_overwrite<Segment>())->data;
+}
+
+uint8_t* VMContext::use_next_segment() noexcept
+{
+    const auto& memory = *m_innermost_memory;
+    const auto* const segment_end = memory.end() + memory.rest_size();
+    size_t i = 1;
+    while (m_segments[i - 1]->data + SEGMENT_SIZE != segment_end)
+    {
+        ++i;
+        assert(i <= m_segments.size());
+    }
+
+    return i < m_segments.size() ? m_segments[i]->data : add_segment();
 }
 
 VMContextPtr create_vm_context() noexcept

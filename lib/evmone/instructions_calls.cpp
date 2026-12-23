@@ -111,7 +111,7 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
     const auto output_size_u256 = stack.pop();
 
     stack.push(0);  // Assume failure.
-    state.return_data = {};
+    state.memory.set_return_data({});
 
     if constexpr (Op == OP_CALL)
     {
@@ -223,7 +223,7 @@ Result call_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noexce
         return {EVMC_SUCCESS, gas_left};  // "Light" failure.
 
     const auto result = state.host.call(msg);
-    state.return_data = {result.output_data, result.output_size};
+    state.memory.set_return_data({result.output_data, result.output_size});
     stack.top() = result.status_code == EVMC_SUCCESS;
 
     if (const auto copy_size = std::min(output_size, result.output_size); copy_size > 0)
@@ -266,7 +266,7 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     const auto salt = (Op == OP_CREATE2) ? intx::be::store<Bytes32>(stack.pop()) : Bytes32{};
 
     stack.push(0);  // Assume failure.
-    state.return_data = {};
+    state.memory.set_return_data({});
 
     if (!check_memory(gas_left, state.memory, init_code_offset_u256, init_code_size_u256))
         return {EVMC_OUT_OF_GAS, gas_left};
@@ -336,7 +336,7 @@ Result create_impl(StackTop stack, int64_t gas_left, ExecutionState& state) noex
     if (new_account_charged && result.status_code != EVMC_SUCCESS)
         state.state_gas.refill(gas_left, NEW_ACCOUNT_STATE_GAS);
 
-    state.return_data = {result.output_data, result.output_size};
+    state.memory.set_return_data({result.output_data, result.output_size});
     if (result.status_code == EVMC_SUCCESS)
         stack.top() = intx::be::load<uint256>(msg.recipient);
 

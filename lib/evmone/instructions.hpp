@@ -667,7 +667,7 @@ inline Result extcodecopy(StackTop stack, int64_t gas_left, ExecutionState& stat
 
 inline void returndatasize(StackTop stack, ExecutionState& state) noexcept
 {
-    stack.push(state.return_data.size());
+    stack.push(state.memory.return_data().size());
 }
 
 inline Result returndatacopy(StackTop stack, int64_t gas_left, ExecutionState& state) noexcept
@@ -682,18 +682,20 @@ inline Result returndatacopy(StackTop stack, int64_t gas_left, ExecutionState& s
     const auto dst = static_cast<size_t>(mem_index);
     const auto s = static_cast<size_t>(size);
 
-    if (state.return_data.size() < input_index)
+    // After check_memory(), which may move the return data.
+    const auto return_data = state.memory.return_data();
+    if (return_data.size() < input_index)
         return {EVMC_INVALID_MEMORY_ACCESS, gas_left};
     const auto src = static_cast<size_t>(input_index);
 
-    if (src + s > state.return_data.size())
+    if (src + s > return_data.size())
         return {EVMC_INVALID_MEMORY_ACCESS, gas_left};
 
     if (const auto cost = copy_cost(s); (gas_left -= cost) < 0)
         return {EVMC_OUT_OF_GAS, gas_left};
 
     if (s > 0)
-        std::memcpy(&state.memory[dst], &state.return_data[src], s);
+        std::memcpy(&state.memory[dst], &return_data[src], s);
 
     return {EVMC_SUCCESS, gas_left};
 }

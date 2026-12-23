@@ -787,7 +787,8 @@ typedef enum evmc_access_status (*evmc_access_storage_fn)(struct evmc_host_conte
  * @param context  The pointer to the Host execution context.
  * @param msg      The call parameters.
  * @return         The result of the call. Its output MUST stay valid until the next call
- *                 with the same @p context.
+ *                 with the same @p context, except when it is the output of an execution nested
+ *                 in the VM context of the caller: the VM keeps this output valid for itself.
  */
 typedef struct evmc_result (*evmc_call_fn)(struct evmc_host_context* context,
                                            const struct evmc_message* msg);
@@ -902,9 +903,11 @@ typedef enum evmc_set_option_result (*evmc_set_option_fn)(struct evmc_vm* vm,
  * @param vm_ctx     The VM context, created by evmone::create_vm_context().
  *                   The context MUST outlive the execution. It MUST NOT be used by other
  *                   executions at the same time, except the executions nested in this one,
- *                   which MUST have a greater msg->depth. This execution and the executions
- *                   nested in it share one transaction context, which the VM gets once, from
- *                   the host of any of them.
+ *                   started by the evmc_host_interface::call of its @p host, which MUST have
+ *                   a greater msg->depth. This execution and the executions nested in it share
+ *                   one transaction context, which the VM gets once, from the host of any of
+ *                   them. An execution with over 2^28 gas may abort the process, see
+ *                   evmone::create_vm_context().
  * @param host       The Host interface. This argument MUST NOT be NULL.
  * @param context    The opaque pointer to the Host execution context.
  *                   This argument MAY be NULL. The VM MUST pass the same
@@ -916,6 +919,9 @@ typedef enum evmc_set_option_result (*evmc_set_option_fn)(struct evmc_vm* vm,
  * @param code_size  The length of the code. If @p code is NULL this argument MUST be 0.
  * @return           The execution result. Its output is in @p vm_ctx and stays valid until
  *                   another execution with the context starts or the context is destroyed.
+ *                   The host MUST NOT use the output of a nested execution after the
+ *                   evmc_host_interface::call which started it returns, but MAY return it as the
+ *                   output of this call.
  */
 typedef struct evmc_result (*evmc_execute_fn)(struct evmc_vm* vm,
                                               evmone::VMContext& vm_ctx,

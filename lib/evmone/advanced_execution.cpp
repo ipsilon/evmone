@@ -12,16 +12,15 @@ evmc_result execute(VMContext& vm_ctx, const evmc_host_interface& host, evmc_hos
     Revision rev, const evmc_message& msg, bytes_view code,
     const AdvancedCodeAnalysis& analysis) noexcept
 {
-    ExecutionState base{vm_ctx.enter_call_frame(msg), msg, rev, host, ctx, code};
+    const auto space = vm_ctx.enter_call_frame(msg);
+    ExecutionState base{space, msg, rev, host, ctx, code};
     AdvancedExecutionState state{base, analysis};
 
     const auto* instr = analysis.instrs.data();
     while (instr != nullptr)
         instr = instr->fn(instr, state);
 
-    const auto result = make_execution_result(base, state.gas_left);
-    vm_ctx.leave_call_frame(base.memory);
-    return result;
+    return make_execution_result(base, state.gas_left);
 }
 
 evmc_result execute(evmc_vm* /*unused*/, VMContext& vm_ctx, const evmc_host_interface* host,
