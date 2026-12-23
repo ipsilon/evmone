@@ -59,7 +59,7 @@ TEST(execution_state, memory_empty_return_data)
     alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[128];
     evmone::Memory memory{data, sizeof(data)};
     memory.grow(32);
-    memory.set_return_data({&data[0], 0});
+    memory.set_return_data(evmone::bytes_view{data, sizeof(data)}.substr(0, 0));
     EXPECT_TRUE(memory.return_data().empty());
     EXPECT_EQ(memory.capacity(), 128);
 }
