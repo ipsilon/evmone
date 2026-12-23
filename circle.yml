@@ -26,7 +26,7 @@ workflows:
           matrix:
             parameters:
               n: [1, 2]
-          name: pr1952-<< matrix.n >>
-          variants: main main2 prold pr
-          report: report.py
-          args: "15 << matrix.n >>"
+          name: oddsweep-<< matrix.n >>
+          variants: main pr
+          report: oddsweep.py
+          args: "256 7"
