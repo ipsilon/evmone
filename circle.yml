@@ -1,32 +1,40 @@
-# Throwaway: modexp benchmark on Apple Silicon.
+# Throwaway: modexp benchmark on every CircleCI machine class.
 version: 2.1
-
 jobs:
-  bench:
-    parameters:
-      n:
-        type: integer
-      variants:
-        type: string
-      report:
-        type: string
-      args:
-        type: string
+  macos:
+    parameters: { n: { type: integer } }
     resource_class: m4pro.medium
-    macos:
-      xcode: 26.5
+    macos: { xcode: 26.5 }
     steps:
       - checkout
-      - run: VARIANTS="<< parameters.variants >>" REPORT=<< parameters.report >> N="<< parameters.args >>" bench-modexp/run.sh apple-clang c++
-
+      - run: bench-modexp/ci.sh c++
+  docker:
+    parameters: { image: { type: string }, cxx: { type: string }, class: { type: string }, n: { type: integer } }
+    docker: [ { image: "chfast/cpp-build-env:<< parameters.image >>" } ]
+    resource_class: << parameters.class >>
+    steps:
+      - checkout
+      - run: bench-modexp/ci.sh << parameters.cxx >> -march=x86-64-v3
+  machine:
+    parameters: { class: { type: string }, n: { type: integer } }
+    machine: { image: "ubuntu-2404:current" }
+    resource_class: << parameters.class >>
+    steps:
+      - checkout
+      - run: docker run --rm -u 0 -v "$PWD:/w" -w /w chfast/cpp-build-env:26-gcc-16 bench-modexp/ci.sh g++ -march=x86-64-v3
+      - run: docker run --rm -u 0 -v "$PWD:/w" -w /w chfast/cpp-build-env:26-clang-23 bench-modexp/ci.sh clang++ -march=x86-64-v3
+  arm:
+    parameters: { class: { type: string } }
+    machine: { image: "ubuntu-2404:current" }
+    resource_class: << parameters.class >>
+    steps:
+      - checkout
+      - run: docker run --rm -v "$PWD:/w" -w /w ubuntu:26.04 bash bench-modexp/apt.sh
 workflows:
   bench:
     jobs:
-      - bench:
-          matrix:
-            parameters:
-              n: [1, 2]
-          name: oddsweep-<< matrix.n >>
-          variants: main pr
-          report: oddsweep.py
-          args: "256 7"
+      - macos: { matrix: { parameters: { n: [1, 2] } } }
+      - docker: { name: "docker-gcc-<< matrix.class >>-<< matrix.n >>", image: 26-gcc-16, cxx: g++, matrix: { parameters: { class: [medium, large], n: [1, 2] } } }
+      - docker: { name: "docker-clang-<< matrix.class >>-<< matrix.n >>", image: 26-clang-23, cxx: clang++, matrix: { parameters: { class: [medium, large], n: [1, 2] } } }
+      - machine: { matrix: { parameters: { class: [medium, large], n: [1] } } }
+      - arm: { matrix: { parameters: { class: [arm.medium, arm.large] } } }

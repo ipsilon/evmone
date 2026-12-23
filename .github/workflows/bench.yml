@@ -1,0 +1,54 @@
+name: Modexp benchmark (throwaway)
+on:
+  push:
+    branches: [ci/modexp-bench-fanout]
+permissions:
+  contents: read
+jobs:
+  x86:
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2, 3, 4, 5, 6]
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -u 0 -v "$PWD:/w" -w /w chfast/cpp-build-env:26-gcc-16 bench-modexp/ci.sh g++ -march=x86-64-v3
+      - if: always()
+        run: docker run --rm -u 0 -v "$PWD:/w" -w /w chfast/cpp-build-env:26-clang-23 bench-modexp/ci.sh clang++ -march=x86-64-v3
+  arm:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-26.04-arm, ubuntu-22.04-arm]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker run --rm -v "$PWD:/w" -w /w ubuntu:26.04 bash bench-modexp/apt.sh
+  macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-15-intel, flags: -march=x86-64-v3 }
+          - { os: macos-26-intel, flags: -march=x86-64-v3 }
+          - { os: macos-26, flags: "" }
+          - { os: macos-15, flags: "" }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - run: bench-modexp/ci.sh c++ ${{ matrix.flags }}
+  riscv:
+    runs-on: ubuntu-24.04-riscv
+    timeout-minutes: 60
+    env:
+      N: 7 1
+    steps:
+      - uses: actions/checkout@v5
+      - run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends g++-14 clang-19
+      - run: bench-modexp/ci.sh g++-14
+      - if: always()
+        run: bench-modexp/ci.sh clang++-19
