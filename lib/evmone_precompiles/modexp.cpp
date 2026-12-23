@@ -243,22 +243,23 @@ public:
 // The almost Montgomery multiplication with the CIOS method adds x[]⋅y[I] and q[I]⋅m[] in row I.
 // CIOS shifts the accumulator down by a word after each row. Here the rows go in blocks of 4 words
 // of y: row i of a block works on the accumulator words from i, and the block shifts the
-// accumulator down once by its number of rows. A block goes over x[] and m[] in
-// chunks of 4 words: a chunk adds the products of all the block's rows to a window of words,
-// stores the words that are done and passes the others as the carry into the next chunk. The
-// window is a std::array indexed by constants, which the compilers can keep in registers. The
-// lowest chunk computes the block's q[]. In the other chunks q[] is known, so their rows can also
-// go over the words of x[] and m[]. For T = n mod 4, or 4 if that is 0, the first block takes T
-// rows and the last chunk of every block T words. The accumulator is r[] and a top word of at most
-// 1. For n ≤ 4 the whole multiplication is a single chunk of a single block.
+// accumulator down once by its number of rows. A block goes over x[] and m[] in chunks of 4 words:
+// a chunk adds the products of all the block's rows to a window of words, stores the words that are
+// done and passes the others as the carry into the next chunk. The window is a std::array indexed
+// by constants, which the compilers can keep in registers. The lowest chunk computes the block's
+// q[]. For T = n mod 4, or 4 if that is 0, the first block takes T rows and the last chunk of every
+// block T words. The accumulator is r[] and a top word of at most 1. For n ≤ 4 the whole
+// multiplication is a single chunk of a single block.
 
-/// Adds the N products p[F], p[F+2], ... of the words of a number and a word to a[P+F..P+F+2N-1].
-/// They do not overlap, so they take a single carry chain. Returns the carry.
-template <size_t P, size_t F, size_t N, size_t W, size_t K>
+/// Adds the products p[F], p[F+2], ... to a[P..], where p[i] has the weight 2^(64i).
+/// Returns the carry out of the last one.
+template <size_t P, size_t F, size_t W, size_t K>
 [[gnu::always_inline]] inline bool add_alternate(
     std::array<uint64_t, K>& a, const std::array<intx::uint128, W>& p) noexcept
 {
     bool carry = false;
+    // The products do not overlap, so they take a single carry chain.
+    constexpr auto N = (W + 1 - F) / 2;  // The number of products.
     unroll<2 * N>([&] [[gnu::always_inline]] (auto i) {
         std::tie(a[P + F + i], carry) = addc(a[P + F + i], p[F + i / 2 * 2][i % 2], carry);
     });
@@ -277,10 +278,10 @@ template <size_t W, size_t P, size_t K>
     std::array<intx::uint128, W> p;
     unroll<W / 2>([&] [[gnu::always_inline]] (auto i) { p[F + 2 * i] = umul(s[F + 2 * i], y); });
     p[W - 1] = umul(s[W - 1], y);
-    p[W - 1][1] += add_alternate<P, F, W / 2>(a, p);  // The high word was at most 2⁶⁴ − 2.
+    p[W - 1][1] += add_alternate<P, F>(a, p);  // The high word was at most 2⁶⁴ − 2.
     unroll<(W - 1) / 2>(
         [&] [[gnu::always_inline]] (auto i) { p[1 - F + 2 * i] = umul(s[1 - F + 2 * i], y); });
-    const auto carry = add_alternate<P, 1 - F, (W + 1) / 2>(a, p);
+    const auto carry = add_alternate<P, 1 - F>(a, p);
     assert(!carry || a[P + W + 1] != ~uint64_t{0});
     a[P + W + 1] += carry;
 }
