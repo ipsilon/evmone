@@ -243,13 +243,13 @@ public:
 // The almost Montgomery multiplication with the CIOS method adds x[]⋅y[I] and q[I]⋅m[] in row I.
 // CIOS shifts the accumulator down by a word after each row. Here the rows go in blocks of 4 words
 // of y: row i of a block works on the accumulator words from i, and the block shifts the
-// accumulator down once by its number of rows. A block goes over x[] and m[] in
-// chunks of 4 words: a chunk adds the products of all the block's rows to a window of words,
-// stores the words that are done and passes the others as the carry into the next chunk. The
-// window is a std::array indexed by constants, which the compilers can keep in registers. The
-// lowest chunk computes the block's q[]. For T = n mod 4, or 4 if that is 0, the first block
-// takes T rows and the last chunk of every block T words. The accumulator is r[] and a top word
-// of at most 1. For n ≤ 4 the whole multiplication is a single chunk of a single block.
+// accumulator down once by its number of rows. A block goes over x[] and m[] in chunks of 4 words:
+// a chunk adds the products of all the block's rows to a window of words, stores the words that are
+// done and passes the others as the carry into the next chunk. The window is a std::array indexed
+// by constants, which the compilers can keep in registers. The lowest chunk computes the block's
+// q[]. For T = n mod 4, or 4 if that is 0, the first block takes T rows and the last chunk of every
+// block T words. The accumulator is r[] and a top word of at most 1. For n ≤ 4 the whole
+// multiplication is a single chunk of a single block.
 
 /// Adds the product of the W-word number s[] and the word y to a[P..P+W+1], where the sum must fit.
 template <size_t W, size_t P, size_t K>
@@ -270,21 +270,21 @@ template <size_t W, size_t P, size_t K>
     a[P + W + 1] += carry;
 }
 
-/// Adds the S-word number s[] and top⋅2^(64S) to a[P..E], where the sum must fit.
-template <size_t P, size_t S, size_t E, size_t K>
-[[gnu::always_inline]] inline void add_at(
-    std::array<uint64_t, K>& a, std::span<const uint64_t, S> s, uint64_t top = 0) noexcept
+/// Adds the S-word number s[] and top⋅2^(64S) to a[0..E], where the sum must fit.
+template <size_t S, size_t E, size_t K>
+[[gnu::always_inline]] inline void add_number(
+    std::array<uint64_t, K>& a, std::span<const uint64_t, S> s, uint64_t top) noexcept
 {
-    static_assert(E - P >= S);
+    static_assert(E >= S);
     bool carry = false;
-    unroll<E - P + 1>([&] [[gnu::always_inline]] (auto i) {
+    unroll<E + 1>([&] [[gnu::always_inline]] (auto i) {
         // NOLINTNEXTLINE(misc-const-correctness): set in if constexpr (llvm/llvm-project#58778).
         uint64_t w = 0;
         if constexpr (i < S)
             w = s[i];
         else if constexpr (i == S)
             w = top;
-        std::tie(a[P + i], carry) = addc(a[P + i], w, carry);
+        std::tie(a[i], carry) = addc(a[i], w, carry);
     });
     assert(!carry);
 }
@@ -339,36 +339,36 @@ template <size_t W, size_t R, bool ADD_T, bool LAST>
     std::span<uint64_t, W + R> out, std::span<const uint64_t, W> x, std::span<const uint64_t, R> y,
     std::span<const uint64_t, W> m, const std::array<uint64_t, R>& q, uint64_t& top) noexcept
 {
-    // For W < R, c[W+1..R] would land on the top words of the first rows, which take only a
-    // carry. Add them after the rows instead.
-    constexpr auto C = std::min(W, R) + 1;
+    // All of q[] is known here, so with SWAP the rows go over the words of x[] and m[] instead and
+    // multiply y[] and q[]. The longer rows take fewer carries. For W = R the swap uses each word
+    // of x[] and m[] in a single row, so it takes no register or stack slot in the other rows. For
+    // W < R the swap is required: otherwise c[] overlaps the carries out of the first rows.
+    constexpr auto SWAP = W <= R;
+    constexpr auto N = SWAP ? W : R;      // The number of rows, row i completes the word i.
+    constexpr auto E = LAST ? W + R : W;  // The number of words to store.
     std::array<uint64_t, W + R + 1> a{};
-    copy(std::span{a}.template first<C>(), std::span{c}.template first<C>());
+    copy(std::span{a}.template first<R + 1>(), std::span{c});
     if constexpr (ADD_T)
-        add_at<0, W, R>(a, out.template subspan<R, W>(), LAST ? top : 0);
-    unroll<R>([&] [[gnu::always_inline]] (auto i) {
-        add_product<W, i>(a, x, y[i]);
-        add_product<W, i>(a, m, q[i]);
-        if constexpr (i <= W)
-            out[i] = a[i];
+        add_number<W, R>(a, out.template subspan<R, W>(), LAST ? top : 0);
+    unroll<N>([&] [[gnu::always_inline]] (auto i) {
+        if constexpr (SWAP)
+        {
+            add_product<R, i>(a, y, x[i]);
+            add_product<R, i>(a, q, m[i]);
+        }
+        else
+        {
+            static_assert(W >= R);
+            add_product<W, i>(a, x, y[i]);
+            add_product<W, i>(a, m, q[i]);
+        }
+        out[i] = a[i];
     });
-    if constexpr (W < R)
-    {
-        static_assert(LAST);
-        add_at<W + 1, R - W, W + R>(a, std::span{c}.template subspan<W + 1, R - W>());
-    }
+    copy(out.template subspan<N, E - N>(), std::span{a}.template subspan<N, E - N>());
     if constexpr (LAST)
-    {
-        // The rows store out[0..S-1].
-        constexpr auto S = std::min(W + 1, R);
-        copy(out.template subspan<S, W + R - S>(), std::span{a}.template subspan<S, W + R - S>());
         top = a[W + R];
-    }
     else
-    {
-        copy(out.template subspan<R, W - R>(), std::span{a}.template subspan<R, W - R>());
         copy(std::span{c}, std::span{a}.template subspan<W, R + 1>());
-    }
 }
 
 /// Adds x[]⋅y[] and q[]⋅m[] for the R words of y[] to the accumulator, t[] of n words and top, and
