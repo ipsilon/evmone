@@ -251,37 +251,21 @@ public:
 // block T words. The accumulator is r[] and a top word of at most 1. For n ≤ 4 the whole
 // multiplication is a single chunk of a single block.
 
-/// Adds the products p[F], p[F+2], ... to a[P..], where p[i] has the weight 2^(64i).
-/// Returns the carry out of the last one.
-template <size_t P, size_t F, size_t W, size_t K>
-[[gnu::always_inline]] inline bool add_alternate(
-    std::array<uint64_t, K>& a, const std::array<intx::uint128, W>& p) noexcept
-{
-    bool carry = false;
-    // The products do not overlap, so they take a single carry chain.
-    constexpr auto N = (W + 1 - F) / 2;  // The number of products.
-    unroll<2 * N>([&] [[gnu::always_inline]] (auto i) {
-        std::tie(a[P + F + i], carry) = addc(a[P + F + i], p[F + i / 2 * 2][i % 2], carry);
-    });
-    return carry;
-}
-
 /// Adds the product of the W-word number s[] and the word y to a[P..P+W+1], where the sum must fit.
 template <size_t W, size_t P, size_t K>
 [[gnu::always_inline]] inline void add_product(
     std::array<uint64_t, K>& a, std::span<const uint64_t, W> s, uint64_t y) noexcept
 {
-    // One carry chain for the words W-2, W-4, ... of s[] and one for W-1, W-3, .... The top product
-    // takes the carry of the first chain. The other products of the second one are computed after
-    // the first, so fewer products have to be in registers at the same time.
-    constexpr auto F = W % 2;
+    // One carry chain for the low words of the products and one for the high words.
     std::array<intx::uint128, W> p;
-    unroll<W / 2>([&] [[gnu::always_inline]] (auto i) { p[F + 2 * i] = umul(s[F + 2 * i], y); });
-    p[W - 1] = umul(s[W - 1], y);
-    p[W - 1][1] += add_alternate<P, F>(a, p);  // The high word was at most 2⁶⁴ − 2.
-    unroll<(W - 1) / 2>(
-        [&] [[gnu::always_inline]] (auto i) { p[1 - F + 2 * i] = umul(s[1 - F + 2 * i], y); });
-    const auto carry = add_alternate<P, 1 - F>(a, p);
+    unroll<W>([&] [[gnu::always_inline]] (auto i) { p[i] = umul(s[i], y); });
+    bool carry = false;
+    unroll<W>([&] [[gnu::always_inline]] (
+                  auto i) { std::tie(a[P + i], carry) = addc(a[P + i], p[i][0], carry); });
+    p[W - 1][1] += carry;  // The high word of a product is at most 2⁶⁴ − 2.
+    carry = false;
+    unroll<W>([&] [[gnu::always_inline]] (
+                  auto i) { std::tie(a[P + 1 + i], carry) = addc(a[P + 1 + i], p[i][1], carry); });
     assert(!carry || a[P + W + 1] != ~uint64_t{0});
     a[P + W + 1] += carry;
 }
