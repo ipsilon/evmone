@@ -18,3 +18,5 @@ set(CMAKE_CXX_FLAGS_INIT "-stdlib=libc++ -D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDEN
 # them too. Hunter's toolchain id does not see -D flags, so give these
 # packages their own toolchain id; otherwise a package cached for another
 # libc++ configuration gets reused, which violates the ODR.
+set(HUNTER_TOOLCHAIN_UNDETECTABLE_ID "${bounded_iterators_flags}")
+
