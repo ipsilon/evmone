@@ -30,12 +30,12 @@ jobs:
       CC: clang-19
       CXX: clang++-19
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
         with:
           submodules: recursive
       - name: Install Clang
         run: sudo apt-get update -q && sudo apt-get install -y -q --no-install-recommends clang-19 clang-tools-19 libclang-rt-19-dev llvm-19
-      - uses: actions/cache/restore@v4
+      - uses: actions/cache/restore@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         id: hunter-cache
         with:
           path: ~/.hunter/_Base/Cache
@@ -49,7 +49,7 @@ jobs:
           -DCMAKE_COMPILE_WARNING_AS_ERROR=TRUE
           -DEVMONE_TESTING=ON
           -DCOVERAGE=ON
-      - uses: actions/cache/save@v4
+      - uses: actions/cache/save@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
         if: steps.hunter-cache.outputs.cache-hit != 'true'
         with:
           path: ~/.hunter/_Base/Cache
@@ -68,7 +68,7 @@ jobs:
           ARGS="lib/libevmone.so -object bin/evmone -object bin/evmone-unittests -instr-profile=evmone.profdata -ignore-filename-regex=include/evmc"
           llvm-cov-19 export -format=lcov $ARGS -skip-expansions > coverage.lcov
           llvm-cov-19 report $ARGS | tail -1
-      - uses: actions/upload-artifact@v5
+      - uses: actions/upload-artifact@330a01c490aca151604b8cf639adc76d48f6c5d4 # v5.0.0
         with:
           name: riscv64-coverage
           path: build/coverage.lcov
@@ -81,11 +81,11 @@ jobs:
       contents: read
       id-token: write  # Codecov OIDC upload
     steps:
-      - uses: actions/checkout@v5
-      - uses: actions/download-artifact@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
         with:
           name: riscv64-coverage
-      - uses: codecov/codecov-action@v5
+      - uses: codecov/codecov-action@0fb7174895f61a3b6b78fc075e0cd60383518dac # v5.5.5
         with:
           use_oidc: true
           files: coverage.lcov
