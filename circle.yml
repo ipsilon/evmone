@@ -84,12 +84,15 @@ commands:
     parameters:
       version:
         type: string
+      sha256:
+        type: string
     steps:
       - run:
           name: "Install CMake <<parameters.version>>"
           working_directory: /usr/local
           command: |
             curl -L --retry 3 -C - --output-dir /tmp -O https://github.com/Kitware/CMake/releases/download/v<<parameters.version>>/cmake-<<parameters.version>>-linux-x86_64.tar.gz
+            echo "<<parameters.sha256>>  /tmp/cmake-<<parameters.version>>-linux-x86_64.tar.gz" | sha256sum -c
             sudo tar -xz --strip=1 -f /tmp/cmake-*.tar.gz
 
   install_riscv_toolchain:
@@ -99,6 +102,7 @@ commands:
           working_directory: /usr/local
           command: |
             curl -L --retry 3 -C - --output-dir /tmp -O https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/2026.01.01/riscv32-glibc-ubuntu-24.04-llvm.tar.xz
+            echo "cf1485abd19720e8952e5a0bf2110d7c4dd5ab1f0ad7c36be5551d1c1678dfea  /tmp/riscv32-glibc-ubuntu-24.04-llvm.tar.xz" | sha256sum -c
             sudo cmake -E tar xJ /tmp/riscv*.tar.xz
 
   checkout_submodules:
@@ -146,6 +150,9 @@ commands:
         default: ethereum/execution-specs
       release:
         type: string
+      sha256:
+        description: "The SHA-256 digest of the fixtures archive"
+        type: string
       fixtures_suffix:
         type: string
         default: ""
@@ -161,6 +168,7 @@ commands:
             find . -delete
             rm -f /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz
             curl -L --fail --retry 3 -C - --output-dir /tmp -O https://github.com/<<parameters.repo>>/releases/download/<<parameters.release>>/fixtures<<parameters.fixtures_suffix>>.tar.gz
+            echo "<<parameters.sha256>>  /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz" | sha256sum -c
             tar -xzf /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz $(printf 'fixtures/%s ' <<parameters.formats>>)
             rm /tmp/fixtures<<parameters.fixtures_suffix>>.tar.gz
             ls -l
@@ -171,6 +179,9 @@ commands:
         type: string
         default: ethereum/execution-specs
       release:
+        type: string
+      sha256:
+        description: "The SHA-256 digest of the fixtures archive"
         type: string
       fixtures_suffix:
         type: string
@@ -183,6 +194,7 @@ commands:
       - download_execution_spec_tests:
           repo: <<parameters.repo>>
           release: <<parameters.release>>
+          sha256: <<parameters.sha256>>
           fixtures_suffix: <<parameters.fixtures_suffix>>
       - run:
           name: "Execution spec tests (<<parameters.release>>, state_tests)"
@@ -497,8 +509,9 @@ jobs:
       #     flags: eest-develop
       #     ignore_filename_regex: lib/evmone/(advanced|cpu_check|lru_cache|tracing)|test/(experimental|unittests)
       #     binaries: evmone
-      - run_execution_spec_tests:
+      - run_execution_spec_tests: &execution-specs-tests
           release: tests@v21.0.3
+          sha256: 46bd48fb71a23da084218fe856fe442ab0c8d00c85c1c1aead0d2a965804fd24
       - collect_coverage_clang:
           flags: eest-stable
           ignore_filename_regex: lib/evmone/(advanced|cpu_check|lru_cache|tracing)|test/(experimental|unittests)
@@ -514,6 +527,7 @@ jobs:
       - build
       - download_execution_tests:
           rev: v17.2
+          commit: c67e485ff8b5be9abc8ad15345ec21aa22e290d9
       - run:
           name: "Drop unsupported Constantinople test cases"
           working_directory: ~/tests
@@ -558,7 +572,7 @@ jobs:
     steps:
       - build
       - download_execution_spec_tests:
-          release: tests@v21.0.3
+          <<: *execution-specs-tests
           formats: state_tests
       - run:
           name: "Execution spec tests (state_tests)"
@@ -576,7 +590,7 @@ jobs:
     steps:
       - build
       - download_execution_spec_tests:
-          release: tests@v21.0.3
+          <<: *execution-specs-tests
           formats: state_tests
       - run:
           name: "Execution spec tests (state_tests)"
@@ -633,8 +647,7 @@ jobs:
     steps:
       - build
       - test
-      - run_execution_spec_tests:
-          release: tests@v21.0.3
+      - run_execution_spec_tests: *execution-specs-tests
 
   clang-tidy:
     executor: linux-clang-selfhosted
@@ -766,6 +779,7 @@ jobs:
     steps:
       - install_cmake:
           version: 3.28.6
+          sha256: 931e3c0d546ee03ca72bb147ccd9b49e3b6252f765f66bf21b9d165519940458
       - build
       - test
 
