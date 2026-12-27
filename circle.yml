@@ -1,7 +1,7 @@
 version: 2.1
 orbs:
   codecov: codecov/codecov@6.0.0
-  win: circleci/windows@5.0
+  win: circleci/windows@5.0.0
 
 executors:
   lint:
@@ -91,7 +91,7 @@ commands:
           name: "Install CMake <<parameters.version>>"
           working_directory: /usr/local
           command: |
-            curl -L --retry 3 -C - --output-dir /tmp -O https://github.com/Kitware/CMake/releases/download/v<<parameters.version>>/cmake-<<parameters.version>>-linux-x86_64.tar.gz
+            curl -L --fail --retry 3 -C - --output-dir /tmp -O https://github.com/Kitware/CMake/releases/download/v<<parameters.version>>/cmake-<<parameters.version>>-linux-x86_64.tar.gz
             echo "<<parameters.sha256>>  /tmp/cmake-<<parameters.version>>-linux-x86_64.tar.gz" | sha256sum -c
             sudo tar -xz --strip=1 -f /tmp/cmake-*.tar.gz
 
@@ -101,7 +101,7 @@ commands:
           name: "Install RISC-V Toolchain"
           working_directory: /usr/local
           command: |
-            curl -L --retry 3 -C - --output-dir /tmp -O https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/2026.01.01/riscv32-glibc-ubuntu-24.04-llvm.tar.xz
+            curl -L --fail --retry 3 -C - --output-dir /tmp -O https://github.com/riscv-collab/riscv-gnu-toolchain/releases/download/2026.01.01/riscv32-glibc-ubuntu-24.04-llvm.tar.xz
             echo "cf1485abd19720e8952e5a0bf2110d7c4dd5ab1f0ad7c36be5551d1c1678dfea  /tmp/riscv32-glibc-ubuntu-24.04-llvm.tar.xz" | sha256sum -c
             sudo cmake -E tar xJ /tmp/riscv*.tar.xz
 
@@ -116,25 +116,19 @@ commands:
       repo:
         type: string
         default: "ethereum/tests"
-      rev:
-        type: string
-        default: develop
       commit:
         type: string
-        default: ""
       legacy:
         description: "Download also legacy tests"
         type: boolean
         default: true
     steps:
       - run:
-          name: "Download execution tests: <<parameters.rev>> <<parameters.commit>>"
+          name: "Download execution tests: <<parameters.commit>>"
           working_directory: ~/tests
           command: |
             find . -delete
-            git clone --no-checkout --depth=100 --single-branch https://github.com/<<parameters.repo>> . --branch <<parameters.rev>>
-            <<#parameters.rev>>git checkout <<parameters.rev>><</parameters.rev>>
-            <<#parameters.commit>>git checkout <<parameters.commit>><</parameters.commit>>
+            git clone --depth=1 --revision=<<parameters.commit>> https://github.com/<<parameters.repo>> .
       - when:
           condition: <<parameters.legacy>>
           steps:
@@ -151,7 +145,6 @@ commands:
       release:
         type: string
       sha256:
-        description: "The SHA-256 digest of the fixtures archive"
         type: string
       fixtures_suffix:
         type: string
@@ -181,7 +174,6 @@ commands:
       release:
         type: string
       sha256:
-        description: "The SHA-256 digest of the fixtures archive"
         type: string
       fixtures_suffix:
         type: string
@@ -501,9 +493,10 @@ jobs:
       CMAKE_OPTIONS: -DCOVERAGE=1
     steps:
       - build
-      # The development (devnet) tests. Disabled while tests@v21.0.3 covers them.
+      # The development (devnet) tests. Disabled while the stable release covers them.
       # - run_execution_spec_tests:
       #     release: tests-glamsterdam-devnet@v8.1.4
+      #     sha256: aed315489163dc67c4e5607d7bbb8902e8329afe939be58193b125f2e81a85d4
       #     fixtures_suffix: _glamsterdam-devnet
       # - collect_coverage_clang:
       #     flags: eest-develop
@@ -526,8 +519,7 @@ jobs:
     steps:
       - build
       - download_execution_tests:
-          rev: v17.2
-          commit: c67e485ff8b5be9abc8ad15345ec21aa22e290d9
+          commit: c67e485ff8b5be9abc8ad15345ec21aa22e290d9 # v17.2
       - run:
           name: "Drop unsupported Constantinople test cases"
           working_directory: ~/tests
