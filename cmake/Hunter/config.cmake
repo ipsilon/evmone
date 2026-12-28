@@ -4,9 +4,9 @@
 
 hunter_config(
     intx
-    VERSION 0.16.0
-    URL https://github.com/chfast/intx/archive/v0.16.0.tar.gz
-    SHA1 912175c02e3f94be1cc9e5497ee8d5e3c1194d63
+    VERSION 0.16.1
+    URL https://github.com/chfast/intx/archive/v0.16.1.tar.gz
+    SHA1 0554a8b6645e4678d51f78cdd986e297fc3f2955
 )
 
 hunter_config(

@@ -100,6 +100,7 @@ TransitionResult apply_block(const TestState& state, VM& vm, VMContext& vm_ctx,
             block_gas_left -= receipt.block_gas_used - receipt.state_gas_used;
             block_state_gas_left -= receipt.state_gas_used;
             blob_gas_left -= static_cast<int64_t>(tx.blob_gas_used());
+            receipt.output = {};  // The next execution invalidates it.
             receipts.emplace_back(std::move(receipt));
         }
     }

@@ -152,6 +152,25 @@ TEST(crypto, bn254_pairing_invalid_input)
         input[0].second = Q;
         EXPECT_EQ(pairing_check(input), std::nullopt);
     }
+
+    {
+        // Q not in proper group. Q has the small order 10069 and its subgroup check adds
+        // two different points with the same y coordinate.
+        const ExtPoint Q{
+            {
+                0x1d1bb69aa1db5fa8a2877fac89ac621bdf2e48c0fcaf7d8a052e8c98852243ea_u256,
+                0x0d7e01540225127723e51b9089e70ae554312d79da420000ca77eee9011e147f_u256,
+            },
+            {
+                0x1c234be653e0b8da72c413a712afda77a519f6b82ccfc2bd41f810f40ff147cc_u256,
+                0x18b1d57703ff725327f19a4001ebb25131e9efd214347051fb61b0e2c245599b_u256,
+            },
+        };
+
+        auto input = valid_input;
+        input[0].second = Q;
+        EXPECT_EQ(pairing_check(input), std::nullopt);
+    }
 }
 
 // Case taken from https://www.evm.codes/precompiled

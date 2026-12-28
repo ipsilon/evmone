@@ -391,3 +391,46 @@ TEST_F(state_transition, eip7708_transfer_log_tx_value)
     expect.post[To].balance = 0x12345;
     expect.logs = {transfer_log(Sender, To, 0x12345)};
 }
+
+TEST_F(state_transition, tx_output_return)
+{
+    tx.to = To;
+    pre[To] = {.code = mstore(0, 0xaabb) + ret(30, 2)};
+
+    expect.output = "aabb"_hex;
+    expect.post[To].exists = true;
+}
+
+TEST_F(state_transition, tx_output_revert)
+{
+    tx.to = To;
+    pre[To] = {.code = mstore(0, 0xaabb) + revert(30, 2)};
+
+    expect.status = EVMC_REVERT;
+    expect.output = "aabb"_hex;
+    expect.post[To].exists = true;
+}
+
+TEST_F(state_transition, tx_output_precompile)
+{
+    tx.to = 0x04_address;  // The identity precompile.
+    tx.data = "aabb"_hex;
+
+    expect.output = "aabb"_hex;
+}
+
+TEST_F(state_transition, tx_output_create)
+{
+    tx.data = mstore(0, 0xaabb) + ret(30, 2);
+
+    expect.output = bytes{};  // Not the deployed code.
+    expect.post[compute_create_address(Sender, tx.nonce)].code = "aabb"_hex;
+}
+
+TEST_F(state_transition, tx_output_create_revert)
+{
+    tx.data = mstore(0, 0xaabb) + revert(30, 2);
+
+    expect.status = EVMC_REVERT;
+    expect.output = "aabb"_hex;
+}

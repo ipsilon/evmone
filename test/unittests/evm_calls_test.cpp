@@ -6,6 +6,7 @@
 
 #include "evm_fixture.hpp"
 #include <evmone/create_address.hpp>
+#include <evmone/vm_context.hpp>
 #include <test/state/hash_utils.hpp>
 
 using namespace evmc::literals;
@@ -873,10 +874,60 @@ TEST_P(evm, vm_context_isolation)
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
 }
 
+TEST_P(evm, vm_context_tx_context)
+{
+    // The executions nested in the outermost one share its transaction context: the VM gets it
+    // from the host once, also when the block timestamp is 0. The next outermost execution, at any
+    // depth, gets it again.
+    struct CountingHost : evmc::MockedHost
+    {
+        evmone::VM* vm = nullptr;
+        evmone::VMContext* vm_ctx = nullptr;
+        const bytecode code = OP_TIMESTAMP;
+        mutable int tx_context_count = 0;
+        evmc::Result result;
+
+        evmc_tx_context get_tx_context() const noexcept override
+        {
+            ++tx_context_count;
+            return MockedHost::get_tx_context();
+        }
+
+        evmc::Result call(const evmc_message& call_msg) noexcept override
+        {
+            result = evmone::execute(*vm, *vm_ctx, *this, Revision::BYZANTIUM,
+                {.depth = call_msg.depth, .gas = 100'000}, code);
+            return MockedHost::call(call_msg);
+        }
+    };
+
+    CountingHost counting_host;
+    counting_host.vm = &vm;
+    counting_host.vm_ctx = vm_ctx.get();
+
+    // Reads TIMESTAMP before the CALL, which reads it too, and returns it.
+    const auto code = bytecode{OP_TIMESTAMP} + call(0) + OP_POP + ret_top();
+    msg.gas = 100'000;
+    result = evmone::execute(vm, *vm_ctx, counting_host, rev, msg, code);
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(0);
+    EXPECT_EQ(counting_host.result.status_code, EVMC_SUCCESS);
+    EXPECT_EQ(counting_host.tx_context_count, 1);
+
+    counting_host.tx_context.block_timestamp = 2;
+    msg.depth = 1;
+    result = evmone::execute(vm, *vm_ctx, counting_host, rev, msg, code);
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(2);
+    EXPECT_EQ(counting_host.tx_context_count, 2);
+}
+
 TEST_P(evm, vm_context_nested_call)
 {
     // While the execution waits for its CALL, the host executes the same VM in the same VM context
     // at the depth of the CALL. This must not change the stack or memory of the first execution.
+    // The nested execution places its stack and memory where the memory of the first one ends:
+    // this memory must read zeros after it grows over them.
     struct ReentrantHost : evmc::MockedHost
     {
         evmone::VM* vm = nullptr;
@@ -896,8 +947,10 @@ TEST_P(evm, vm_context_nested_call)
     reentrant_host.vm = &vm;
     reentrant_host.vm_ctx = vm_ctx.get();
 
-    // Keeps 1 on the stack and in memory over the CALL, and returns their sum.
-    const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + ret_top();
+    // Keeps 1 on the stack and in memory over the CALL, and returns their sum with the words where
+    // the stack and the memory of the nested execution start.
+    const auto code = push(1) + mstore(0, 1) + call(0) + OP_POP + mload(0) + OP_ADD + mload(32) +
+                      OP_ADD + mload(32 + evmone::STACK_SPACE_SIZE) + OP_ADD + ret_top();
     msg.gas = 100'000;
     result = evmone::execute(vm, *vm_ctx, reentrant_host, rev, msg, code);
     EXPECT_STATUS(EVMC_SUCCESS);

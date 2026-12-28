@@ -3,10 +3,12 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <evmc/hex.hpp>
+#include <evmone_precompiles/modexp.hpp>
 #include <gtest/gtest.h>
 #include <intx/intx.hpp>
 #include <test/state/precompiles_internal.hpp>
 #include <test/utils/utils.hpp>
+#include <memory_resource>
 #ifdef EVMONE_PRECOMPILES_GMP
 #include <test/state/precompiles_gmp.hpp>
 #endif
@@ -139,8 +141,7 @@ TEST_P(expmod, inputs)
         {"0100", "01", "07", "04"},  // large base, small odd mod
         {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "01", "0006", "0003"},
         {"02", "05", "060000000000000000", "000000000000000020"},
-        // Even modulus with large base: odd part (3) has fewer significant words than the
-        // result buffer. Regression test for zeroing trailing words in modexp_odd().
+        // Base and even modulus with leading zeros: 2^3 mod 6, encoded as 16 bytes.
         {"00000000000000000000000000000002", "03", "00000000000000000000000000000006",
             "00000000000000000000000000000002"},
         {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "02",
@@ -278,11 +279,10 @@ TEST_P(expmod, inputs)
         // Small base with multi-word power-of-two modulus (pow2 path: base shorter than mod).
         {"03", "07", "00000000000000000100000000000000000000000000000000",
             "0000000000000000000000000000000000000000000000088b"},
-        // Small base with multi-word even modulus (even path: trimmed mod shorter than w).
-        // 3^3 mod 12, where 12 is encoded as 16 bytes.
+        // Even modulus with leading zeros: 3^3 mod 12, where 12 is encoded as 16 bytes.
         {"03", "03", "0000000000000000000000000000000c", "00000000000000000000000000000003"},
         // Even modulus with leading zeros: 3^3 mod 12, where 12 is encoded as 32 bytes.
-        // CRT product size (odd_size + pow2_size = 2) < declared_mod_size (4 words).
+        // The modulus has 1 word, but its odd and power-of-two parts have 1 word each.
         {"03", "03", "000000000000000000000000000000000000000000000000000000000000000c",
             "0000000000000000000000000000000000000000000000000000000000000003"},
         // Small base with even modulus having large pow2 factor
@@ -291,12 +291,11 @@ TEST_P(expmod, inputs)
         {"03", "05", "000000000000000500000000000000000000000000000000",
             "0000000000000000000000000000000000000000000000f3"},
         // Even modulus with 1-word odd part and multi-word pow2 factor.
-        // Exercises carry/borrow propagation in add/sub with shorter operand.
         // 2^64 mod (3 * 2^128).
         {"02", "40", "0300000000000000000000000000000000", "0000000000000000010000000000000000"},
-        // 2^128 mod (3 * 2^128): carry propagates through all high words in add.
+        // 2^128 mod (3 * 2^128): combining the parts carries through all words.
         {"02", "80", "0300000000000000000000000000000000", "0100000000000000000000000000000000"},
-        // 2^129 mod (7 * 2^128): carry propagates and is absorbed in nonzero word.
+        // 2^129 mod (7 * 2^128): combining the parts carries into a nonzero top word.
         {"02", "0081", "0700000000000000000000000000000000", "0200000000000000000000000000000000"},
 
         // Sliding-window exponentiation in modexp_odd. One case per window width w=1..5.
@@ -369,6 +368,9 @@ TEST_P(expmod, inputs)
         {"05", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff", "06", "05"},
         // Odd base, k=8: the exponent 64 == 2^6 reduces to 0, the power-of-two part is 1.
         {"03", "40", "ff00", "aa01"},
+        // Odd base, k=128: the exponent 2^126 reduces to 0, the 2-word power-of-two part is 1.
+        {"05", "40000000000000000000000000000000", "0300000000000000000000000000000000",
+            "0000000000000000000000000000000001"},
         // Odd base, k=8: the exponent reduces to its low 6 bits.
         {"ab", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "7fffffffffffffffffffffffffffff00", "47548b40b49c4c051dfb86e2c2c5fc03"},
@@ -384,6 +386,11 @@ TEST_P(expmod, inputs)
         // Modulus 2^64 (trivial odd part) with odd base.
         {"ab", "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff",
             "010000000000000000", "0080bfa02fe80bfa03"},
+        // Modulus 2^256: (2^192 + 2^128 + 1)^3 = 3 * 2^192 + 3 * 2^128 + 1.
+        // The multiplication by the base needs all its words.
+        {"01000000000000000100000000000000000000000000000001", "03",
+            "010000000000000000000000000000000000000000000000000000000000000000",
+            "000000000000000003000000000000000300000000000000000000000000000001"},
         // Modulus 2^64 with even base and exp >= k.
         {"06", "0100", "010000000000000000", "000000000000000000"},
         // Even modulus with k=2: the exponent reduces to a single bit.
@@ -412,18 +419,19 @@ TEST_P(expmod, large_inputs)
     expect_last_byte(run({0x02}, {0x01}, make_val(1024, 0x01)), 2);     // power-of-two
     expect_last_byte(run({0x02}, {0x01}, make_val(1024, 0x80, 2)), 2);  // even (1-bit tz)
 
-    // 1025-byte inputs (exceeds EIP-7823, exercises heap fallback for native impl).
+    // 1025-byte inputs (over the EIP-7823 limit).
     expect_last_byte(run({0x02}, {0x01}, make_val(1025, 0x80, 1)), 2);  // odd
     expect_last_byte(run({0x02}, {0x01}, make_val(1025, 0x01)), 2);     // power-of-two
     expect_last_byte(run({0x02}, {0x01}, make_val(1025, 0x80, 2)), 2);  // even (1-bit tz)
 
     // Large base AND even modulus (both 1025 bytes, CRT path with large base).
+    // The evmone implementation needs a heap allocation.
     // base < mod, so base^1 mod M = base.
     EXPECT_EQ(run(make_val(1025, 0x40, 0x03), {0x01}, make_val(1025, 0x80, 2)),
         make_val(1025, 0x40, 0x03));
 
     // Even modulus with tiny odd part and large pow2 factor.
-    // mod = 3 * 256^1023 (1024 bytes). inv_scratch dominates op_scratch.
+    // mod = 3 * 256^1023 (1024 bytes).
     // 2^1 mod M = 2.
     expect_last_byte(run({0x02}, {0x01}, make_val(1024, 0x03)), 2);
 
@@ -492,6 +500,21 @@ TEST_P(expmod, saturated_words)
             }
         }
     }
+}
+
+TEST(expmod, no_heap_allocation)
+{
+    // The working memory for inputs up to the EIP-7823 limit fits the stack buffer.
+    // The modulus with 1 trailing zero bit needs the most of it.
+    const auto base = make_val(1024, 0x80, 1);
+    const auto mod = make_val(1024, 0x80, 2);
+    evmc::bytes result(mod.size(), 0xfe);
+
+    // A heap allocation throws in the noexcept modexp(), which terminates the test.
+    auto* const heap = std::pmr::set_default_resource(std::pmr::null_memory_resource());
+    evmone::crypto::modexp(base, evmc::bytes{0x01}, mod, result.data());
+    std::pmr::set_default_resource(heap);
+    EXPECT_EQ(result, base);
 }
 
 TEST(expmod, analysis_oog)
@@ -575,8 +598,7 @@ TEST(expmod, incomplete_inputs)
 
 TEST(expmod, huge_inputs_analysis)
 {
-    // Tests expmod_analyze for inputs with huge moduli that exceed the native modexp
-    // implementation's size limit. These are near the gas limit boundary:
+    // Tests expmod_analyze for inputs with huge moduli. These are near the gas limit boundary:
     // the max mod_len for a given exp magnitude that still fits within GAS_LIMIT.
     //
     // Must be pre-Osaka: EIP-7823 (Osaka) caps mod_len at 1024 bytes, so inputs with

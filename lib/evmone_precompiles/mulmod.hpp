@@ -21,12 +21,12 @@ constexpr bool less(std::span<const uint64_t> x, std::span<const uint64_t> y) no
     return std::ranges::lexicographical_compare(std::views::reverse(x), std::views::reverse(y));
 }
 
-/// Subtracts y from x: x[] -= y[]. The result is truncated to the size of x.
+/// Subtracts y from x of the same size: x[] -= y[]. The final borrow is discarded.
 template <size_t N>
 constexpr void sub(
     std::span<uint64_t, N> x, std::type_identity_t<std::span<const uint64_t, N>> y) noexcept
 {
-    assert(x.size() >= y.size());
+    assert(x.size() == y.size());
 
     bool borrow = false;
     if constexpr (N != std::dynamic_extent)
@@ -36,10 +36,8 @@ constexpr void sub(
     }
     else
     {
-        for (size_t i = 0; i < y.size(); ++i)
+        for (size_t i = 0; i != x.size(); ++i)
             std::tie(x[i], borrow) = subc(x[i], y[i], borrow);
-        for (size_t i = y.size(); borrow && i < x.size(); ++i)
-            std::tie(x[i], borrow) = subc(x[i], uint64_t{0}, borrow);
     }
 }
 
@@ -62,7 +60,7 @@ template <size_t N>
 [[gnu::always_inline]] constexpr uint64_t addmul(std::span<uint64_t, N> r,
     std::type_identity_t<std::span<const uint64_t, N>> x, uint64_t y, uint64_t c = 0) noexcept
 {
-    // TODO(clang-22): Clang 22 inlines it without always_inline.
+    // TODO(clang-22): Clang 22 inlines the fixed sizes without always_inline.
     assert(r.size() == x.size());
 
     if constexpr (N != std::dynamic_extent)
@@ -72,10 +70,11 @@ template <size_t N>
     }
     else
     {
-        // TODO(GCC-15): GCC 14 and older ignore the pragma on a loop to x.size() in a template.
-        const auto n = x.size();
-#pragma GCC unroll 4
-        for (size_t i = 0; i != n; ++i)
+        // Advance the spans instead of an index: a multiplication by a memory operand with an index
+        // register is slower on some CPUs, e.g. AMD Zen 3.
+        for (; x.size() >= 4; r = r.subspan(4), x = x.subspan(4))
+            c = addmul(r.template first<4>(), x.template first<4>(), y, c);
+        for (size_t i = 0; i != x.size(); ++i)
             std::tie(c, r[i]) = addmul(r[i], x[i], y, c);
     }
     return c;
