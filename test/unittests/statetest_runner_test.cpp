@@ -318,7 +318,7 @@ TEST_F(statetest_runner, txbytes_invalid_encoding)
     EXPECT_EQ(failures[0].detail, "unexpected invalid transaction: invalid transaction encoding");
 }
 
-TEST(statetest_runner, sender_from_secret_key)
+TEST_F(statetest_runner, sender_from_secret_key)
 {
     EXPECT_THAT(run(SECRET_KEY_ONLY).failures, testing::IsEmpty());
 }
