@@ -4,8 +4,10 @@
 
 #include <gtest/gtest.h>
 #include <test/state/authorization.hpp>
+#include <test/state/hash_utils.hpp>
+#include <test/utils/utils.hpp>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace intx;
 using namespace evmone;
 

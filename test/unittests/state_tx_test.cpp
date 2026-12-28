@@ -9,7 +9,8 @@
 #include <test/utils/test_state.hpp>
 #include <test/utils/utils.hpp>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
+using namespace evmone;
 using namespace evmone::state;
 using namespace evmone::test;
 
@@ -26,17 +27,17 @@ TEST(state_tx, validate_nonce)
     const TestState state{{tx.sender, {.nonce = 1, .balance = 1'000'000}}};
 
     ASSERT_FALSE(holds_alternative<std::error_code>(
-        validate_transaction(state, block, tx, EVMC_BERLIN, block.gas_limit, 0, 0)));
+        validate_transaction(state, block, tx, Revision::BERLIN, block.gas_limit, 0, 0)));
 
     tx.nonce = 0;
     EXPECT_EQ(std::get<std::error_code>(
-                  validate_transaction(state, block, tx, EVMC_BERLIN, block.gas_limit, 0, 0))
+                  validate_transaction(state, block, tx, Revision::BERLIN, block.gas_limit, 0, 0))
                   .message(),
         "TransactionException.NONCE_MISMATCH_TOO_LOW");
 
     tx.nonce = 2;
     EXPECT_EQ(std::get<std::error_code>(
-                  validate_transaction(state, block, tx, EVMC_BERLIN, block.gas_limit, 0, 0))
+                  validate_transaction(state, block, tx, Revision::BERLIN, block.gas_limit, 0, 0))
                   .message(),
         "TransactionException.NONCE_MISMATCH_TOO_HIGH");
 }
@@ -54,21 +55,45 @@ TEST(state_tx, validate_sender)
     const TestState state{{tx.sender, {}}};
 
     ASSERT_FALSE(holds_alternative<std::error_code>(
-        validate_transaction(state, block, tx, EVMC_BERLIN, block.gas_limit, 0, 0)));
+        validate_transaction(state, block, tx, Revision::BERLIN, block.gas_limit, 0, 0)));
 
     block.base_fee = 1;
 
     EXPECT_EQ(std::get<std::error_code>(
-                  validate_transaction(state, block, tx, EVMC_LONDON, block.gas_limit, 0, 0))
+                  validate_transaction(state, block, tx, Revision::LONDON, block.gas_limit, 0, 0))
                   .message(),
         "TransactionException.INSUFFICIENT_MAX_FEE_PER_GAS");
 
     tx.max_gas_price = block.base_fee;
 
     EXPECT_EQ(std::get<std::error_code>(
-                  validate_transaction(state, block, tx, EVMC_LONDON, block.gas_limit, 0, 0))
+                  validate_transaction(state, block, tx, Revision::LONDON, block.gas_limit, 0, 0))
                   .message(),
         "TransactionException.INSUFFICIENT_ACCOUNT_FUNDS");
+}
+
+TEST(state_tx, validate_sender_delegation)
+{
+    const BlockInfo block{.gas_limit = 53000};
+    const Transaction tx{
+        .gas_limit = block.gas_limit,
+        .sender = 0x02_address,
+    };
+    const auto designation = "EF0100000000000000000000000000000000000000de1e"_hex;
+
+    // A sender with delegation designation is an EOA (EIP-7702).
+    const TestState state{{tx.sender, {.code = designation}}};
+    ASSERT_FALSE(holds_alternative<std::error_code>(
+        validate_transaction(state, block, tx, Revision::PRAGUE, block.gas_limit, 0, 0)));
+
+    // Code of other size starting with the delegation magic is not a designation (EIP-3607).
+    for (const auto& code : {designation + "00"_hex, designation.substr(0, 22)})
+    {
+        const TestState invalid_state{{tx.sender, {.code = code}}};
+        EXPECT_EQ(std::get<std::error_code>(validate_transaction(
+                      invalid_state, block, tx, Revision::PRAGUE, block.gas_limit, 0, 0)),
+            make_error_code(ErrorCode::SENDER_NOT_EOA));
+    }
 }
 
 TEST(state_tx, validate_blob_tx)
@@ -90,19 +115,19 @@ TEST(state_tx, validate_blob_tx)
     const TestState state{{tx.sender, {.balance = 1'000'000}}};
 
     const auto blob_gas_limit =
-        static_cast<int64_t>(max_blob_gas_per_block(get_blob_params(EVMC_CANCUN)));
+        static_cast<int64_t>(max_blob_gas_per_block(get_blob_params(Revision::CANCUN)));
     EXPECT_EQ(std::get<std::error_code>(validate_transaction(
-                  state, block, tx, EVMC_SHANGHAI, block.gas_limit, 0, blob_gas_limit)),
+                  state, block, tx, Revision::SHANGHAI, block.gas_limit, 0, blob_gas_limit)),
         make_error_code(ErrorCode::TYPE_NOT_SUPPORTED));
 
-    EXPECT_EQ(std::get<std::error_code>(validate_transaction(state, block, tx, EVMC_CANCUN,
+    EXPECT_EQ(std::get<std::error_code>(validate_transaction(state, block, tx, Revision::CANCUN,
                                             block.gas_limit, 0, blob_gas_limit))
                   .message(),
         make_error_code(ErrorCode::CREATE_BLOB_TX).message());
 
     tx.to = 0x01_address;
     EXPECT_EQ(std::get<std::error_code>(validate_transaction(
-                  state, block, tx, EVMC_CANCUN, block.gas_limit, 0, blob_gas_limit)),
+                  state, block, tx, Revision::CANCUN, block.gas_limit, 0, blob_gas_limit)),
         make_error_code(ErrorCode::EMPTY_BLOB_HASHES_LIST));
 
     for (uint8_t i = 0; i < 6; ++i)
@@ -114,7 +139,7 @@ TEST(state_tx, validate_blob_tx)
 
     const auto expect_error = [&](int64_t g) {
         return std::get<std::error_code>(
-            validate_transaction(state, block, tx, EVMC_CANCUN, block.gas_limit, 0, g));
+            validate_transaction(state, block, tx, Revision::CANCUN, block.gas_limit, 0, g));
     };
 
     EXPECT_EQ(expect_error(blob_gas_limit),
@@ -122,19 +147,20 @@ TEST(state_tx, validate_blob_tx)
 
     tx.max_blob_gas_price = 1;
     tx.blob_hashes.push_back(
-        0x0100000000000000000000000000000000000000000000000000000000000007_bytes32);
+        0x0100000000000000000000000000000000000000000000000000000000000007_hash);
     EXPECT_EQ(expect_error(blob_gas_limit), make_error_code(ErrorCode::BLOB_GAS_LIMIT_EXCEEDED));
 
     tx.blob_hashes.pop_back();
     EXPECT_EQ(
         expect_error(blob_gas_limit - 1), make_error_code(ErrorCode::BLOB_GAS_LIMIT_EXCEEDED));
 
-    EXPECT_EQ(std::get<TransactionProperties>(validate_transaction(state, block, tx, EVMC_CANCUN,
-                                                  block.gas_limit, 0, blob_gas_limit))
-                  .execution_gas_limit,
+    EXPECT_EQ(
+        std::get<TransactionProperties>(validate_transaction(state, block, tx, Revision::CANCUN,
+                                            block.gas_limit, 0, blob_gas_limit))
+            .execution_gas_limit,
         39000);
 
-    tx.blob_hashes[0] = 0x0200000000000000000000000000000000000000000000000000000000000001_bytes32;
+    tx.blob_hashes[0] = 0x0200000000000000000000000000000000000000000000000000000000000001_hash;
     EXPECT_EQ(expect_error(blob_gas_limit), make_error_code(ErrorCode::INVALID_BLOB_HASH_VERSION));
 }
 
@@ -154,9 +180,9 @@ TEST(state_tx, validate_eof_create_transaction)
     };
     const TestState state{{tx.sender, {.nonce = 1, .balance = 1'000'000}}};
 
-    for (int r = EVMC_CANCUN; r <= EVMC_MAX_REVISION; ++r)
+    for (auto r = std::to_underlying(Revision::CANCUN); r <= std::to_underlying(Revision::MAX); ++r)
     {
-        const auto rev = static_cast<evmc_revision>(r);
+        const auto rev = static_cast<Revision>(r);
         const auto res =
             validate_transaction(state, block, tx, rev, block.gas_limit, block.gas_limit, 0);
         EXPECT_FALSE(holds_alternative<std::error_code>(res));
@@ -179,7 +205,7 @@ TEST(state_tx, validate_tx_data_cost)
     };
     const TestState state{{tx.sender, {.balance = 1'000'000}}};
 
-    const auto get_props = [&](evmc_revision rev) {
+    const auto get_props = [&](Revision rev) {
         const auto res = validate_transaction(state, block, tx, rev, block.gas_limit, 0, 0);
         EXPECT_TRUE(holds_alternative<TransactionProperties>(res));
         if (holds_alternative<TransactionProperties>(res))
@@ -191,15 +217,15 @@ TEST(state_tx, validate_tx_data_cost)
         return tx.gas_limit - (21000 + 3 * nonzero_cost + 2 * zero_cost);
     };
 
-    EXPECT_EQ(get_props(EVMC_PETERSBURG).execution_gas_limit, from_data_cost(68, 4));
-    EXPECT_EQ(get_props(EVMC_ISTANBUL).execution_gas_limit, from_data_cost(16, 4));
-    EXPECT_EQ(get_props(EVMC_CANCUN).execution_gas_limit, from_data_cost(16, 4));
-    EXPECT_EQ(get_props(EVMC_PRAGUE).execution_gas_limit, from_data_cost(16, 4));
+    EXPECT_EQ(get_props(Revision::PETERSBURG).execution_gas_limit, from_data_cost(68, 4));
+    EXPECT_EQ(get_props(Revision::ISTANBUL).execution_gas_limit, from_data_cost(16, 4));
+    EXPECT_EQ(get_props(Revision::CANCUN).execution_gas_limit, from_data_cost(16, 4));
+    EXPECT_EQ(get_props(Revision::PRAGUE).execution_gas_limit, from_data_cost(16, 4));
 
-    EXPECT_EQ(get_props(EVMC_PETERSBURG).min_gas_cost, 0);
-    EXPECT_EQ(get_props(EVMC_ISTANBUL).min_gas_cost, 0);
-    EXPECT_EQ(get_props(EVMC_CANCUN).min_gas_cost, 0);
-    EXPECT_EQ(get_props(EVMC_PRAGUE).min_gas_cost, 21000 + (4 * 3 + 2) * 10);
+    EXPECT_EQ(get_props(Revision::PETERSBURG).min_gas_cost, 0);
+    EXPECT_EQ(get_props(Revision::ISTANBUL).min_gas_cost, 0);
+    EXPECT_EQ(get_props(Revision::CANCUN).min_gas_cost, 0);
+    EXPECT_EQ(get_props(Revision::PRAGUE).min_gas_cost, 21000 + (4 * 3 + 2) * 10);
 }
 
 TEST(state_tx, max_blob_count)
@@ -222,7 +248,7 @@ TEST(state_tx, max_blob_count)
     };
     const TestState state{{tx.sender, {.balance = 1'000'000}}};
     const auto blob_gas_limit =
-        static_cast<int64_t>(max_blob_gas_per_block(get_blob_params(EVMC_CANCUN)));
+        static_cast<int64_t>(max_blob_gas_per_block(get_blob_params(Revision::CANCUN)));
 
     // Add MAX_TX_BLOB_COUNT blobs
     for (size_t i = 0; i < MAX_TX_BLOB_COUNT; ++i)
@@ -233,15 +259,15 @@ TEST(state_tx, max_blob_count)
     }
 
     // Should be valid
-    EXPECT_FALSE(holds_alternative<std::error_code>(
-        validate_transaction(state, block, tx, EVMC_CANCUN, block.gas_limit, 0, blob_gas_limit)));
+    EXPECT_FALSE(holds_alternative<std::error_code>(validate_transaction(
+        state, block, tx, Revision::CANCUN, block.gas_limit, 0, blob_gas_limit)));
 
     // Add one more blob to exceed the limit
     tx.blob_hashes.emplace_back(
         0x01000000000000000000000000000000000000000000000000000000000000FF_bytes32);
 
     EXPECT_EQ(std::get<std::error_code>(validate_transaction(
-                  state, block, tx, EVMC_CANCUN, block.gas_limit, 0, blob_gas_limit)),
+                  state, block, tx, Revision::CANCUN, block.gas_limit, 0, blob_gas_limit)),
         make_error_code(ErrorCode::BLOB_GAS_LIMIT_EXCEEDED));
 }
 
@@ -252,6 +278,6 @@ TEST(state_tx, max_gas_limit_exceeded)
     const TestState state;
 
     EXPECT_EQ(std::get<std::error_code>(
-                  validate_transaction(state, block, tx, EVMC_OSAKA, block.gas_limit, 0, 0)),
+                  validate_transaction(state, block, tx, Revision::OSAKA, block.gas_limit, 0, 0)),
         make_error_code(ErrorCode::GAS_LIMIT_EXCEEDS_MAXIMUM));
 }

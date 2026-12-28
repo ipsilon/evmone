@@ -12,8 +12,8 @@
 
 namespace evmone::test
 {
-void run_state_test(const StateTransitionTest& test, evmc::VM& vm, const StateTestOptions& options,
-    TestReport& report)
+void run_state_test(const StateTransitionTest& test, VM& vm, VMContext& vm_ctx,
+    const StateTestOptions& options, TestReport& report)
 {
     report.start_case(test.name);
     for (const auto& [rev, cases, block] : test.cases)
@@ -21,8 +21,8 @@ void run_state_test(const StateTransitionTest& test, evmc::VM& vm, const StateTe
         validate_state(test.pre_state, rev);
         for (size_t case_index = 0; case_index != cases.size(); ++case_index)
         {
-            const auto in_case = report.at(evmc::to_string(rev), '/', case_index);
-            // if (rev != EVMC_FRONTIER)
+            const auto in_case = report.at(rev, '/', case_index);
+            // if (rev != Revision::FRONTIER)
             //     continue;
             // if (case_index != 3)
             //     continue;
@@ -60,8 +60,8 @@ void run_state_test(const StateTransitionTest& test, evmc::VM& vm, const StateTe
 
             const auto res =
                 error ? error :
-                        transition(state, block, test.block_hashes, *tx, rev, vm, block.gas_limit,
-                            block.gas_limit,
+                        transition(state, block, test.block_hashes, *tx, rev, vm, vm_ctx,
+                            block.gas_limit, block.gas_limit,
                             static_cast<int64_t>(state::max_blob_gas_per_block(blob_params)));
 
             if (holds_alternative<state::TransactionReceipt>(res))

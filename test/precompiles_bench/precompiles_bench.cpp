@@ -26,7 +26,7 @@ using namespace evmone::test;
 using enum PrecompileId;
 
 /// The revision used for the precompile benchmarks.
-constexpr auto REV = EVMC_OSAKA;
+constexpr auto REV = evmone::Revision::OSAKA;
 
 using ExecuteFn = ExecutionResult(
     const uint8_t* input, size_t input_size, uint8_t* output, size_t output_size) noexcept;
@@ -268,7 +268,7 @@ void modexp(benchmark::State& state)
 
     const auto gas_cost = expmod_analyze({input.get(), input_len}, REV).gas_cost;
     int64_t total_gas_used = 0;
-    for ([[maybe_unused]] auto _ : state)
+    for ([[maybe_unused]] const auto _ : state)
     {
         auto r = Fn(input.get(), input_len, output.get(), base_mod_len);
         benchmark::DoNotOptimize(r);

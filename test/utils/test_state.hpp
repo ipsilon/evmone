@@ -4,6 +4,7 @@
 #pragma once
 
 #include <evmc/evmc.hpp>
+#include <evmone/evmone.hpp>
 #include <intx/intx.hpp>
 #include <test/state/state_view.hpp>
 #include <map>
@@ -26,9 +27,7 @@ struct Withdrawal;
 
 namespace test
 {
-using evmc::address;
 using evmc::bytes;
-using evmc::bytes32;
 using intx::uint256;
 
 /// Ethereum account representation for tests.
@@ -36,13 +35,13 @@ struct TestAccount
 {
     uint64_t nonce = 0;
     uint256 balance;
-    std::map<bytes32, bytes32> storage;
+    std::map<Bytes32, Bytes32> storage;
     bytes code;
 
     /// The cached hash of the code. If absent, the hash is computed from the code when needed.
-    std::optional<bytes32> code_hash;
+    std::optional<Hash> code_hash;
 
-    [[nodiscard]] bytes32 get_code_hash() const noexcept;
+    [[nodiscard]] Hash get_code_hash() const noexcept;
 
     /// Compares the accounts ignoring the cached code hash.
     bool operator==(const TestAccount& o) const noexcept
@@ -56,46 +55,46 @@ struct TestAccount
 /// This is a simplified variant of state::State:
 /// it hides some details related to transaction execution (e.g. original storage values)
 /// and is also easier to work with in tests.
-class TestState : public state::StateView, public std::map<address, TestAccount>
+class TestState : public state::StateView, public std::map<Address, TestAccount>
 {
 public:
     using map::map;
 
-    std::optional<Account> get_account(const address& addr) const noexcept override;
-    bytes get_account_code(const address& addr) const noexcept override;
-    bytes32 get_storage(const address& addr, const bytes32& key) const noexcept override;
+    std::optional<Account> get_account(const Address& addr) const noexcept override;
+    bytes get_account_code(const Address& addr) const noexcept override;
+    Bytes32 get_storage(const Address& addr, const Bytes32& key) const noexcept override;
 
     /// Apply the state changes.
     void apply(const state::StateDiff& diff);
 };
 
-class TestBlockHashes : public state::BlockHashes, public std::unordered_map<int64_t, bytes32>
+class TestBlockHashes : public state::BlockHashes, public std::unordered_map<int64_t, Hash>
 {
 public:
-    using std::unordered_map<int64_t, bytes32>::unordered_map;
+    using std::unordered_map<int64_t, Hash>::unordered_map;
 
-    bytes32 get_block_hash(int64_t block_number) const noexcept override;
+    Hash get_block_hash(int64_t block_number) const noexcept override;
 };
 
 /// Wrapping of state::transition() which operates on TestState.
 [[nodiscard]] std::variant<state::TransactionReceipt, std::error_code> transition(TestState& state,
     const state::BlockInfo& block, const state::BlockHashes& block_hashes,
-    const state::Transaction& tx, evmc_revision rev, evmc::VM& vm, int64_t block_gas_left,
+    const state::Transaction& tx, Revision rev, VM& vm, VMContext& vm_ctx, int64_t block_gas_left,
     int64_t block_state_gas_left, int64_t blob_gas_left);
 
 /// Wrapping of state::finalize() which operates on TestState.
-void finalize(TestState& state, evmc_revision rev, const address& coinbase,
+void finalize(TestState& state, Revision rev, const Address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const state::Ommer> ommers,
     std::span<const state::Withdrawal> withdrawals);
 
 /// Wrapping of state::system_call_block_start() which operates on TestState.
 void system_call_block_start(TestState& state, const state::BlockInfo& block,
-    const state::BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm);
+    const state::BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx);
 
 /// Wrapping of state::system_call_block_end() which operates on TestState.
 /// Returns the collected requests, or the error code if the collection failed.
 std::variant<std::vector<state::Requests>, std::error_code> system_call_block_end(TestState& state,
-    const state::BlockInfo& block, const state::BlockHashes& block_hashes, evmc_revision rev,
-    evmc::VM& vm);
+    const state::BlockInfo& block, const state::BlockHashes& block_hashes, Revision rev, VM& vm,
+    VMContext& vm_ctx);
 }  // namespace test
 }  // namespace evmone

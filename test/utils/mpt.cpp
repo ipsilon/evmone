@@ -41,7 +41,7 @@ public:
     }
 
     /// Constructs a path from bytes - each byte will produce 2 nibbles in the path.
-    explicit Path(bytes_view key) noexcept : m_size{2 * key.size()}
+    explicit Path(std::span<const uint8_t> key) noexcept : m_size{2 * key.size()}
     {
         assert(m_size <= std::size(m_nibbles) && "a keys must not be longer than 32 bytes");
         size_t i = 0;
@@ -187,7 +187,7 @@ bytes MPTNode::encode() const  // NOLINT(misc-no-recursion)
 MPT::MPT() noexcept = default;
 MPT::~MPT() noexcept = default;
 
-void MPT::insert(bytes_view key, bytes&& value)
+void MPT::insert(std::span<const uint8_t> key, bytes&& value)
 {
     const Path path{key};
 
@@ -197,7 +197,7 @@ void MPT::insert(bytes_view key, bytes&& value)
         m_root->insert(path, std::move(value));
 }
 
-[[nodiscard]] hash256 MPT::hash() const
+[[nodiscard]] Hash MPT::hash() const
 {
     if (m_root == nullptr)
         return EMPTY_MPT_HASH;

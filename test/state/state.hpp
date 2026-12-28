@@ -40,15 +40,15 @@ class State
     struct JournalStorageChange
     {
         StorageValue* slot = nullptr;  ///< Storage slot in a node-based container (stable refs).
-        bytes32 prev_value;
+        Bytes32 prev_value;
         evmc_access_status prev_access_status;
         bool prev_loaded;  ///< A slot warmed before loading has no value to restore.
     };
 
     struct JournalTransientStorageChange
     {
-        bytes32* slot = nullptr;  ///< T-storage slot in a node-based container (stable refs).
-        bytes32 prev_value;
+        Bytes32* slot = nullptr;  ///< T-storage slot in a node-based container (stable refs).
+        Bytes32 prev_value;
     };
 
     struct JournalNonceBump : JournalBase
@@ -64,7 +64,7 @@ class State
     const StateView& m_initial;
 
     /// The accounts warmed, loaded from the initial state or modified.
-    std::unordered_map<address, Account> m_modified;
+    std::unordered_map<Address, Account> m_modified;
 
     /// The state journal: the list of changes made to the state
     /// with information how to revert them.
@@ -81,24 +81,24 @@ public:
     //   an alternative to operator[] with different inlining hints: GCC 15/16 inline its lookup.
 
     /// Returns the account at the address without loading it from the initial state.
-    Account& access(const address& addr) noexcept { return m_modified[addr]; }
+    Account& access(const Address& addr) noexcept { return m_modified[addr]; }
 
     /// Returns the account at the address. An account absent from the state is returned as a
     /// node flagged nonexistent, so the reference is always valid and the flag is the answer to
     /// "does this account exist?".
-    Account& get(const address& addr) noexcept;
+    Account& get(const Address& addr) noexcept;
 
     /// Gets an existing account or creates new erasable account without journaling.
-    Account& get_or_insert(const address& addr);
+    Account& get_or_insert(const Address& addr);
 
-    bytes_view get_code(const address& addr);
+    bytes_view get_code(const Address& addr);
 
     /// Returns the storage slot without loading its value from the initial state.
-    StorageValue& access_storage(const address& addr, const bytes32& key);
+    StorageValue& access_storage(const Address& addr, const Bytes32& key);
 
-    StorageValue& get_storage(const address& addr, const bytes32& key);
+    StorageValue& get_storage(const Address& addr, const Bytes32& key);
 
-    StateDiff build_diff(evmc_revision rev) const;
+    StateDiff build_diff(Revision rev) const;
 
     /// Returns the state journal checkpoint. It can be later used to in rollback()
     /// to revert changes newer than the checkpoint.
@@ -112,16 +112,16 @@ public:
 
     /// Gets the account, creating it if it doesn't exist. The creation is journaled.
     /// @return The account and whether it has been created.
-    std::pair<Account&, bool> get_or_create(const address& addr);
+    std::pair<Account&, bool> get_or_create(const Address& addr);
 
     /// Touches (as in EIP-161) an existing account or creates new erasable account.
-    Account& touch(const address& addr);
+    Account& touch(const Address& addr);
 
     void journal_balance_change(Account& acc);
 
     void journal_storage_change(StorageValue& slot);
 
-    void journal_transient_storage_change(bytes32& slot);
+    void journal_transient_storage_change(Bytes32& slot);
 
     void journal_bump_nonce(Account& acc);
 
@@ -137,15 +137,15 @@ public:
 ///
 /// Applies block reward to coinbase, withdrawals (post Shanghai) and deletes empty touched accounts
 /// (post Spurious Dragon).
-[[nodiscard]] StateDiff finalize(const StateView& state_view, evmc_revision rev,
-    const address& coinbase, std::optional<uint64_t> block_reward, std::span<const Ommer> ommers,
+[[nodiscard]] StateDiff finalize(const StateView& state_view, Revision rev, const Address& coinbase,
+    std::optional<uint64_t> block_reward, std::span<const Ommer> ommers,
     std::span<const Withdrawal> withdrawals);
 
 /// Executes a valid transaction.
 ///
 /// @return Transaction receipt with state diff.
 TransactionReceipt transition(const StateView& state, const BlockInfo& block,
-    const BlockHashes& block_hashes, const Transaction& tx, evmc_revision rev, evmc::VM& vm,
+    const BlockHashes& block_hashes, const Transaction& tx, Revision rev, VM& vm, VMContext& vm_ctx,
     const TransactionProperties& tx_props);
 
 /// Validate a transaction.
@@ -153,6 +153,6 @@ TransactionReceipt transition(const StateView& state, const BlockInfo& block,
 /// @param block_state_gas_left  Remaining block state-gas (EIP-8037).
 /// @return The transaction's computed gas properties or a validation error.
 [[nodiscard]] std::variant<TransactionProperties, std::error_code> validate_transaction(
-    const StateView& state_view, const BlockInfo& block, const Transaction& tx, evmc_revision rev,
+    const StateView& state_view, const BlockInfo& block, const Transaction& tx, Revision rev,
     int64_t block_gas_left, int64_t block_state_gas_left, int64_t blob_gas_left) noexcept;
 }  // namespace evmone::state

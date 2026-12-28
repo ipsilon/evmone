@@ -27,31 +27,14 @@ inline void impl(AdvancedExecutionState& state) noexcept
 template <Opcode Op, void CoreFn(StackTop, ExecutionState&) noexcept = core::impl<Op>>
 inline void impl(AdvancedExecutionState& state) noexcept
 {
-    CoreFn(state.stack, state);
+    CoreFn(state.stack, state.base);
     state.adjust_stack_size(instr::traits[Op].stack_height_change);
-}
-
-template <Opcode Op, evmc_status_code CoreFn(StackTop, ExecutionState&) noexcept = core::impl<Op>>
-inline evmc_status_code impl(AdvancedExecutionState& state) noexcept
-{
-    const auto status = CoreFn(state.stack, state);
-    state.adjust_stack_size(instr::traits[Op].stack_height_change);
-    return status;
-}
-
-template <Opcode Op,
-    evmc_status_code CoreFn(StackTop, int64_t&, ExecutionState&) noexcept = core::impl<Op>>
-inline evmc_status_code impl(AdvancedExecutionState& state) noexcept
-{
-    const auto status = CoreFn(state.stack, state.gas_left, state);
-    state.adjust_stack_size(instr::traits[Op].stack_height_change);
-    return status;
 }
 
 template <Opcode Op, Result CoreFn(StackTop, int64_t, ExecutionState&) noexcept = core::impl<Op>>
 inline evmc_status_code impl(AdvancedExecutionState& state) noexcept
 {
-    const auto status = CoreFn(state.stack, state.gas_left, state);
+    const auto status = CoreFn(state.stack, state.gas_left, state.base);
     state.gas_left = status.gas_left;
     state.adjust_stack_size(instr::traits[Op].stack_height_change);
     return status.status;
@@ -62,14 +45,14 @@ template <Opcode Op,
 inline TermResult impl(AdvancedExecutionState& state) noexcept
 {
     // Stack height adjustment may be omitted.
-    return CoreFn(state.stack, state.gas_left, state);
+    return CoreFn(state.stack, state.gas_left, state.base);
 }
 
 template <Opcode Op,
     code_iterator CoreFn(StackTop, ExecutionState&, code_iterator) noexcept = core::impl<Op>>
 inline code_iterator impl(AdvancedExecutionState& state, code_iterator pos) noexcept
 {
-    const auto new_pos = CoreFn(state.stack, state, pos);
+    const auto new_pos = CoreFn(state.stack, state.base, pos);
     state.adjust_stack_size(instr::traits[Op].stack_height_change);
     return new_pos;
 }
@@ -81,14 +64,6 @@ inline code_iterator impl(AdvancedExecutionState& state, code_iterator pos) noex
 /// implementation. Definition not provided.
 template <code_iterator InstrFn(AdvancedExecutionState&, code_iterator)>
 const Instruction* op(const Instruction* /*instr*/, AdvancedExecutionState& state) noexcept;
-
-/// Wraps the generic instruction implementation to advanced instruction function signature.
-template <Result InstrFn(AdvancedExecutionState&, code_iterator) noexcept>
-const Instruction* op(const Instruction* instr, AdvancedExecutionState& state) noexcept;
-
-/// Wraps the generic instruction implementation to advanced instruction function signature.
-template <TermResult InstrFn(AdvancedExecutionState&, code_iterator) noexcept>
-const Instruction* op(const Instruction* instr, AdvancedExecutionState& state) noexcept;
 
 namespace
 {
@@ -144,7 +119,7 @@ const Instruction* opx_beginblock(const Instruction* instr, AdvancedExecutionSta
 
     if (const auto stack_size = state.stack_size(); stack_size < block.stack_req)
         return state.exit(EVMC_STACK_UNDERFLOW);
-    else if (stack_size + block.stack_max_growth > StackSpace::limit)
+    else if (stack_size + block.stack_max_growth > STACK_LIMIT)
         return state.exit(EVMC_STACK_OVERFLOW);
 
     state.current_block_cost = block.gas_cost;
@@ -156,10 +131,10 @@ const Instruction* op_jump(const Instruction*, AdvancedExecutionState& state) no
     const auto dst = state.stack.pop();
     auto pc = -1;
     if (std::numeric_limits<int>::max() < dst ||
-        (pc = find_jumpdest(*state.analysis.advanced, static_cast<int>(dst))) < 0)
+        (pc = find_jumpdest(state.analysis, static_cast<int>(dst))) < 0)
         return state.exit(EVMC_BAD_JUMP_DESTINATION);
 
-    return &state.analysis.advanced->instrs[static_cast<size_t>(pc)];
+    return &state.analysis.instrs[static_cast<size_t>(pc)];
 }
 
 const Instruction* op_jumpi(const Instruction* instr, AdvancedExecutionState& state) noexcept
@@ -180,7 +155,7 @@ const Instruction* op_jumpi(const Instruction* instr, AdvancedExecutionState& st
 
 const Instruction* op_pc(const Instruction* instr, AdvancedExecutionState& state) noexcept
 {
-    state.stack.push(instr->arg.number);
+    state.stack.push(static_cast<uint64_t>(instr->arg.number));
     return ++instr;
 }
 
@@ -242,7 +217,7 @@ const Instruction* op_undefined(const Instruction*, AdvancedExecutionState& stat
 }
 
 
-constexpr std::array<instruction_exec_fn, 256> instruction_implementations = []() noexcept {
+constexpr std::array<instruction_exec_fn, 256> instruction_implementations = [] noexcept {
     std::array<instruction_exec_fn, 256> table{};
 
     // Init table with wrapped generic implementations.
@@ -278,17 +253,19 @@ constexpr std::array<instruction_exec_fn, 256> instruction_implementations = [](
 }();
 }  // namespace
 
-EVMC_EXPORT const OpTable& get_op_table(evmc_revision rev) noexcept
+EVMONE_EXPORT const OpTable& get_op_table(Revision rev) noexcept
 {
-    static constexpr auto op_tables = []() noexcept {
-        std::array<OpTable, EVMC_MAX_REVISION + 1> tables{};
-        for (size_t r = EVMC_FRONTIER; r <= EVMC_MAX_REVISION; ++r)
+    static constexpr auto op_tables = [] noexcept {
+        instr::RevisionArray<OpTable> tables{};
+        for (auto r = std::to_underlying(Revision::FRONTIER);
+            r <= std::to_underlying(Revision::MAX); ++r)
         {
-            auto& table = tables[r];
+            const auto revision = static_cast<Revision>(r);
+            auto& table = tables[revision];
             for (size_t i = 0; i < table.size(); ++i)
             {
                 auto& t = table[i];
-                const auto gas_cost = instr::gas_costs[r][i];
+                const auto gas_cost = instr::gas_costs[revision][i];
                 if (gas_cost == instr::undefined)
                 {
                     t.fn = op_undefined;

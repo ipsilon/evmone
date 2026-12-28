@@ -71,6 +71,21 @@ TEST(json_loader, int64_t)
     EXPECT_THROW(from_json<int64_t>(basic_json("")), std::invalid_argument);
 }
 
+TEST(json_loader, bloom_filter)
+{
+    using json::basic_json;
+
+    const auto bloom_hex = "01" + std::string(508, '0') + "ff";
+    EXPECT_EQ(hex(from_json<state::BloomFilter>(basic_json("0x" + bloom_hex))), bloom_hex);
+
+    EXPECT_THROW(from_json<state::BloomFilter>(basic_json("0x" + std::string(514, 'a'))),
+        std::invalid_argument);
+    EXPECT_THROW(from_json<state::BloomFilter>(basic_json("0x" + std::string(510, 'a'))),
+        std::invalid_argument);
+    EXPECT_THROW(from_json<state::BloomFilter>(basic_json("0x" + std::string(512, 'x'))),
+        std::invalid_argument);
+}
+
 TEST(statetest_loader, load_empty_test)
 {
     std::istringstream s{"{}"};
@@ -134,15 +149,15 @@ TEST(statetest_loader, load_minimal_test)
     EXPECT_EQ(st.cases[0].block.number, 0);
     EXPECT_EQ(st.cases[0].block.timestamp, 0);
     EXPECT_EQ(st.cases[0].block.gas_limit, 0);
-    EXPECT_EQ(st.cases[0].block.coinbase, address{});
-    EXPECT_EQ(st.cases[0].block.prev_randao, bytes32{});
+    EXPECT_EQ(st.cases[0].block.coinbase, evmone::Address{});
+    EXPECT_EQ(st.cases[0].block.prev_randao, Bytes32{});
     EXPECT_EQ(st.cases[0].block.base_fee, 0);
     EXPECT_EQ(st.multi_tx.type, test::TestMultiTransaction::Type::legacy);
     EXPECT_EQ(st.multi_tx.data, bytes{});
     EXPECT_EQ(st.multi_tx.gas_limit, 0);
     EXPECT_EQ(st.multi_tx.max_gas_price, 0);
     EXPECT_EQ(st.multi_tx.max_priority_gas_price, 0);
-    EXPECT_EQ(st.multi_tx.sender, address{});
+    EXPECT_EQ(st.multi_tx.sender, evmone::Address{});
     EXPECT_EQ(st.multi_tx.to, std::nullopt);
     EXPECT_EQ(st.multi_tx.value, 0);
     EXPECT_EQ(st.multi_tx.nonce, 0);
@@ -199,7 +214,7 @@ TEST(statetest_loader, sender_from_secret_key)
 TEST(statetest_loader, validate_state_zero_storage_slot)
 {
     TestState state{{0xadd4_address, {.storage = {{0x01_bytes32, 0x00_bytes32}}}}};
-    EXPECT_THAT([&] { validate_state(state, EVMC_LONDON); },
+    EXPECT_THAT([&] { validate_state(state, Revision::LONDON); },
         ThrowsMessage<std::invalid_argument>(
             "account 0x000000000000000000000000000000000000add4 contains invalid zero-value "
             "storage entry "
@@ -209,25 +224,31 @@ TEST(statetest_loader, validate_state_zero_storage_slot)
 TEST(statetest_loader, validate_state_unexpected_ef_prefix)
 {
     TestState state{{0xadd4_address, {.code = "EF00"_hex}}};
-    EXPECT_THAT([&] { validate_state(state, EVMC_LONDON); },
+    EXPECT_THAT([&] { validate_state(state, Revision::LONDON); },
         ThrowsMessage<std::invalid_argument>(
             "unexpected code starting with 0xEF at 0x000000000000000000000000000000000000add4"));
 }
 
 TEST(statetest_loader, validate_state_invalid_delegation_size)
 {
-    TestState state{{0xadd4_address, {.code = "EF010000"_hex}}};
-    EXPECT_THAT([&] { validate_state(state, EVMC_PRAGUE); },
-        ThrowsMessage<std::invalid_argument>(
-            "EIP-7702 delegation designator at 0x000000000000000000000000000000000000add4 has "
-            "invalid size"));
+    // Code with the delegation magic but of invalid size is not a delegation designation,
+    // but it is allowed from Prague to test that it is executed as code.
+    const auto designation = "EF01000000000000000000000000000000000000000001"_hex;
+    for (const auto& code : {designation.substr(0, 4), designation + "00"_hex})
+    {
+        TestState state{{0xadd4_address, {.code = code}}};
+        EXPECT_NO_THROW(validate_state(state, Revision::PRAGUE));
+        EXPECT_THAT([&] { validate_state(state, Revision::CANCUN); },
+            ThrowsMessage<std::invalid_argument>("unexpected code starting with 0xEF at "
+                                                 "0x000000000000000000000000000000000000add4"));
+    }
 }
 
 TEST(statetest_loader, validate_state_unexpected_delegation)
 {
     TestState state{
         {0xadd4_address, {.code = "EF01000000000000000000000000000000000000000001"_hex}}};
-    EXPECT_THAT([&] { validate_state(state, EVMC_CANCUN); },
+    EXPECT_THAT([&] { validate_state(state, Revision::CANCUN); },
         ThrowsMessage<std::invalid_argument>(
             "unexpected code starting with 0xEF at 0x000000000000000000000000000000000000add4"));
 }
@@ -235,7 +256,7 @@ TEST(statetest_loader, validate_state_unexpected_delegation)
 TEST(statetest_loader, validate_empty_account_with_storage)
 {
     TestState state{{0xadd4_address, {.storage = {{0x01_bytes32, 0x01_bytes32}}}}};
-    EXPECT_THAT([&] { validate_state(state, EVMC_CANCUN); },
+    EXPECT_THAT([&] { validate_state(state, Revision::CANCUN); },
         ThrowsMessage<std::invalid_argument>(
             "empty account with non-empty storage at 0x000000000000000000000000000000000000add4"));
 }
@@ -243,7 +264,7 @@ TEST(statetest_loader, validate_empty_account_with_storage)
 TEST(statetest_loader, validate_code_at_precompile_address)
 {
     TestState state{{0x0a_address, {.code = "00"_hex}}};
-    EXPECT_THAT([&] { validate_state(state, EVMC_CANCUN); },
+    EXPECT_THAT([&] { validate_state(state, Revision::CANCUN); },
         ThrowsMessage<std::invalid_argument>(
             "unexpected code at precompile address 0x000000000000000000000000000000000000000a"));
 }

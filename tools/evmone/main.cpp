@@ -4,7 +4,8 @@
 
 #include <CLI/CLI.hpp>
 #include <evmc/hex.hpp>
-#include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
+#include <evmone/vm.hpp>
 #include <test/utils/run.hpp>
 #include <test/utils/t8n.hpp>
 #include <test/utils/test_collector.hpp>
@@ -94,7 +95,7 @@ const CLI::App& setup_t8n_cmd(CLI::App& app, T8nOptions& opts)
     return cmd;
 }
 
-int exec_t8n_cmd(evmc::VM& vm, const T8nOptions& opts)
+int exec_t8n_cmd(evmone::VM& vm, evmone::VMContext& vm_ctx, const T8nOptions& opts)
 {
     evmone::tooling::T8NArgs args;
     args.rev = evmone::test::to_rev(opts.state_fork);
@@ -141,15 +142,15 @@ int exec_t8n_cmd(evmc::VM& vm, const T8nOptions& opts)
 
     if (opts.trace)
     {
-        args.open_trace = [&](size_t tx_index, const evmc::bytes32& tx_hash) -> std::ostream& {
+        args.open_trace = [&](size_t tx_index, const evmone::Hash& tx_hash) -> std::ostream& {
             trace_file =
                 std::ofstream{opts.output_dir / ("trace-" + std::to_string(tx_index) + "-0x" +
-                                                    evmc::hex(tx_hash) + ".jsonl")};
+                                                    evmone::test::hex(tx_hash) + ".jsonl")};
             return trace_file;
         };
     }
 
-    evmone::tooling::t8n(vm, args);
+    evmone::tooling::t8n(vm, vm_ctx, args);
     return 0;
 }
 
@@ -180,8 +181,8 @@ const CLI::App& setup_test_cmd(
     return cmd;
 }
 
-int exec_test_cmd(evmc::VM& vm, std::span<const fs::path> paths, evmone::test::RunOptions opts,
-    bool trace, bool histogram)
+int exec_test_cmd(evmone::VM& vm, evmone::VMContext& vm_ctx, std::span<const fs::path> paths,
+    evmone::test::RunOptions opts, bool trace, bool histogram)
 {
     // main() has switched the tracer on already. Its line per instruction is worth
     // unsynchronising the streams for, and anything it writes per test would run into the
@@ -191,34 +192,32 @@ int exec_test_cmd(evmc::VM& vm, std::span<const fs::path> paths, evmone::test::R
     opts.trace_summary |= trace;
     opts.progress = !(opts.trace_summary || opts.state_diff || histogram);
 
-    return evmone::test::test(vm, paths, opts, std::cout);
+    return evmone::test::test(vm, vm_ctx, paths, opts, std::cout);
 }
 
 }  // namespace
 
 int main(int argc, const char* const* argv) noexcept
 {
-    using namespace evmc;
-
     try
     {
         const HexOrFileValidator HexOrFile;
 
         std::string code_arg;
         int64_t gas = 1000000;
-        auto rev = EVMC_LATEST_STABLE_REVISION;
+        auto rev = evmone::Revision::LATEST_STABLE;
         std::string input_arg;
         auto create = false;
         auto bench = false;
         auto trace = false;
         auto histogram = false;
 
-        VM vm{evmc_create_evmone()};
+        const auto vm = evmone::create_vm();
+        const auto vm_ctx = evmone::create_vm_context();
 
         CLI::App app{"evmone EVM tool"};
         app.require_subcommand(0, 1);  // Forbid multiple subcommands: run would hijack the rest.
-        app.set_version_flag(
-            "--version", [&vm] { return std::string{vm.name()} + " " + vm.version(); });
+        app.set_version_flag("--version", "evmone " + std::string{evmone::version()});
         app.add_flag("--trace", trace, "Enable execution trace");
         app.add_flag("--histogram", histogram, "Enable opcode histogram");
 
@@ -231,7 +230,7 @@ int main(int argc, const char* const* argv) noexcept
             .add_option_function<std::string>(
                 "--rev", [&rev](const std::string& name) { rev = evmone::test::to_rev(name); },
                 "EVM revision name")
-            ->default_str(evmc::to_string(rev));
+            ->default_str(std::string{evmone::to_string(rev)});
         run_cmd.add_option("--input", input_arg, "Input bytes")->check(HexOrFile);
         run_cmd.add_flag("--create", create,
             "Create new contract out of the code and then execute this contract with the input");
@@ -250,23 +249,24 @@ int main(int argc, const char* const* argv) noexcept
             app.parse(argc, argv);
 
             if (trace)
-                vm.set_option("trace", "");
+                vm->add_tracer(evmone::create_instruction_tracer(std::clog));
             if (histogram)
-                vm.set_option("histogram", "");
+                vm->add_tracer(evmone::create_histogram_tracer(std::clog));
 
             if (run_cmd)
             {
                 // If code_arg or input_arg contains invalid hex string, an exception is thrown.
                 const auto code = load_from_hex(code_arg);
                 const auto input = load_from_hex(input_arg);
-                return evmone::tooling::run(vm, rev, gas, code, input, create, bench, std::cout);
+                return evmone::tooling::run(
+                    *vm, *vm_ctx, rev, gas, code, input, create, bench, std::cout);
             }
 
             if (t8n_cmd)
-                return exec_t8n_cmd(vm, t8n_opts);
+                return exec_t8n_cmd(*vm, *vm_ctx, t8n_opts);
 
             if (test_cmd)
-                return exec_test_cmd(vm, test_paths, test_opts, trace, histogram);
+                return exec_test_cmd(*vm, *vm_ctx, test_paths, test_opts, trace, histogram);
 
             return 0;
         }

@@ -35,7 +35,7 @@ bytes BlockAccessList::rlp_encode() const
     return rlp::encode(accounts);
 }
 
-hash256 BlockAccessList::hash() const
+Hash BlockAccessList::hash() const
 {
     return keccak256(rlp_encode());
 }
@@ -75,7 +75,7 @@ void BalBuilder::record_diff(
         reads.insert(reads.end(), keys.begin(), keys.end());
     }
 
-    const auto listed = [&](const address& addr) -> AccountData& {
+    const auto listed = [&](const Address& addr) -> AccountData& {
         auto& ad = m_accounts[addr];
         if (!ad.initial.has_value())  // A missing account reads as an empty one.
         {

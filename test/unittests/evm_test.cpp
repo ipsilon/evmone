@@ -93,8 +93,8 @@ TEST_P(evm, dup_stack_overflow)
 
 TEST_P(evm, push1_stack_overflow)
 {
-    for (const auto r :
-        {EVMC_FRONTIER, EVMC_BYZANTIUM, EVMC_OSAKA, EVMC_AMSTERDAM, EVMC_MAX_REVISION})
+    for (const auto r : {Revision::FRONTIER, Revision::BYZANTIUM, Revision::OSAKA,
+             Revision::AMSTERDAM, Revision::MAX})
     {
         rev = r;
         // PUSH1 has an immediate byte, so it must not bypass the stack overflow check.
@@ -133,15 +133,15 @@ TEST_P(evm, swapsn_jumpdest)
     const auto swapsn = "b3";
     const auto code = push(4) + OP_JUMP + swapsn + OP_JUMPDEST + push(0) + ret_top();
 
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 30);
 
-    rev = EVMC_ISTANBUL;
+    rev = Revision::ISTANBUL;
     execute(code);
     EXPECT_STATUS(EVMC_SUCCESS);
 
-    rev = EVMC_MAX_REVISION;
+    rev = Revision::MAX;
     execute(code);
     EXPECT_STATUS(EVMC_SUCCESS);
 }
@@ -154,15 +154,15 @@ TEST_P(evm, swapsn_push)
     const auto swapsn = "b3";
     const auto code = push(5) + OP_JUMP + swapsn + push(uint8_t{OP_JUMPDEST}) + push(0) + ret_top();
 
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_STATUS(EVMC_BAD_JUMP_DESTINATION);
 
-    rev = EVMC_ISTANBUL;
+    rev = Revision::ISTANBUL;
     execute(code);
     EXPECT_STATUS(EVMC_BAD_JUMP_DESTINATION);
 
-    rev = EVMC_MAX_REVISION;
+    rev = Revision::MAX;
     execute(code);
     EXPECT_STATUS(EVMC_BAD_JUMP_DESTINATION);
 }
@@ -352,7 +352,7 @@ TEST_P(evm, signextend)
 
 TEST_P(evm, signextend_31)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
 
     execute(bytecode{"61010160000360081c601e0b60005260206000f3"});
     EXPECT_GAS_USED(EVMC_SUCCESS, 38);
@@ -439,7 +439,7 @@ TEST_P(evm, exp_oog)
 
 TEST_P(evm, exp_pre_spurious_dragon)
 {
-    rev = EVMC_TANGERINE_WHISTLE;
+    rev = Revision::TANGERINE_WHISTLE;
     const auto code = push(0x012019) + push(3) + OP_EXP + ret_top();
     execute(131 - 70, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 131 - 70);
@@ -458,6 +458,31 @@ TEST_P(evm, calldataload_outofrange)
     execute(calldataload(1) + ret_top());
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
     EXPECT_EQ(std::count(result.output_data, result.output_data + result.output_size, 0), 32);
+}
+
+TEST_P(evm, calldataload_input_end)
+{
+    // The input is followed by a non-zero byte, which a load past its end would read.
+    const auto buffer =
+        "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        "ff"_hex;
+    const bytes_view input{buffer.data(), buffer.size() - 1};
+
+    // The word ending with the input, the one past it by a byte, the one at its end,
+    // the one at the largest 64-bit index, where the index plus 32 overflows 64 bits,
+    // and the ones at indexes with the low word inside the input but a high word not zero.
+    execute(mstore(0, calldataload(32)) + mstore(32, calldataload(33)) +
+                mstore(64, calldataload(64)) + mstore(96, calldataload(0xffffffffffffffff)) +
+                mstore(128, calldataload(push((intx::uint256{1} << 64) + 1))) +
+                mstore(160, calldataload(push((intx::uint256{1} << 128) + 1))) +
+                mstore(192, calldataload(push((intx::uint256{1} << 192) + 1))) + ret(0, 224),
+        input);
+    EXPECT_EQ(result.status_code, EVMC_SUCCESS);
+    EXPECT_EQ(hex({result.output_data, result.output_size}),
+        "202122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f"
+        "2122232425262728292a2b2c2d2e2f303132333435363738393a3b3c3d3e3f00" +
+            std::string(5 * 64, '0'));
 }
 
 TEST_P(evm, address)
@@ -525,7 +550,7 @@ TEST_P(evm, inner_invalid)
 
 TEST_P(evm, inner_selfdestruct)
 {
-    rev = EVMC_FRONTIER;
+    rev = Revision::FRONTIER;
     const auto code = push(0) + OP_SELFDESTRUCT + push(0);
     execute(3, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 3);
@@ -540,7 +565,7 @@ TEST_P(evm, keccak256)
 
 TEST_P(evm, keccak256_empty)
 {
-    auto code = push(0) + OP_DUP1 + OP_KECCAK256 + ret_top();
+    const auto code = push(0) + OP_DUP1 + OP_KECCAK256 + ret_top();
     execute(code);
     ASSERT_EQ(result.output_size, 32);
     auto keccak256_empty = "c5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470";
@@ -581,7 +606,7 @@ TEST_P(evm, return_empty_buffer_at_high_offset)
 TEST_P(evm, shl)
 {
     const bytecode code = "600560011b6000526001601ff3";
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_EQ(gas_used, 24);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
@@ -592,7 +617,7 @@ TEST_P(evm, shl)
 TEST_P(evm, shr)
 {
     const bytecode code = "600560011c6000526001601ff3";
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_EQ(gas_used, 24);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
@@ -603,7 +628,7 @@ TEST_P(evm, shr)
 TEST_P(evm, sar)
 {
     const bytecode code = "600160000360021d60005260016000f3";
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_EQ(gas_used, 30);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
@@ -614,7 +639,7 @@ TEST_P(evm, sar)
 TEST_P(evm, sar_01)
 {
     const bytecode code = "600060011d60005260016000f3";
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
     execute(code);
     EXPECT_EQ(gas_used, 24);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
@@ -624,28 +649,30 @@ TEST_P(evm, sar_01)
 
 TEST_P(evm, shift_overflow)
 {
-    rev = EVMC_PETERSBURG;
-    for (auto op : {OP_SHL, OP_SHR, OP_SAR})
+    rev = Revision::PETERSBURG;
+    for (const auto op : {OP_SHL, OP_SHR, OP_SAR})
     {
         execute(not_(0) + 0x100 + op + ret_top());
         EXPECT_EQ(result.status_code, EVMC_SUCCESS);
         ASSERT_EQ(result.output_size, 32);
-        auto a = std::accumulate(result.output_data, result.output_data + result.output_size, 0);
+        const auto a =
+            std::accumulate(result.output_data, result.output_data + result.output_size, 0);
         EXPECT_EQ(a, op == OP_SAR ? 32 * 0xff : 0);
     }
 }
 
 TEST_P(evm, undefined_instructions)
 {
-    for (auto i = 0; i <= EVMC_MAX_REVISION; ++i)
+    for (auto i = std::to_underlying(Revision::FRONTIER); i <= std::to_underlying(Revision::MAX);
+        ++i)
     {
-        const auto r = evmc_revision(i);
+        const auto r = static_cast<Revision>(i);
         for (uint8_t opcode = 0; opcode <= 0xfe; ++opcode)
         {
             if (evmone::instr::gas_costs[r][opcode] != evmone::instr::undefined)
                 continue;
 
-            auto res = vm.execute(host, r, {}, &opcode, sizeof(opcode));
+            const auto res = evmone::execute(vm, *vm_ctx, host, r, {}, {&opcode, 1});
             EXPECT_EQ(res.status_code, EVMC_UNDEFINED_INSTRUCTION)
                 << " for opcode " << hex(opcode) << " on revision " << r;
         }
@@ -654,7 +681,7 @@ TEST_P(evm, undefined_instructions)
 
 TEST_P(evm, undefined_instruction_analysis_overflow)
 {
-    rev = EVMC_PETERSBURG;
+    rev = Revision::PETERSBURG;
 
     execute(bytecode{"0c"});  // undefined opcode
     EXPECT_EQ(result.status_code, EVMC_UNDEFINED_INSTRUCTION);
@@ -682,21 +709,23 @@ TEST_P(evm, undefined_instruction_block_cost_negative)
 
 TEST_P(evm, abort)
 {
-    for (auto r = 0; r <= EVMC_MAX_REVISION; ++r)
+    for (auto i = std::to_underlying(Revision::FRONTIER); i <= std::to_underlying(Revision::MAX);
+        ++i)
     {
-        auto opcode = uint8_t{0xfe};
-        auto res = vm.execute(host, evmc_revision(r), {}, &opcode, sizeof(opcode));
+        const auto r = static_cast<Revision>(i);
+        const auto opcode = uint8_t{0xfe};
+        const auto res = evmone::execute(vm, *vm_ctx, host, r, {}, {&opcode, 1});
         EXPECT_EQ(res.status_code, EVMC_INVALID_INSTRUCTION);
     }
 }
 
 TEST_P(evm, staticmode)
 {
-    auto code_prefix = 1 + 6 * OP_DUP1;
+    const auto code_prefix = 1 + 6 * OP_DUP1;
 
-    rev = EVMC_PETERSBURG;
-    for (auto op : {OP_SSTORE, OP_LOG0, OP_LOG1, OP_LOG2, OP_LOG3, OP_LOG4, OP_CALL, OP_CREATE,
-             OP_CREATE2, OP_SELFDESTRUCT})
+    rev = Revision::PETERSBURG;
+    for (const auto op : {OP_SSTORE, OP_LOG0, OP_LOG1, OP_LOG2, OP_LOG3, OP_LOG4, OP_CALL,
+             OP_CREATE, OP_CREATE2, OP_SELFDESTRUCT})
     {
         msg.flags |= EVMC_STATIC;
         execute(code_prefix + hex(op));

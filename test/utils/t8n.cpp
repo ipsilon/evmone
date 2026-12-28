@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "t8n.hpp"
+#include <evmone/vm.hpp>
 #include <nlohmann/json.hpp>
 #include <test/state/ethash_difficulty.hpp>
 #include <test/state/requests.hpp>
@@ -20,7 +21,7 @@ namespace evmone::tooling
 using JSON = nlohmann::json;
 using namespace evmone::test;
 
-void t8n(evmc::VM& vm, const T8NArgs& args)
+void t8n(VM& vm, VMContext& vm_ctx, const T8NArgs& args)
 {
     const auto rev = args.rev;
 
@@ -64,11 +65,11 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
         j_result["currentDifficulty"] = hex0x(current_difficulty);
         block.difficulty = current_difficulty;
 
-        if (rev < EVMC_PARIS)  // Override prev_randao with difficulty pre-Merge
-            block.prev_randao = intx::be::store<bytes32>(intx::uint256{current_difficulty});
+        if (rev < Revision::PARIS)  // Override prev_randao with difficulty pre-Merge
+            block.prev_randao = intx::be::store<Bytes32>(intx::uint256{current_difficulty});
     }
 
-    if (rev >= EVMC_LONDON)
+    if (rev >= Revision::LONDON)
         j_result["currentBaseFee"] = hex0x(block.base_fee);
 
     const auto blob_gas_limit = static_cast<int64_t>(state::max_blob_gas_per_block(blob_params));
@@ -86,13 +87,13 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
         const auto j_txs = JSON::parse(*args.txs);
 
         if (!args.opcode_count_file.empty())
-            vm.set_option("opcode.count", args.opcode_count_file.c_str());
+            vm.add_tracer(create_instruction_counter(args.opcode_count_file));
 
         j_result["receipts"] = JSON::array();
         j_result["rejected"] = JSON::array();
 
-        // Parse the transactions, assign the chain ID and validate any provided hash. A non-array
-        // `txs` value yields zero transactions but still produces a full, finalized block result.
+        // Parse the transactions, set the chain ID of those without one, check any given hash.
+        // A non-array `txs` yields no transactions but still a full, finalized block result.
         std::vector<state::Transaction> txs;
         if (j_txs.is_array())
         {
@@ -100,9 +101,10 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
             for (const auto& j_tx : j_txs)
             {
                 auto tx = from_json<state::Transaction>(j_tx);
-                tx.chain_id = args.chain_id;
+                if (!j_tx.contains("chainId"))  // Keep the given one, so a wrong one is rejected.
+                    tx.chain_id = args.chain_id;
 
-                if (const auto loaded_tx_hash = load_optional<hash256>(j_tx, "hash"))
+                if (const auto loaded_tx_hash = load_optional<Hash>(j_tx, "hash"))
                 {
                     const auto computed_tx_hash = keccak256(rlp::encode(tx));
                     if (*loaded_tx_hash != computed_tx_hash)
@@ -117,8 +119,8 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
 
         // No block reward from Paris (EIP-3675). A reward of 0 would still touch the coinbase,
         // which would then be read (EIP-7928).
-        auto res = apply_block(state, vm, block, block_hashes, txs, rev, blob_gas_limit,
-            {.block_reward = rev < EVMC_PARIS ? args.block_reward : std::nullopt,
+        auto res = apply_block(state, vm, vm_ctx, block, block_hashes, txs, rev, blob_gas_limit,
+            {.block_reward = rev < Revision::PARIS ? args.block_reward : std::nullopt,
                 .skip_system_calls = args.pre_state_only,
                 .open_trace = args.open_trace});
 
@@ -148,8 +150,8 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
                 j_receipt["transactionHash"] = hex0x(keccak256(rlp::encode(txs[i])));
                 j_receipt["gasUsed"] = hex0x(static_cast<uint64_t>(receipt.gas_used));
                 j_receipt["cumulativeGasUsed"] = hex0x(receipt.cumulative_gas_used);
-                j_receipt["blockHash"] = hex0x(bytes32{});
-                j_receipt["contractAddress"] = hex0x(address{});
+                j_receipt["blockHash"] = hex0x(Bytes32{});
+                j_receipt["contractAddress"] = hex0x(Address{});
                 j_receipt["logsBloom"] = hex0x(receipt.logs_bloom_filter);
                 auto& j_logs = j_receipt["logs"] = JSON::array();
                 for (const auto& log : receipt.logs)
@@ -179,7 +181,7 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
         j_result["logsHash"] = hex0x(logs_hash(txs_logs));
         j_result["stateRoot"] = hex0x(state::mpt_hash(post_state));
 
-        if (!args.pre_state_only && rev >= EVMC_AMSTERDAM)
+        if (!args.pre_state_only && rev >= Revision::AMSTERDAM)
         {
             j_result["blockAccessList"] = hex0x(res.block_access_list.rlp_encode());
             j_result["blockAccessListHash"] = hex0x(res.block_access_list.hash());
@@ -194,18 +196,18 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
 
     j_result["logsBloom"] = hex0x(bloom);
     j_result["receiptsRoot"] = hex0x(state::mpt_hash(receipts));
-    if (rev >= EVMC_SHANGHAI)
+    if (rev >= Revision::SHANGHAI)
         j_result["withdrawalsRoot"] = hex0x(state::mpt_hash(block.withdrawals));
 
     j_result["txRoot"] = hex0x(state::mpt_hash(transactions));
     j_result["gasUsed"] = hex0x(gas_used);
-    if (rev >= EVMC_CANCUN)
+    if (rev >= Revision::CANCUN)
     {
         j_result["blobGasUsed"] = hex0x(blob_gas_limit - blob_gas_left);
         if (block.excess_blob_gas.has_value())
             j_result["currentExcessBlobGas"] = hex0x(*block.excess_blob_gas);
     }
-    if (rev >= EVMC_PRAGUE)
+    if (rev >= Revision::PRAGUE)
     {
         // EIP-7685: General purpose execution layer requests
         j_result["requests"] = JSON::array();
@@ -216,7 +218,7 @@ void t8n(evmc::VM& vm, const T8NArgs& args)
                 j_result["requests"].emplace_back(hex0x(r.raw_data));
         }
 
-        auto requests_hash = calculate_requests_hash(requests);
+        const auto requests_hash = calculate_requests_hash(requests);
 
         j_result["requestsHash"] = hex0x(requests_hash);
     }

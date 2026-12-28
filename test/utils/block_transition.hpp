@@ -25,7 +25,7 @@ namespace evmone::test
 /// A transaction rejected during block application.
 struct RejectedTransaction
 {
-    hash256 hash;           ///< keccak256 of the transaction's RLP encoding.
+    Hash hash;              ///< keccak256 of the transaction's RLP encoding.
     size_t index;           ///< Position in the input transaction list.
     std::error_code error;  ///< Why the transaction was rejected.
 };
@@ -43,15 +43,16 @@ struct BlockTransitionOptions
     /// Called once per transaction (just before execution) to obtain a per-tx
     /// trace sink; std::clog is redirected to the returned stream for the
     /// duration of that transaction. Unset = tracing disabled.
-    std::function<std::ostream&(size_t tx_index, const hash256& tx_hash)> open_trace;
+    std::function<std::ostream&(size_t tx_index, const Hash& tx_hash)> open_trace;
 };
 
 /// Result of applying a block; see apply_block().
 struct TransitionResult
 {
-    std::vector<state::TransactionReceipt> receipts;  ///< Accepted transactions, in block order.
-    std::vector<RejectedTransaction> rejected;        ///< Rejected transactions, in input order.
-    std::vector<state::Requests> requests;            ///< Collected requests (EIP-7685).
+    /// Accepted transactions, in block order, without their outputs.
+    std::vector<state::TransactionReceipt> receipts;
+    std::vector<RejectedTransaction> rejected;  ///< Rejected transactions, in input order.
+    std::vector<state::Requests> requests;      ///< Collected requests (EIP-7685).
     std::error_code requests_error;  ///< Set if requests collection failed (block is invalid).
     int64_t gas_used = 0;       ///< Block gas used; includes refunds for Amsterdam+ (EIP-7778).
     state::BloomFilter bloom;   ///< Logs bloom over all accepted transactions.
@@ -69,8 +70,8 @@ struct TransitionResult
 /// Block-level validity is assumed, but individual transactions may be rejected.
 ///
 /// @param blob_gas_limit  The per-block blob-gas budget set by the protocol maximum.
-[[nodiscard]] TransitionResult apply_block(const TestState& state, evmc::VM& vm,
+[[nodiscard]] TransitionResult apply_block(const TestState& state, VM& vm, VMContext& vm_ctx,
     const state::BlockInfo& block, const state::BlockHashes& block_hashes,
-    const std::vector<state::Transaction>& txs, evmc_revision rev, int64_t blob_gas_limit,
+    const std::vector<state::Transaction>& txs, Revision rev, int64_t blob_gas_limit,
     const BlockTransitionOptions& opts = {});
 }  // namespace evmone::test

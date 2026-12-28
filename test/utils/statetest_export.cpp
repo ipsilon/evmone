@@ -7,23 +7,6 @@
 
 namespace evmone::test
 {
-namespace
-{
-/// Converts EVM revision to the fork name commonly used in tests.
-std::string_view to_test_fork_name(evmc_revision rev) noexcept
-{
-    switch (rev)
-    {
-    case EVMC_TANGERINE_WHISTLE:
-        return "EIP150";
-    case EVMC_SPURIOUS_DRAGON:
-        return "EIP158";
-    default:
-        return evmc::to_string(rev);
-    }
-}
-}  // namespace
-
 json::json to_json(const TestState& state)
 {
     json::json j = json::json::object();
@@ -37,7 +20,7 @@ json::json to_json(const TestState& state)
         auto& j_storage = j_acc["storage"] = json::json::object();
         for (const auto& [key, val] : acc.storage)
         {
-            if (!is_zero(val))
+            if (val != Bytes32{})
                 j_storage[hex0x(key)] = hex0x(val);
         }
     }
@@ -80,7 +63,7 @@ json::json to_json(const state::StateDiff& diff)
 }
 
 json::json to_state_test(std::string_view test_name, const state::BlockInfo& block,
-    state::Transaction& tx, const TestState& pre, evmc_revision rev,
+    state::Transaction& tx, const TestState& pre, Revision rev,
     const std::variant<state::TransactionReceipt, std::error_code>& res, const TestState& post)
 {
     using state::Transaction;
@@ -170,7 +153,7 @@ json::json to_state_test(std::string_view test_name, const state::BlockInfo& blo
     }
 
 
-    auto& jpost = jt["post"][to_test_fork_name(rev)][0];
+    auto& jpost = jt["post"][to_string(rev)][0];
     jpost["indexes"] = {{"data", 0}, {"gas", 0}, {"value", 0}};
     jpost["hash"] = hex0x(mpt_hash(post));
 

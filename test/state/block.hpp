@@ -6,6 +6,7 @@
 
 #include "blob_params.hpp"
 #include "hash_utils.hpp"
+#include <evmone/evmone.hpp>
 #include <intx/intx.hpp>
 #include <vector>
 
@@ -13,7 +14,7 @@ namespace evmone::state
 {
 struct Ommer
 {
-    address beneficiary;  ///< Ommer block beneficiary address.
+    Address beneficiary;  ///< Ommer block beneficiary address.
     uint32_t delta = 0;   ///< Difference between current and ommer block number.
 };
 
@@ -21,7 +22,7 @@ struct Withdrawal
 {
     uint64_t index = 0;
     uint64_t validator_index = 0;
-    address recipient;
+    Address recipient;
     uint64_t amount_in_gwei = 0;  ///< The amount is denominated in gwei.
 
     /// Returns withdrawal amount in wei.
@@ -35,18 +36,18 @@ struct BlockInfo
 {
     int64_t number = 0;
     int64_t timestamp = 0;
-    hash256 hash;
-    hash256 parent_hash;
+    Hash hash;
+    Hash parent_hash;
     int64_t parent_timestamp = 0;
     int64_t gas_limit = 0;
     int64_t gas_used = 0;
-    address coinbase;
+    Address coinbase;
     int64_t difficulty = 0;
     int64_t parent_difficulty = 0;
     bytes extra_data;
-    hash256 parent_ommers_hash;
-    bytes32 prev_randao;
-    hash256 parent_beacon_block_root;
+    Hash parent_ommers_hash;
+    Bytes32 prev_randao;
+    Hash parent_beacon_block_root;
 
     /// The EIP-1559 base fee, since London.
     uint64_t base_fee = 0;
@@ -83,7 +84,7 @@ intx::uint256 compute_blob_gas_price(
     const BlobParams& blob_params, uint64_t excess_blob_gas) noexcept;
 
 /// Computes the current excess blob gas based on parameters of the parent block.
-uint64_t calc_excess_blob_gas(evmc_revision rev, const BlobParams& blob_params,
+uint64_t calc_excess_blob_gas(Revision rev, const BlobParams& blob_params,
     uint64_t parent_blob_gas_used, uint64_t parent_excess_blob_gas, uint64_t parent_base_fee,
     const intx::uint256& parent_blob_base_fee) noexcept;
 }  // namespace evmone::state

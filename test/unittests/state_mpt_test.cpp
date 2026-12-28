@@ -35,9 +35,9 @@ TEST(state_mpt, single_account_v1)
         0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470_bytes32;
 
     MPT trie;
-    const auto xkey = keccak256(addr);
+    const auto xkey = keccak256(addr.bytes);
     auto xvalue = rlp::encode_tuple(nonce, balance, storage_hash, code_hash);
-    trie.insert(xkey, std::move(xvalue));
+    trie.insert(xkey.bytes, std::move(xvalue));
     EXPECT_EQ(trie.hash(), expected);
 }
 
@@ -48,11 +48,11 @@ TEST(state_mpt, storage_trie_v1)
 
     const auto key = 0x00_bytes32;
     const auto value = 0x01ff_bytes32;
-    const auto xkey = keccak256(key);
-    auto xvalue = rlp::encode(rlp::trim(value));
+    const auto xkey = keccak256(key.bytes);
+    auto xvalue = rlp::encode(rlp::trim(value.bytes));
 
     MPT trie;
-    trie.insert(xkey, std::move(xvalue));
+    trie.insert(xkey.bytes, std::move(xvalue));
     EXPECT_EQ(trie.hash(), expected);
 }
 

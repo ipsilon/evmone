@@ -7,14 +7,14 @@
 
 namespace evmone::test
 {
-bytes32 TestAccount::get_code_hash() const noexcept
+Hash TestAccount::get_code_hash() const noexcept
 {
     if (code_hash.has_value())
         return *code_hash;
     return code.empty() ? state::Account::EMPTY_CODE_HASH : keccak256(code);
 }
 
-std::optional<state::StateView::Account> TestState::get_account(const address& addr) const noexcept
+std::optional<state::StateView::Account> TestState::get_account(const Address& addr) const noexcept
 {
     const auto it = find(addr);
     if (it == end())
@@ -24,7 +24,7 @@ std::optional<state::StateView::Account> TestState::get_account(const address& a
     return Account{acc.nonce, acc.balance, acc.get_code_hash(), !acc.storage.empty()};
 }
 
-bytes TestState::get_account_code(const address& addr) const noexcept
+bytes TestState::get_account_code(const Address& addr) const noexcept
 {
     const auto it = find(addr);
     if (it == end())
@@ -47,7 +47,7 @@ void TestState::apply(const state::StateDiff& diff)
         }
         for (const auto& [k, v] : m.modified_storage)
         {
-            if (v)
+            if (v != Bytes32{})
                 a.storage.insert_or_assign(k, v);
             else
                 a.storage.erase(k);
@@ -58,17 +58,17 @@ void TestState::apply(const state::StateDiff& diff)
         erase(addr);
 }
 
-bytes32 TestState::get_storage(const address& addr, const bytes32& key) const noexcept
+Bytes32 TestState::get_storage(const Address& addr, const Bytes32& key) const noexcept
 {
     const auto ait = find(addr);
     if (ait == end())  // TODO: When?
-        return bytes32{};
+        return Bytes32{};
     const auto& storage = ait->second.storage;
     const auto it = storage.find(key);
-    return (it != storage.end()) ? it->second : bytes32{};
+    return (it != storage.end()) ? it->second : Bytes32{};
 }
 
-bytes32 TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
+Hash TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
 {
     if (const auto& it = find(block_number); it != end())
         return it->second;
@@ -81,7 +81,7 @@ bytes32 TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
 
 [[nodiscard]] std::variant<state::TransactionReceipt, std::error_code> transition(TestState& state,
     const state::BlockInfo& block, const state::BlockHashes& block_hashes,
-    const state::Transaction& tx, evmc_revision rev, evmc::VM& vm, int64_t block_gas_left,
+    const state::Transaction& tx, Revision rev, VM& vm, VMContext& vm_ctx, int64_t block_gas_left,
     int64_t block_state_gas_left, int64_t blob_gas_left)
 {
     const auto tx_props_or_error = state::validate_transaction(
@@ -89,13 +89,13 @@ bytes32 TestBlockHashes::get_block_hash(int64_t block_number) const noexcept
     if (const auto err = get_if<std::error_code>(&tx_props_or_error))
         return *err;
 
-    auto receipt = state::transition(state, block, block_hashes, tx, rev, vm,
+    auto receipt = state::transition(state, block, block_hashes, tx, rev, vm, vm_ctx,
         get<state::TransactionProperties>(tx_props_or_error));
     state.apply(receipt.state_diff);
     return receipt;
 }
 
-void finalize(TestState& state, evmc_revision rev, const address& coinbase,
+void finalize(TestState& state, Revision rev, const Address& coinbase,
     std::optional<uint64_t> block_reward, std::span<const state::Ommer> ommers,
     std::span<const state::Withdrawal> withdrawals)
 {
@@ -104,17 +104,17 @@ void finalize(TestState& state, evmc_revision rev, const address& coinbase,
 }
 
 void system_call_block_start(TestState& state, const state::BlockInfo& block,
-    const state::BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm)
+    const state::BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx)
 {
-    const auto diff = state::system_call_block_start(state, block, block_hashes, rev, vm);
+    const auto diff = state::system_call_block_start(state, block, block_hashes, rev, vm, vm_ctx);
     state.apply(diff);
 }
 
 std::variant<std::vector<state::Requests>, std::error_code> system_call_block_end(TestState& state,
-    const state::BlockInfo& block, const state::BlockHashes& block_hashes, evmc_revision rev,
-    evmc::VM& vm)
+    const state::BlockInfo& block, const state::BlockHashes& block_hashes, Revision rev, VM& vm,
+    VMContext& vm_ctx)
 {
-    auto result = state::system_call_block_end(state, block, block_hashes, rev, vm);
+    auto result = state::system_call_block_end(state, block, block_hashes, rev, vm, vm_ctx);
     if (const auto* error = std::get_if<std::error_code>(&result))
         return *error;
     auto& requests_result = std::get<state::RequestsResult>(result);

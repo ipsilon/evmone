@@ -4,20 +4,20 @@
 
 namespace evmone::test
 {
-state::BlobParams get_blob_params(evmc_revision rev) noexcept
+state::BlobParams get_blob_params(Revision rev) noexcept
 {
-    if (rev >= EVMC_AMSTERDAM)
+    if (rev >= Revision::AMSTERDAM)
         return {14, 21, 11684671};
-    if (rev >= EVMC_PRAGUE)
+    if (rev >= Revision::PRAGUE)
         return {6, 9, 5007716};
-    if (rev == EVMC_CANCUN)
+    if (rev == Revision::CANCUN)
         return {3, 6, 3338477};
     return {0, 0, 1};
 }
 
-state::BlobParams get_blob_params(evmc_revision rev, const BlobSchedule& blob_schedule)
+state::BlobParams get_blob_params(Revision rev, const BlobSchedule& blob_schedule)
 {
-    return get_blob_params(evmc::to_string(rev), blob_schedule, 0);
+    return get_blob_params(to_string(rev), blob_schedule, 0);
 }
 
 state::BlobParams get_blob_params(
@@ -30,12 +30,12 @@ state::BlobParams get_blob_params(
         fork = timestamp >= 15'000 ? "BPO1" : "Osaka";
     else if (network == "BPO1ToBPO2AtTime15k")
         fork = timestamp >= 15'000 ? "BPO2" : "BPO1";
-    else if (network == "BPO2ToBPO3AtTime15k")
-        fork = timestamp >= 15'000 ? "BPO3" : "BPO2";
-    else if (network == "BPO3ToBPO4AtTime15k")
-        fork = timestamp >= 15'000 ? "BPO4" : "BPO3";
     else if (network == "BPO2ToAmsterdamAtTime15k")
         fork = timestamp >= 15'000 ? "Amsterdam" : "BPO2";
+    else if (network == "AmsterdamToBPOIncreaseAtTime15k")
+        fork = timestamp >= 15'000 ? "AmsterdamBPOIncrease" : "Amsterdam";
+    else if (network == "AmsterdamToBPODecreaseAtTime15k")
+        fork = timestamp >= 15'000 ? "AmsterdamBPODecrease" : "Amsterdam";
     else
         fork = network;
     if (const auto it = blob_schedule.find(fork); it != blob_schedule.end())

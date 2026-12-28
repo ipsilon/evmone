@@ -36,7 +36,7 @@ class HistogramTracer : public Tracer
     std::ostream& m_out;
 
     void on_execution_start(
-        evmc_revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
+        Revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
     {
         m_contexts.emplace(msg.depth, code.data());
     }
@@ -73,7 +73,7 @@ class InstructionCounter : public Tracer
     std::string m_out_file_path;
 
     void on_execution_start(
-        evmc_revision /*rev*/, const evmc_message& /*msg*/, bytes_view code) noexcept override
+        Revision /*rev*/, const evmc_message& /*msg*/, bytes_view code) noexcept override
     {
         m_codes.emplace(code);
     }
@@ -142,7 +142,7 @@ class InstructionTracer : public Tracer
     }
 
     void on_execution_start(
-        evmc_revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
+        Revision /*rev*/, const evmc_message& msg, bytes_view code) noexcept override
     {
         m_contexts.emplace(msg.depth, code.data(), msg.gas);
     }
@@ -159,13 +159,12 @@ class InstructionTracer : public Tracer
         m_out << R"(,"gas":"0x)" << std::hex << gas << '"';
         m_out << R"(,"gasCost":"0x)" << std::hex << instr::gas_costs[state.rev][opcode] << '"';
 
-        // Full memory can be dumped as evmc::hex({state.memory.data(), state.memory.size()}),
-        // but this should not be done by default. Adding --tracing=+memory option would be nice.
+        // The full memory is not dumped by default. Adding --tracing=+memory option would be nice.
         m_out << R"(,"memSize":)" << std::dec << state.memory.size();
 
         output_stack(stack_top, stack_height);
-        if (!state.return_data.empty())
-            m_out << R"(,"returnData":"0x)" << evmc::hex(state.return_data) << '"';
+        if (const auto return_data = state.memory.return_data(); !return_data.empty())
+            m_out << R"(,"returnData":"0x)" << evmc::hex(return_data) << '"';
         m_out << R"(,"depth":)" << std::dec << (ctx.depth + 1);
         m_out << R"(,"refund":)" << std::dec << state.gas_refund;
         m_out << R"(,"opName":")" << get_name(opcode) << '"';

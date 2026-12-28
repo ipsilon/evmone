@@ -4,16 +4,18 @@
 #pragma once
 
 #include <evmc/mocked_host.hpp>
+#include <evmone/evmone.hpp>
+#include <evmone/vm.hpp>
 #include <gtest/gtest.h>
 #include <intx/intx.hpp>
 #include <test/utils/bytecode.hpp>
 
-#define EXPECT_STATUS(STATUS_CODE)                                           \
-    EXPECT_EQ(result.status_code, STATUS_CODE);                              \
-    if constexpr (STATUS_CODE != EVMC_SUCCESS && STATUS_CODE != EVMC_REVERT) \
-    {                                                                        \
-        EXPECT_EQ(result.gas_left, 0);                                       \
-    }                                                                        \
+#define EXPECT_STATUS(STATUS_CODE)                                               \
+    EXPECT_EQ(result.status_code, STATUS_CODE);                                  \
+    if constexpr ((STATUS_CODE) != EVMC_SUCCESS && (STATUS_CODE) != EVMC_REVERT) \
+    {                                                                            \
+        EXPECT_EQ(result.gas_left, 0);                                           \
+    }                                                                            \
     (void)0
 
 #define EXPECT_GAS_USED(STATUS_CODE, GAS_USED)  \
@@ -28,19 +30,21 @@
 
 namespace evmone::test
 {
-/// The "evm" test fixture with generic unit tests for EVMC-compatible VM implementations.
-class evm : public testing::TestWithParam<evmc::VM*>
+/// The "evm" test fixture with generic unit tests for the evmone VMs.
+class evm : public testing::TestWithParam<VMPtr*>
 {
 protected:
+    static void SetUpTestSuite();
+    static void TearDownTestSuite();
+
     /// Reports if execution is done by evmone/Advanced.
     static bool is_advanced() noexcept;
 
     /// The VM handle.
-    evmc::VM& vm;
+    VM& vm;
 
     /// The EVM revision for unit test execution. Byzantium by default.
-    /// TODO: Add alias evmc::revision.
-    evmc_revision rev = EVMC_BYZANTIUM;
+    Revision rev = Revision::BYZANTIUM;
 
     /// The message to be executed by a unit test (with execute() method).
     /// TODO: Add evmc::message with default constructor.
@@ -57,7 +61,10 @@ protected:
 
     evmc::MockedHost host;
 
-    evm() noexcept : vm{*GetParam()} {}
+    /// The VM context, shared by the VMs.
+    static inline VMContextPtr vm_ctx;
+
+    evm() noexcept : vm{**GetParam()} {}
 
 
     /// Executes the supplied code.
@@ -73,13 +80,13 @@ protected:
         msg.input_size = input.size();
         msg.gas = gas;
 
-        if (rev >= EVMC_BERLIN)  // Add EIP-2929 tweak.
+        if (rev >= Revision::BERLIN)  // Add EIP-2929 tweak.
         {
             host.access_account(msg.sender);
             host.access_account(msg.recipient);
         }
 
-        result = vm.execute(host, rev, msg, code.data(), code.size());
+        result = evmone::execute(vm, *vm_ctx, host, rev, msg, code);
         output = {result.output_data, result.output_size};
         gas_used = msg.gas - result.gas_left;
     }

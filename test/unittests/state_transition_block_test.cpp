@@ -6,7 +6,7 @@
 #include "../utils/bytecode.hpp"
 #include "state_transition.hpp"
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace evmone::test;
 
 TEST_F(state_transition, block_apply_withdrawal)
@@ -21,8 +21,8 @@ TEST_F(state_transition, block_apply_withdrawal)
 TEST_F(state_transition, known_block_hash)
 {
     block_hashes = {
-        {1, 0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421_bytes32},
-        {2, 0x0000000000000000000000000000000000000000000000000000000000000111_bytes32},
+        {1, 0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421_hash},
+        {2, 0x0000000000000000000000000000000000000000000000000000000000000111_hash},
     };
     block.number = 5;
 
@@ -47,7 +47,7 @@ TEST_F(state_transition, known_block_hash_fake)
 
 TEST_F(state_transition, block_apply_ommers_reward)
 {
-    rev = EVMC_LONDON;
+    rev = Revision::LONDON;
 
     static constexpr auto o1 = Ommer{0x0eeee1_address, 1};
     static constexpr auto o2 = Ommer{0x0eeee2_address, 3};
@@ -65,7 +65,7 @@ TEST_F(state_transition, block_apply_ommers_reward)
 
 TEST_F(state_transition, eip7516_blob_base_fee)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
 
     block.excess_blob_gas = 0xabcd00;
     // 0x1d is the result of ref implementation in EIP-4844
@@ -77,5 +77,5 @@ TEST_F(state_transition, eip7516_blob_base_fee)
     tx.to = To;
     pre[*tx.to] = {.code = sstore(0x4a, OP_BLOBBASEFEE)};
 
-    expect.post[To].storage[0x4a_bytes32] = bytes32(price);
+    expect.post[To].storage[0x4a_bytes32] = intx::be::store<Bytes32>(intx::uint256{price});
 }

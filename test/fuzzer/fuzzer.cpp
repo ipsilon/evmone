@@ -3,7 +3,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include <evmc/mocked_host.hpp>
-#include <evmone/evmone.h>
+#include <evmone/advanced_execution.hpp>
+#include <evmone/evmone.hpp>
+#include <evmone/vm.hpp>
 #include <test/utils/bytecode.hpp>
 #include <test/utils/utils.hpp>
 #include <cstring>
@@ -56,10 +58,16 @@ template <typename T1, typename T2>
 static auto print_input = std::getenv("PRINT");
 
 /// The reference VM: evmone Baseline
-static auto ref_vm = evmc::VM{evmc_create_evmone()};
+static const auto ref_vm = evmone::create_vm();
 
-static evmc::VM external_vms[] = {
-    evmc::VM{evmc_create_evmone(), {{"advanced", ""}}},
+static const auto vm_ctx = evmone::create_vm_context();
+
+static const evmone::VMPtr external_vms[] = {
+    [] {
+        auto vm = evmone::create_vm();
+        vm->execute = evmone::advanced::execute;
+        return vm;
+    }(),
 };
 
 
@@ -85,14 +93,14 @@ public:
 };
 
 /// The newest "old" EVM revision. Lower priority.
-static constexpr auto old_rev = EVMC_SPURIOUS_DRAGON;
+static constexpr auto old_rev = Revision::SPURIOUS_DRAGON;
 
 /// The additional gas limit cap for "old" EVM revisions.
 static constexpr auto old_rev_max_gas = 500000;
 
 struct fuzz_input
 {
-    evmc_revision rev{};
+    Revision rev{};
     evmc_message msg{};
     FuzzHost host;
 
@@ -220,8 +228,8 @@ fuzz_input populate_input(const uint8_t* data, size_t data_size) noexcept
     if (data_size < input_size_16bits)  // Not enough data for input.
         return in;
 
-    in.rev = (rev_4bits > EVMC_LATEST_STABLE_REVISION) ? EVMC_LATEST_STABLE_REVISION :
-                                                         static_cast<evmc_revision>(rev_4bits);
+    // TODO: Fuzz Amsterdam when Advanced implements DUPN, SWAPN and EXCHANGE (EIP-8024).
+    in.rev = std::min(static_cast<Revision>(rev_4bits), Revision::OSAKA);
 
     // The message king should not matter but this 1 bit was free.
     in.msg.kind = kind_1bit ? EVMC_CREATE : EVMC_CALL;
@@ -298,7 +306,7 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t data_size) noe
 
     if (print_input != nullptr)
     {
-        std::cout << "rev: " << int{in.rev} << "\n";
+        std::cout << "rev: " << std::to_underlying(in.rev) << "\n";
         std::cout << "depth: " << int{in.msg.depth} << "\n";
         std::cout << "code: " << hex(code) << "\n";
         std::cout << "decoded: " << decode(code) << "\n";
@@ -314,21 +322,22 @@ extern "C" int LLVMFuzzerTestOneInput(const uint8_t* data, size_t data_size) noe
         std::cout << "chainid: " << in.host.tx_context.chain_id << "\n";
     }
 
-    const auto ref_res = ref_vm.execute(ref_host, in.rev, in.msg, code.data(), code.size());
+    const auto ref_res = evmone::execute(*ref_vm, *vm_ctx, ref_host, in.rev, in.msg, code);
     const auto ref_status = check_and_normalize(ref_res.status_code);
+    // The next executions with the same VM context overwrite the output.
+    const bytes ref_output{ref_res.output_data, ref_res.output_size};
     if (ref_status == EVMC_FAILURE)
         ASSERT_EQ(ref_res.gas_left, 0);
 
-    for (auto& vm : external_vms)
+    for (const auto& vm : external_vms)
     {
         auto host = in.host;  // Copy Host.
-        const auto res = vm.execute(host, in.rev, in.msg, code.data(), code.size());
+        const auto res = evmone::execute(*vm, *vm_ctx, host, in.rev, in.msg, code);
 
         const auto status = check_and_normalize(res.status_code);
         ASSERT_EQ(status, ref_status);
         ASSERT_EQ(res.gas_left, ref_res.gas_left);
-        ASSERT_EQ(bytes_view(res.output_data, res.output_size),
-            bytes_view(ref_res.output_data, ref_res.output_size));
+        ASSERT_EQ(bytes_view(res.output_data, res.output_size), bytes_view{ref_output});
 
         if (ref_status != EVMC_FAILURE)
         {

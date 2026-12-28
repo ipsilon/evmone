@@ -10,30 +10,22 @@ namespace evmone::crypto::bn254
 {
 namespace
 {
-/// Multiplies `fr` (Fq12) values by sparse `v` (Fq12) value of the form
-/// [[t[0] * y, 0, 0],[t[1] * x, t[2], 0]] where `v` coefficients are from Fq2
-constexpr void multiply_by_lin_func_value(
-    Fq12& fr, const std::array<Fq2, 3>& t, const Fq& x, const Fq& y) noexcept
+/// Multiplies `fr` by the value of the line at the point (x, y), see Line.
+constexpr void mul_by_line(Fq12& fr, const Line& line, const Fq& x, const Fq& y) noexcept
 {
     const Fq12 f = fr;
-    const auto& ksi = Fq6Config::ksi;
 
-    const auto t0y = t[0] * y;
-    const auto t1x = t[1] * x;
-    const auto t2ksi = t[2] * ksi;
+    const auto& [t0, t1, t2] = line;
+    const auto t0y = t0 * y;
+    const auto t1x = t1 * x;
+    const auto t2ksi = t2 * ksi;
 
-    fr.coeffs[0].coeffs[0] = f.coeffs[0].coeffs[0] * t0y + f.coeffs[1].coeffs[2] * t1x * ksi +
-                             f.coeffs[1].coeffs[1] * t2ksi;
-    fr.coeffs[0].coeffs[1] =
-        f.coeffs[0].coeffs[1] * t0y + f.coeffs[1].coeffs[0] * t1x + f.coeffs[1].coeffs[2] * t2ksi;
-    fr.coeffs[0].coeffs[2] =
-        f.coeffs[0].coeffs[2] * t0y + f.coeffs[1].coeffs[1] * t1x + f.coeffs[1].coeffs[0] * t[2];
-    fr.coeffs[1].coeffs[0] =
-        f.coeffs[1].coeffs[0] * t0y + f.coeffs[0].coeffs[0] * t1x + f.coeffs[0].coeffs[2] * t2ksi;
-    fr.coeffs[1].coeffs[1] =
-        f.coeffs[1].coeffs[1] * t0y + f.coeffs[0].coeffs[1] * t1x + f.coeffs[0].coeffs[0] * t[2];
-    fr.coeffs[1].coeffs[2] =
-        f.coeffs[1].coeffs[2] * t0y + f.coeffs[0].coeffs[2] * t1x + f.coeffs[0].coeffs[1] * t[2];
+    fr[0][0] = f[0][0] * t0y + f[1][2] * t1x * ksi + f[1][1] * t2ksi;
+    fr[0][1] = f[0][1] * t0y + f[1][0] * t1x + f[1][2] * t2ksi;
+    fr[0][2] = f[0][2] * t0y + f[1][1] * t1x + f[1][0] * t2;
+    fr[1][0] = f[1][0] * t0y + f[0][0] * t1x + f[0][2] * t2ksi;
+    fr[1][1] = f[1][1] * t0y + f[0][1] * t1x + f[0][0] * t2;
+    fr[1][2] = f[1][2] * t0y + f[0][2] * t1x + f[0][1] * t2;
 }
 
 /// The signed digits of the ate loop count 6x+2 = 29793968203157093288, most significant first,
@@ -54,15 +46,14 @@ inline constexpr int8_t ATE_LOOP_COUNT_DIGITS[] = {
 Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) noexcept
 {
     // The running point of every pair; starting at Q applies the omitted leading digit 1.
-    // TODO: Avoid the allocation: at most 492 pairs fit the transaction gas limit (EIP-7825).
-    // TODO: Caching -Q and -P.y next to the running points may be beneficial.
-    std::vector<ecc::ProjPoint<E2>> Ts;
+    // TODO: Avoid the allocation: from Osaka, at most 492 pairs fit the transaction gas limit
+    //   (EIP-7825). Before Osaka, the number of pairs is limited only by the block gas limit.
+    std::vector<ecc::JacobianPoint<E2>> Ts;
     Ts.reserve(pairs.size());
     for (const auto& [_, Q] : pairs)
         Ts.emplace_back(Q);
 
     auto f = Fq12::one();
-    std::array<Fq2, 3> t;
 
     for (const auto digit : ATE_LOOP_COUNT_DIGITS)
     {
@@ -77,14 +68,9 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
                 continue;
 
             auto& T = Ts[j];
-            T = lin_func_and_dbl(T, t);
-            multiply_by_lin_func_value(f, t, P.x, -P.y);
-
+            mul_by_line(f, dbl_with_line(T), P.x, P.y);
             if (digit != 0)
-            {
-                T = lin_func_and_add(T, digit > 0 ? Q : -Q, t);
-                multiply_by_lin_func_value(f, t, P.x, P.y);
-            }
+                mul_by_line(f, add_with_line(T, digit > 0 ? Q : -Q), P.x, P.y);
         }
     }
 
@@ -103,11 +89,8 @@ Fq12 multi_miller_loop(std::span<const std::pair<AffinePoint, ExtPoint>> pairs) 
         const auto nQ2 = -endomorphism<2>(Q);
 
         auto& T = Ts[j];
-        T = lin_func_and_add(T, Q1, t);
-        multiply_by_lin_func_value(f, t, P.x, P.y);
-
-        lin_func(T, nQ2, t);
-        multiply_by_lin_func_value(f, t, P.x, P.y);
+        mul_by_line(f, add_with_line(T, Q1), P.x, P.y);
+        mul_by_line(f, line_through(T, nQ2), P.x, P.y);
     }
 
     return f;

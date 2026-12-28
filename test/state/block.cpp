@@ -13,7 +13,7 @@ static constexpr auto BASE_FEE_MAX_CHANGE_DENOMINATOR = 8;
 uint64_t calc_base_fee(
     int64_t parent_gas_limit, int64_t parent_gas_used, uint64_t parent_base_fee) noexcept
 {
-    auto parent_gas_target = parent_gas_limit / GAS_LIMIT_ELASTICITY_MULTIPLIER;
+    const auto parent_gas_target = parent_gas_limit / GAS_LIMIT_ELASTICITY_MULTIPLIER;
 
     // Special logic for block activating EIP-1559 is not implemented, because test don't cover it.
     if (parent_gas_used == parent_gas_target)
@@ -74,7 +74,7 @@ intx::uint256 compute_blob_gas_price(
     return fake_exponential(MIN_BLOB_GASPRICE, excess_blob_gas, fraction);
 }
 
-uint64_t calc_excess_blob_gas(evmc_revision rev, const BlobParams& blob_params,
+uint64_t calc_excess_blob_gas(Revision rev, const BlobParams& blob_params,
     uint64_t parent_blob_gas_used, uint64_t parent_excess_blob_gas, uint64_t parent_base_fee,
     const intx::uint256& parent_blob_base_fee) noexcept
 {
@@ -85,7 +85,8 @@ uint64_t calc_excess_blob_gas(evmc_revision rev, const BlobParams& blob_params,
     if (parent_excess_blob_gas + parent_blob_gas_used < target_blob_gas_per_block)
         return 0;
 
-    if (rev >= EVMC_OSAKA && BLOB_BASE_COST * parent_base_fee > GAS_PER_BLOB * parent_blob_base_fee)
+    if (rev >= Revision::OSAKA &&
+        BLOB_BASE_COST * parent_base_fee > GAS_PER_BLOB * parent_blob_base_fee)
         return parent_excess_blob_gas +
                parent_blob_gas_used * (blob_params.max - blob_params.target) / blob_params.max;
 

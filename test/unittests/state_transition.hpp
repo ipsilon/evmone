@@ -4,7 +4,7 @@
 #pragma once
 
 #include "exportable_fixture.hpp"
-#include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
 #include <test/state/errors.hpp>
 #include <test/state/host.hpp>
 #include <test/utils/test_state.hpp>
@@ -39,8 +39,9 @@ protected:
 
     static constexpr auto Coinbase = 0xc014bace_address;
 
-    static inline evmc::VM vm{evmc_create_evmone()};
-    static inline evmc::VM tracing_vm{evmc_create_evmone(), {{"trace", "1"}}};
+    static inline VMPtr vm;
+    static inline VMPtr tracing_vm;
+    static inline VMContextPtr vm_ctx;
 
     struct ExpectedAccount
     {
@@ -52,7 +53,7 @@ protected:
         std::optional<uint64_t> nonce;
         std::optional<intx::uint256> balance;
         std::optional<bytes> code;
-        std::unordered_map<bytes32, bytes32> storage;
+        std::unordered_map<Bytes32, Bytes32> storage;
     };
 
     struct Expectation
@@ -63,6 +64,9 @@ protected:
 
         /// The expected EVM status code of the transaction execution.
         evmc_status_code status = EVMC_SUCCESS;
+
+        /// The expected output of the top-level call or creation.
+        std::optional<bytes> output;
 
         /// The expected amount of gas used by the transaction.
         std::optional<int64_t> gas_used;
@@ -78,9 +82,9 @@ protected:
         std::optional<int64_t> state_gas;
 
         /// The expected post-execution state.
-        std::unordered_map<address, ExpectedAccount> post;
+        std::unordered_map<Address, ExpectedAccount> post;
 
-        std::optional<hash256> state_hash;
+        std::optional<Hash> state_hash;
 
         /// The expected EVM execution trace. If not empty transaction execution will be performed
         /// with tracing enabled and the output compared.
@@ -88,7 +92,7 @@ protected:
     };
 
 
-    evmc_revision rev = EVMC_SHANGHAI;
+    Revision rev = Revision::SHANGHAI;
     uint64_t block_reward = 0;
     BlockInfo block{
         .number = 1,  // Some EVMs don't like blocks with number 0.
@@ -110,6 +114,9 @@ protected:
     TestState pre;
     Expectation expect;
 
+    static void SetUpTestSuite();
+    static void TearDownTestSuite();
+
     void SetUp() override;
 
     /// The test runner.
@@ -118,7 +125,7 @@ protected:
     /// Build the expected EIP-7708 Transfer log: {SYSTEM_ADDRESS, amount (32-byte big-endian),
     /// topics = [Transfer event topic, sender, recipient]}.
     static Log transfer_log(
-        const address& sender, const address& recipient, const intx::uint256& amount);
+        const Address& sender, const Address& recipient, const intx::uint256& amount);
 
     /// Exports the test in the JSON State Test format to ExportableFixture::export_out.
     void export_state_test(

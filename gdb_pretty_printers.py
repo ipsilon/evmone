@@ -5,6 +5,8 @@ EVMC_BYTES_TARGET_TYPES = [
     "const evmc::address",
     "evmc_address",
     "const evmc_address",
+    "evmone::Address",
+    "const evmone::Address",
     "evmc::bytes32",
     "const evmc::bytes32",
     "evmc_bytes32",

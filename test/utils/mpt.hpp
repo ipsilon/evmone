@@ -26,9 +26,9 @@ public:
     MPT() noexcept;
     ~MPT() noexcept;
 
-    void insert(bytes_view key, bytes&& value);
+    void insert(std::span<const uint8_t> key, bytes&& value);
 
-    [[nodiscard]] hash256 hash() const;
+    [[nodiscard]] Hash hash() const;
 };
 
 }  // namespace evmone::state

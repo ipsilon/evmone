@@ -7,7 +7,7 @@
 
 using namespace evmone;
 using namespace evmone::state;
-using namespace evmc::literals;
+using namespace evmone::literals;
 
 TEST(statediff_export, state_diff_empty)
 {

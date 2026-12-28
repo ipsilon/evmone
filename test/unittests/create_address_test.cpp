@@ -4,10 +4,11 @@
 
 #include <evmone/create_address.hpp>
 #include <gtest/gtest.h>
+#include <test/state/hash_utils.hpp>
 #include <test/utils/rlp.hpp>
+#include <test/utils/utils.hpp>
 
-using namespace evmc;
-using namespace evmc::literals;
+using namespace evmone;
 
 TEST(create_address, create_examples)
 {
@@ -42,7 +43,7 @@ TEST(create_address, create_nonces)
     struct TestCase
     {
         uint64_t nonce = 0;
-        address expected_addr;
+        Address expected_addr;
     };
     static constexpr TestCase TEST_CASES[]{
         {0x00, 0xbd770416a3345f91e4b34576cb804a576fa48eb1_address},
@@ -85,7 +86,7 @@ TEST(create_address, create_rlp)
 {
     // Compute the RLP payload for keccak256 hash producing the final CREATE address.
     // This test is to visualize what RLP inputs are reaching the final keccak256 hash.
-    static constexpr auto rlp = [](const address& addr, uint64_t nonce) {
+    static constexpr auto rlp = [](const Address& addr, uint64_t nonce) {
         return evmc::hex(evmone::rlp::encode_tuple(addr, nonce));
     };
 
@@ -121,7 +122,7 @@ TEST(create_address, create_rlp)
 TEST(create_address, create2)
 {
     static constexpr auto addr = evmone::compute_create2_address;
-    static constexpr address SENDERS[] = {
+    static constexpr Address SENDERS[] = {
         0x00_address, 0x01_address, 0x8000000000000000000000000000000000000000_address};
     static constexpr auto z0 = 0x00_bytes32;
     static constexpr auto z1 =

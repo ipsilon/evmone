@@ -82,8 +82,8 @@ template <UnsignedIntegral T>
 
 /// Decodes a fixed-width value: the payload must be exactly the type's size (32 bytes for a hash,
 /// 20 for an address). A shorter, longer, or zero-padded encoding is rejected.
-[[nodiscard]] bool decode(bytes_view& from, evmc::bytes32& to) noexcept;
-[[nodiscard]] bool decode(bytes_view& from, evmc::address& to) noexcept;
+[[nodiscard]] bool decode(bytes_view& from, Bytes32& to) noexcept;
+[[nodiscard]] bool decode(bytes_view& from, Address& to) noexcept;
 
 /// Decodes a fixed-width field into a byte span: the payload must be exactly N bytes.
 template <size_t N>

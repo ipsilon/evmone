@@ -4,15 +4,23 @@
 
 #include <evmc/evmc.hpp>
 #include <evmone/evmone.h>
+#include <evmone/evmone.hpp>
 #include <evmone/vm.hpp>
 #include <gtest/gtest.h>
+#include <csignal>
 
 TEST(evmone, info)
 {
-    auto vm = evmc::VM{evmc_create_evmone()};
-    EXPECT_STREQ(vm.name(), "evmone");
-    EXPECT_STREQ(vm.version(), PROJECT_VERSION);
-    EXPECT_TRUE(vm.is_abi_compatible());
+    const auto vm = evmc_create_evmone();
+    EXPECT_STREQ(vm->name, "evmone");
+    EXPECT_STREQ(vm->version, PROJECT_VERSION);
+    EXPECT_EQ(vm->abi_version, EVMC_ABI_VERSION);
+    vm->destroy(vm);
+}
+
+TEST(evmone, version)
+{
+    EXPECT_EQ(evmone::version(), PROJECT_VERSION);
 }
 
 TEST(evmc, result_with_state_gas)
@@ -56,22 +64,47 @@ TEST(evmone, set_option_invalid)
 
 TEST(evmone, set_option_advanced)
 {
-    auto vm = evmc::VM{evmc_create_evmone()};
-    EXPECT_EQ(vm.set_option("advanced", ""), EVMC_SET_OPTION_SUCCESS);
+    const auto vm = evmc_create_evmone();
+    EXPECT_EQ(vm->set_option(vm, "advanced", ""), EVMC_SET_OPTION_SUCCESS);
 
     // This will also enable Advanced.
-    EXPECT_EQ(vm.set_option("advanced", "no"), EVMC_SET_OPTION_SUCCESS);
+    EXPECT_EQ(vm->set_option(vm, "advanced", "no"), EVMC_SET_OPTION_SUCCESS);
+    vm->destroy(vm);
 }
 
 TEST(evmone, set_option_cgoto)
 {
-    evmc::VM vm{evmc_create_evmone()};
+    const auto vm = evmc_create_evmone();
 
 #if EVMONE_CGOTO_SUPPORTED
-    EXPECT_EQ(vm.set_option("cgoto", ""), EVMC_SET_OPTION_INVALID_VALUE);
-    EXPECT_EQ(vm.set_option("cgoto", "yes"), EVMC_SET_OPTION_INVALID_VALUE);
-    EXPECT_EQ(vm.set_option("cgoto", "no"), EVMC_SET_OPTION_SUCCESS);
+    EXPECT_EQ(vm->set_option(vm, "cgoto", ""), EVMC_SET_OPTION_INVALID_VALUE);
+    EXPECT_EQ(vm->set_option(vm, "cgoto", "yes"), EVMC_SET_OPTION_INVALID_VALUE);
+    EXPECT_EQ(vm->set_option(vm, "cgoto", "no"), EVMC_SET_OPTION_SUCCESS);
 #else
-    EXPECT_EQ(vm.set_option("cgoto", "no"), EVMC_SET_OPTION_INVALID_NAME);
+    EXPECT_EQ(vm->set_option(vm, "cgoto", "no"), EVMC_SET_OPTION_INVALID_NAME);
 #endif
+    vm->destroy(vm);
+}
+
+TEST(evmone, set_option_opcode_count)
+{
+    const auto vm = evmc_create_evmone();
+    EXPECT_EQ(vm->set_option(vm, "opcode.count", ""), EVMC_SET_OPTION_SUCCESS);
+    vm->destroy(vm);
+}
+
+TEST(evmone, execute_depth_above_1024)
+{
+    const auto vm = evmc_create_evmone();
+    const evmc_host_interface host{};
+    const evmc_message msg{.depth = 1025};
+    const auto vm_ctx = evmone::create_vm_context();
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            vm->execute(vm, *vm_ctx, &host, nullptr, evmone::Revision::OSAKA, &msg, nullptr, 0);
+        },
+        "evmone: call depth above 1024");
+    vm->destroy(vm);
 }

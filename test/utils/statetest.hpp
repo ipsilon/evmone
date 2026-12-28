@@ -35,7 +35,7 @@ struct TestMultiTransaction : state::Transaction
 
     [[nodiscard]] Transaction get(const Indexes& indexes) const noexcept
     {
-        Transaction tx{*this};
+        Transaction tx{static_cast<const Transaction&>(*this)};
         if (!access_lists.empty())
             tx.access_list = access_lists.at(indexes.input);
         tx.data = inputs.at(indexes.input);
@@ -52,8 +52,8 @@ struct StateTransitionTest
         struct Expectation
         {
             TestMultiTransaction::Indexes indexes;
-            hash256 state_hash;
-            hash256 logs_hash = EmptyListHash;
+            Hash state_hash;
+            Hash logs_hash = EmptyListHash;
 
             /// The exception the transaction is expected to be rejected with, empty if it is
             /// expected to be valid. Lists `|`-separated alternatives, see
@@ -64,7 +64,7 @@ struct StateTransitionTest
             std::optional<bytes> txbytes;
         };
 
-        evmc_revision rev;
+        Revision rev;
         std::vector<Expectation> expectations;
         state::BlockInfo block;
     };
@@ -94,16 +94,22 @@ template <>
 int64_t from_json<int64_t>(const json::json& j);
 
 template <>
-address from_json<address>(const json::json& j);
+Address from_json<Address>(const json::json& j);
 
 template <>
-hash256 from_json<hash256>(const json::json& j);
+Bytes32 from_json<Bytes32>(const json::json& j);
+
+template <>
+Hash from_json<Hash>(const json::json& j);
+
+template <>
+state::BloomFilter from_json<state::BloomFilter>(const json::json& j);
 
 template <>
 bytes from_json<bytes>(const json::json& j);
 
 state::BlockInfo from_json_with_rev(
-    const json::json& j, evmc_revision rev, state::BlobParams blob_params);
+    const json::json& j, Revision rev, state::BlobParams blob_params);
 
 template <>
 TestBlockHashes from_json<TestBlockHashes>(const json::json& j);
@@ -155,7 +161,7 @@ json::json to_json(const state::StateDiff& diff);
 
 /// Export the state test to JSON format.
 json::json to_state_test(std::string_view test_name, const state::BlockInfo& block,
-    state::Transaction& tx, const TestState& pre, evmc_revision rev,
+    state::Transaction& tx, const TestState& pre, Revision rev,
     const std::variant<state::TransactionReceipt, std::error_code>& res, const TestState& post);
 
 std::vector<StateTransitionTest> load_state_tests(std::istream& input);
@@ -165,7 +171,7 @@ StateTransitionTest make_state_test(const std::string& name, const json::json& j
 
 /// Validates the invariants of the Ethereum state (e.g. no zero-value storage entries).
 /// Throws std::invalid_argument exception.
-void validate_state(const TestState& state, evmc_revision rev);
+void validate_state(const TestState& state, Revision rev);
 
 /// What run_state_test() reports besides the failures, and where.
 struct StateTestOptions
@@ -181,20 +187,10 @@ struct StateTestOptions
 };
 
 /// Execute the state @p test using the @p vm, recording what does not match into @p report.
-void run_state_test(const StateTransitionTest& test, evmc::VM& vm, const StateTestOptions& options,
-    TestReport& report);
+void run_state_test(const StateTransitionTest& test, VM& vm, VMContext& vm_ctx,
+    const StateTestOptions& options, TestReport& report);
 
 /// Computes the hash of the RLP-encoded list of transaction logs.
 /// This method is only used in tests.
-hash256 logs_hash(const std::vector<state::Log>& logs);
+Hash logs_hash(const std::vector<state::Log>& logs);
 }  // namespace evmone::test
-
-inline std::ostream& operator<<(std::ostream& out, const evmone::address& a)
-{
-    return out << evmone::test::hex0x(a);
-}
-
-inline std::ostream& operator<<(std::ostream& out, const evmone::bytes32& b)
-{
-    return out << evmone::test::hex0x(b);
-}

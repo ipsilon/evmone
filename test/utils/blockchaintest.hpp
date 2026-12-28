@@ -21,28 +21,28 @@ namespace evmone::test
 // https://ethereum.org/en/developers/docs/blocks/
 struct BlockHeader
 {
-    hash256 parent_hash;
-    address coinbase;
-    hash256 state_root;
-    hash256 receipts_root;
+    Hash parent_hash;
+    Address coinbase;
+    Hash state_root;
+    Hash receipts_root;
     state::BloomFilter logs_bloom;
     int64_t difficulty = 0;
-    bytes32 prev_randao;
+    Bytes32 prev_randao;
     int64_t block_number = 0;
     int64_t gas_limit = 0;
     int64_t gas_used = 0;
     int64_t timestamp = 0;
     bytes extra_data;
     uint64_t base_fee_per_gas = 0;
-    hash256 hash;
-    hash256 transactions_root;
-    hash256 withdrawal_root;
-    hash256 parent_beacon_block_root;
+    Hash hash;
+    Hash transactions_root;
+    Hash withdrawal_root;
+    Hash parent_beacon_block_root;
     std::optional<uint64_t> blob_gas_used;
     std::optional<uint64_t> excess_blob_gas;
-    hash256 requests_hash;
-    std::optional<hash256> block_access_list_hash;  ///< Since EIP-7928.
-    std::optional<uint64_t> slot_number;            ///< Since EIP-7843.
+    Hash requests_hash;
+    std::optional<Hash> block_access_list_hash;  ///< Since EIP-7928.
+    std::optional<uint64_t> slot_number;         ///< Since EIP-7843.
 };
 
 struct TestBlock
@@ -60,8 +60,8 @@ struct BlockchainTest
 {
     struct Expectation
     {
-        hash256 last_block_hash;
-        std::variant<TestState, hash256> post_state;
+        Hash last_block_hash;
+        std::variant<TestState, Hash> post_state;
     };
 
     std::string name;
@@ -82,5 +82,5 @@ std::vector<BlockchainTest> load_blockchain_tests(std::istream& input);
 BlockchainTest make_blockchain_test(const std::string& name, const json::json& j);
 
 /// Execute the blockchain @p test using the @p vm, recording what does not match into @p report.
-void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& report);
+void run_blockchain_test(const BlockchainTest& test, VM& vm, VMContext& vm_ctx, TestReport& report);
 }  // namespace evmone::test

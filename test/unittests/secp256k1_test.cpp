@@ -7,7 +7,6 @@
 #include <test/utils/utils.hpp>
 
 using namespace evmone::crypto::secp256k1;
-using namespace evmc::literals;
 using namespace evmone::test;
 
 namespace
@@ -67,10 +66,10 @@ TEST(secp256k1, scalar_inv)
          })
     {
         ASSERT_LT(t, Curve::ORDER);
-        const auto a = n.to_mont(t);
+        const auto a = n.to_internal(t);
         const auto a_inv = n.inv(a);
         const auto p = n.mul(a, a_inv);
-        EXPECT_EQ(n.from_mont(p), 1) << hex(t);
+        EXPECT_EQ(n.from_internal(p), 1) << hex(t);
     }
 }
 
@@ -137,7 +136,7 @@ TEST(secp256k1, point_to_address)
     // Check if converting the point at infinity gives the known address.
     // https://www.google.com/search?q=0x3f17f1962B36e491b30A40b2405849e597Ba5FB5
     // https://etherscan.io/address/0x3f17f1962b36e491b30a40b2405849e597ba5fb5
-    EXPECT_EQ(to_address({}), 0x3f17f1962B36e491b30A40b2405849e597Ba5FB5_address);
+    EXPECT_EQ(hex(to_address({})), "3f17f1962b36e491b30a40b2405849e597ba5fb5");
 }
 
 TEST(crypto, secp256k1_hash_to_number)
@@ -218,7 +217,7 @@ TEST(crypto, secp256k1_pt_mul)
         const auto d{100000000000000000000_u256};
         const AffinePoint e{0x4c34e6dc48badd579d1ce4702fd490fb98fa0e666417bfc2d4ff8e957d99c565_u256,
             0xb53da5be179d80c7f07226ba79b6bce643d89496b37d6bc2d111b009e37cc28b_u256};
-        auto r = mul(p1, d);
+        const auto r = mul(p1, d);
         EXPECT_EQ(r, e);
     }
 
@@ -226,7 +225,7 @@ TEST(crypto, secp256k1_pt_mul)
         const auto d{100000000000000000000000000000000_u256};
         const AffinePoint e{0xf86902594c8a4e4fc5f6dfb27886784271302c6bab3dc4350a0fe7c5b056af66_u256,
             0xb5748aa8f9122bfdcbf5846f6f8ec76f41626642a3f2ea0f483c92bf915847ad_u256};
-        auto r = mul(p1, d);
+        const auto r = mul(p1, d);
         EXPECT_EQ(r, e);
     }
 
@@ -236,7 +235,7 @@ TEST(crypto, secp256k1_pt_mul)
             0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
         const AffinePoint e{0x39cb41b2567f68137aae52e99dbe91cd38d9faa3ba6be536a04355b63a7964fe_u256,
             0xf31e6abd08cbd8e4896c9e0304b25000edcd52a9f6d2bac7cfbdad2c835c9a35_u256};
-        auto r = mul(G, u1);
+        const auto r = mul(G, u1);
         EXPECT_EQ(r, e);
     }
 }
@@ -315,6 +314,12 @@ const TestCase TEST_CASES[]{
     // R == 4G, high s
     {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 000000000000000000000000000000000000000000000000000000000000001c e493dbf1c10d80f3581e4904930b1404cc6c13900ee0758474fa94abe8c4cd13 fffffffffffffffffffffffffffffffebaaedce6af48a03bbfd25e8cd0364112",
         "0000000000000000000000000a6fe081a013109d981bad2c5143d7a1fd3bfef7"},
+    // r is 2²¹¹ in Montgomery form, so its inversion starts with 211 halvings.
+    {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 000000000000000000000000000000000000000000000000000000000000001b fb32ac4589f7fffffffffffffffffffec0c90dd2712366d95e41bae1c6695cd1 0000000000000000000000000000000000000000000000000000000000000010",
+        "000000000000000000000000346a60e71a13a55112bfe50c5856eea1dd2c51cf"},
+    // r in Montgomery form needs 617 safegcd divsteps to invert, the most we found for the order.
+    {"ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff 000000000000000000000000000000000000000000000000000000000000001b d3d9294a954cfd41b726502358696885cae9411ec23f9d8899322fb326c1fffe 0000000000000000000000000000000000000000000000000000000000000010",
+        "0000000000000000000000003e64272a5c27e766171a9230424eaa4f4aa35c69"},
     // clang-format on
 };
 }  // namespace

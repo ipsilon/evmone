@@ -16,7 +16,7 @@ namespace
 {
 /// Computes the hash the authorization tuple is signed over (EIP-7702):
 /// keccak256(0x05 || rlp([chain_id, address, nonce])).
-bytes32 compute_authorization_signing_hash(const Authorization& auth) noexcept
+Hash compute_authorization_signing_hash(const Authorization& auth) noexcept
 {
     static constexpr uint8_t MAGIC = 0x05;
 
@@ -26,14 +26,14 @@ bytes32 compute_authorization_signing_hash(const Authorization& auth) noexcept
 }
 }  // namespace
 
-std::optional<address> recover_authority(const Authorization& auth) noexcept
+std::optional<Address> recover_authority(const Authorization& auth) noexcept
 {
     if (auth.y_parity > 1)
         return std::nullopt;
 
     const auto h = compute_authorization_signing_hash(auth);
-    const auto r = intx::be::store<bytes32>(auth.r);
-    const auto s = intx::be::store<bytes32>(auth.s);
+    const auto r = intx::be::store<Bytes32>(auth.r);
+    const auto s = intx::be::store<Bytes32>(auth.s);
     return crypto::secp256k1::ecrecover(
         h.bytes, r.bytes, s.bytes, auth.y_parity == 1, crypto::secp256k1::RecoveryMode::strict);
 }

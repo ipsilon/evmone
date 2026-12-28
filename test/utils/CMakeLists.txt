@@ -13,7 +13,6 @@ target_link_libraries(
 target_sources(
     evmone.testutils
     PRIVATE
-    stdx/utility.hpp
     blob_schedule.hpp
     blob_schedule.cpp
     block_transition.hpp

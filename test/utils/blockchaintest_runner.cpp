@@ -31,7 +31,7 @@ namespace
 /// Validates block-level validity unrelated to individual transactions.
 ///
 /// Returns an empty error_code if the block is valid, otherwise the specific validation error.
-std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
+std::error_code validate_block(Revision rev, state::BlobParams blob_params,
     const TestBlock& test_block, const BlockHeader* parent_header, bool parent_has_ommers) noexcept
 {
     using namespace state;
@@ -71,7 +71,7 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
             test_block.block_info.timestamp, test_block.block_info.number, rev))
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
-    if (rev >= EVMC_PARIS && !test_block.block_info.ommers.empty())
+    if (rev >= Revision::PARIS && !test_block.block_info.ommers.empty())
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
     for (const auto& ommer : test_block.block_info.ommers)
@@ -85,7 +85,7 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
     if (test_block.block_info.extra_data.size() > 32)
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
-    if (rev >= EVMC_LONDON)
+    if (rev >= Revision::LONDON)
     {
         const auto calculated_base_fee = calc_base_fee(
             parent_header->gas_limit, parent_header->gas_used, parent_header->base_fee_per_gas);
@@ -93,7 +93,7 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
             return make_error_code(INVALID_BASEFEE_PER_GAS);
     }
 
-    if (rev >= EVMC_CANCUN)
+    if (rev >= Revision::CANCUN)
     {
         // `excess_blob_gas` and `blob_gas_used` mandatory after Cancun and invalid before.
         if (!test_block.block_info.excess_blob_gas.has_value() ||
@@ -119,22 +119,22 @@ std::error_code validate_block(evmc_revision rev, state::BlobParams blob_params,
     }
 
     // `slot_number` is mandatory from Amsterdam and invalid before (EIP-7843).
-    if (test_block.block_info.slot_number.has_value() != (rev >= EVMC_AMSTERDAM))
+    if (test_block.block_info.slot_number.has_value() != (rev >= Revision::AMSTERDAM))
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
     // Block is invalid if some of the withdrawal fields failed to be parsed.
     if (!test_block.withdrawals_parse_success)
         return make_error_code(INCORRECT_BLOCK_FORMAT);
 
-    if (rev >= EVMC_OSAKA && test_block.rlp.size() > MAX_RLP_BLOCK_SIZE)
+    if (rev >= Revision::OSAKA && test_block.rlp.size() > MAX_RLP_BLOCK_SIZE)
         return make_error_code(RLP_BLOCK_LIMIT_EXCEEDED);
 
     // The block access list hash is required from Amsterdam (EIP-7928). Before, the field is not
     // in the header the block hash commits to.
     const auto has_bal_hash = test_block.expected_block_header.block_access_list_hash.has_value();
-    if (rev >= EVMC_AMSTERDAM && !has_bal_hash)
+    if (rev >= Revision::AMSTERDAM && !has_bal_hash)
         return make_error_code(INVALID_BAL_HASH);
-    if (rev < EVMC_AMSTERDAM && has_bal_hash)
+    if (rev < Revision::AMSTERDAM && has_bal_hash)
         return make_error_code(INVALID_BLOCK_HASH);
 
     return {};
@@ -184,13 +184,13 @@ void check_transactions_round_trip(bytes_view block_rlp, TestReport& report)
     }
 }
 
-std::optional<uint64_t> mining_reward(evmc_revision rev) noexcept
+std::optional<uint64_t> mining_reward(Revision rev) noexcept
 {
-    if (rev < EVMC_BYZANTIUM)
+    if (rev < Revision::BYZANTIUM)
         return 5'000000000'000000000;
-    if (rev < EVMC_PETERSBURG)
+    if (rev < Revision::PETERSBURG)
         return 3'000000000'000000000;
-    if (rev < EVMC_PARIS)
+    if (rev < Revision::PARIS)
         return 2'000000000'000000000;
     return std::nullopt;
 }
@@ -211,7 +211,7 @@ std::string print_state(const TestState& s)
             out << "\tstorage : \n";
             for (const auto& [s_key, val] : acc.storage)
             {
-                if (!is_zero(val))  // Skip 0 values.
+                if (val != Bytes32{})  // Skip 0 values.
                     out << "\t\t" << s_key << " : " << hex0x(val) << "\n";
             }
         }
@@ -221,7 +221,7 @@ std::string print_state(const TestState& s)
 }
 }  // namespace
 
-void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& report)
+void run_blockchain_test(const BlockchainTest& test, VM& vm, VMContext& vm_ctx, TestReport& report)
 {
     const auto rev_schedule = to_rev_schedule(test.network);
     report.start_case(test.name);
@@ -238,9 +238,9 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
     report.check_eq(
         "genesis receipts root", test.genesis_block_header.receipts_root, state::EMPTY_MPT_HASH);
     report.check_eq("genesis withdrawals root", test.genesis_block_header.withdrawal_root,
-        rev_schedule.get_revision(test.genesis_block_header.timestamp) >= EVMC_SHANGHAI ?
+        rev_schedule.get_revision(test.genesis_block_header.timestamp) >= Revision::SHANGHAI ?
             state::EMPTY_MPT_HASH :
-            bytes32{});
+            Hash{});
     report.check_eq("genesis logs bloom", bytes_view{test.genesis_block_header.logs_bloom},
         bytes_view{state::BloomFilter{}});
 
@@ -254,11 +254,11 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
         TestState post_state;
         intx::uint256 total_difficulty;
     };
-    std::unordered_map<hash256, BlockData> block_data{
+    std::unordered_map<Hash, BlockData> block_data{
         {{test.genesis_block_header.hash, {&test.genesis_block_header, false, test.pre_state,
                                               test.genesis_block_header.difficulty}}}};
     const auto* canonical_state = &test.pre_state;
-    hash256 canonical_state_root;  // Skip pre-state root hash computation (maybe not needed).
+    Hash canonical_state_root;  // Skip pre-state root hash computation (maybe not needed).
     auto canonical_tip_hash = test.genesis_block_header.hash;
     intx::uint256 max_total_difficulty = test.genesis_block_header.difficulty;
 
@@ -300,8 +300,8 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
             assert(parent_data_it != block_data.end());
             const auto& pre_state = parent_data_it->second.post_state;
 
-            auto res = apply_block(pre_state, vm, bi, block_hashes, test_block.transactions, rev,
-                blob_gas_limit, {.block_reward = mining_reward(rev)});
+            auto res = apply_block(pre_state, vm, vm_ctx, bi, block_hashes, test_block.transactions,
+                rev, blob_gas_limit, {.block_reward = mining_reward(rev)});
 
             if (res.requests_error)
             {
@@ -340,7 +340,7 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
                 static_cast<int64_t>(bi.blob_gas_used.value_or(0)));
             report.check_eq("state root", state_root, test_block.expected_block_header.state_root);
 
-            if (rev >= EVMC_SHANGHAI)
+            if (rev >= Revision::SHANGHAI)
             {
                 report.check_eq("withdrawals root",
                     state::mpt_hash(test_block.block_info.withdrawals),
@@ -351,7 +351,7 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
                 test_block.expected_block_header.transactions_root);
             report.check_eq("receipts root", state::mpt_hash(res.receipts),
                 test_block.expected_block_header.receipts_root);
-            if (rev >= EVMC_PRAGUE)
+            if (rev >= Revision::PRAGUE)
             {
                 report.check_eq("requests hash", calculate_requests_hash(res.requests),
                     test_block.expected_block_header.requests_hash);
@@ -359,7 +359,7 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
             report.check_eq("gas used", res.gas_used, test_block.expected_block_header.gas_used);
             report.check_eq("logs bloom", bytes_view{res.bloom},
                 bytes_view{test_block.expected_block_header.logs_bloom});
-            if (rev >= EVMC_AMSTERDAM)
+            if (rev >= Revision::AMSTERDAM)
             {
                 report.check_eq("block access list hash", res.block_access_list.hash(),
                     *test_block.expected_block_header.block_access_list_hash);
@@ -386,8 +386,7 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
 
             // Legacy fixtures name the broken rule in vocabulary evmone does not speak
             // (InvalidStateRoot, TooManyUncles); only the spec names can be compared.
-            const auto names_spec_exception =
-                test_block.expected_exception.find("Exception.") != std::string::npos;
+            const auto names_spec_exception = test_block.expected_exception.contains("Exception.");
 
             // TODO: The transaction senders come from the fixture instead of being recovered
             //   from the signatures, so evmone never sees the signature the test broke. Such a
@@ -396,8 +395,8 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
             const auto sender_not_recovered = contains_any(
                 test_block.expected_exception, "TransactionException.INVALID_SIGNATURE_VRS");
 
-            const auto res = apply_block(pre_state, vm, bi, block_hashes, test_block.transactions,
-                rev, blob_gas_limit, {.block_reward = mining_reward(rev)});
+            const auto res = apply_block(pre_state, vm, vm_ctx, bi, block_hashes,
+                test_block.transactions, rev, blob_gas_limit, {.block_reward = mining_reward(rev)});
             if (!res.rejected.empty())
             {
                 // A transaction was rejected: the fixture must name that reason, not merely
@@ -456,8 +455,8 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
                 continue;
             }
 
-            if (rev >= EVMC_SHANGHAI && state::mpt_hash(test_block.block_info.withdrawals) !=
-                                            test_block.expected_block_header.withdrawal_root)
+            if (rev >= Revision::SHANGHAI && state::mpt_hash(test_block.block_info.withdrawals) !=
+                                                 test_block.expected_block_header.withdrawal_root)
             {
                 expect_fixture_names("BlockException.INVALID_WITHDRAWALS_ROOT");
                 continue;
@@ -473,8 +472,8 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
                 expect_fixture_names("BlockException.INVALID_RECEIPTS_ROOT");
                 continue;
             }
-            if (rev >= EVMC_PRAGUE && calculate_requests_hash(res.requests) !=
-                                          test_block.expected_block_header.requests_hash)
+            if (rev >= Revision::PRAGUE && calculate_requests_hash(res.requests) !=
+                                               test_block.expected_block_header.requests_hash)
             {
                 expect_fixture_names("BlockException.INVALID_REQUESTS");
                 continue;
@@ -491,7 +490,7 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
                 expect_fixture_names("BlockException.INVALID_LOG_BLOOM");
                 continue;
             }
-            if (rev >= EVMC_AMSTERDAM)
+            if (rev >= Revision::AMSTERDAM)
             {
                 if (res.block_access_list.exceeds_gas_limit(static_cast<uint64_t>(bi.gas_limit)))
                 {
@@ -519,11 +518,11 @@ void run_blockchain_test(const BlockchainTest& test, evmc::VM& vm, TestReport& r
     const auto expected_post_hash =
         std::holds_alternative<TestState>(test.expectation.post_state) ?
             state::mpt_hash(std::get<TestState>(test.expectation.post_state)) :
-            std::get<hash256>(test.expectation.post_state);
+            std::get<Hash>(test.expectation.post_state);
 
     // Get the final state hash. In case none blocks have been applied, compute genesis one.
     const auto canonical_post_hash =
-        canonical_state_root ? canonical_state_root : state::mpt_hash(test.pre_state);
+        canonical_state_root != Hash{} ? canonical_state_root : state::mpt_hash(test.pre_state);
     // The state dumps are a callable so that formatting the whole state only happens once
     // the roots are already known to differ.
     report.check_eq("post state root", canonical_post_hash, expected_post_hash, [&] {

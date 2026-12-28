@@ -6,8 +6,8 @@
 /// a green run, but not the reports below them: those need evmone and a fixture to disagree.
 /// Neither is reachable from the suites the coverage job runs.
 
+#include "vm_fixture.hpp"
 #include <evmc/evmc.hpp>
-#include <evmone/evmone.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <test/utils/blockchaintest.hpp>
@@ -15,11 +15,11 @@
 
 using namespace evmone;
 using namespace evmone::test;
-using namespace evmc::literals;
+using namespace evmone::literals;
 
 namespace
 {
-constexpr auto GENESIS_HASH = 0x9e11_bytes32;
+constexpr auto GENESIS_HASH = 0x9e11_hash;
 constexpr int64_t GAS_LIMIT = 0x100000;
 
 /// A fixture with one block that validate_block() accepts, for a test to then break in one way.
@@ -51,17 +51,18 @@ BlockchainTest one_block_fixture()
     return t;
 }
 
+using blockchaintest_runner = VMFixture;
+
 std::vector<Failure> run(const BlockchainTest& t)
 {
     std::vector<Failure> failures;
     TestReport report{[&](const Failure& failure) { failures.push_back(failure); }};
-    evmc::VM vm{evmc_create_evmone()};
-    run_blockchain_test(t, vm, report);
+    run_blockchain_test(t, *blockchaintest_runner::vm, *blockchaintest_runner::vm_ctx, report);
     return failures;
 }
 }  // namespace
 
-TEST(blockchaintest_runner, block_rejection_rules)
+TEST_F(blockchaintest_runner, block_rejection_rules)
 {
     struct Case
     {
@@ -70,7 +71,7 @@ TEST(blockchaintest_runner, block_rejection_rules)
         std::string_view exception;
     };
     static constexpr Case CASES[]{
-        {"a parent no block has", [](TestBlock& b) { b.block_info.parent_hash = 0xdead_bytes32; },
+        {"a parent no block has", [](TestBlock& b) { b.block_info.parent_hash = 0xdead_hash; },
             "BlockException.UNKNOWN_PARENT"},
         {"a number that does not follow the parent", [](TestBlock& b) { b.block_info.number = 7; },
             "BlockException.INVALID_BLOCK_NUMBER"},
@@ -89,7 +90,7 @@ TEST(blockchaintest_runner, block_rejection_rules)
             [](TestBlock& b) { b.block_info.difficulty = 1; },
             "BlockException.INCORRECT_BLOCK_FORMAT"},
         {"ommers, which merged forks do not have",
-            [](TestBlock& b) { b.block_info.ommers.emplace_back(address{}, 1u); },
+            [](TestBlock& b) { b.block_info.ommers.emplace_back(Address{}, 1u); },
             "BlockException.INCORRECT_BLOCK_FORMAT"},
         {"no blob gas fields, mandatory from Cancun",
             [](TestBlock& b) { b.block_info.blob_gas_used.reset(); },
@@ -117,7 +118,7 @@ TEST(blockchaintest_runner, block_rejection_rules)
     }
 }
 
-TEST(blockchaintest_runner, post_state_mismatch_dump)
+TEST_F(blockchaintest_runner, post_state_mismatch_dump)
 {
     auto t = one_block_fixture();
     t.test_blocks.clear();  // Nothing applied: the post state is the pre-state.
@@ -134,7 +135,7 @@ TEST(blockchaintest_runner, post_state_mismatch_dump)
     EXPECT_THAT(failures[0].detail, testing::HasSubstr("storage :"));
 }
 
-TEST(blockchaintest_runner, invalid_block_rlp_reported)
+TEST_F(blockchaintest_runner, invalid_block_rlp_reported)
 {
     struct Case
     {

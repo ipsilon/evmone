@@ -459,3 +459,26 @@ TEST(bls, paring_check_two_pairs_g2_inf)
     EXPECT_TRUE(evmone::crypto::bls::pairing_check(r, input.data(), input.size()));
     EXPECT_EQ(evmc::bytes_view(r, sizeof r), RESULT_ZERO);
 }
+
+TEST(bls, pairing_check_many_pairs)
+{
+    // n pairs e(G1_1, G2_1), then n pairs e(G1_1, -G2_1), with the product 1. The pairs are
+    // computed in batches of 16: one full batch for n = 8, two batches without the product 1
+    // for n = 9. Then the last pair gets the G1 point at infinity and is skipped.
+    for (const size_t n : {size_t{8}, size_t{9}})
+    {
+        evmc::bytes input;
+        for (size_t i = 0; i < n; ++i)
+            input += G1_1 + G2_1;
+        for (size_t i = 0; i < n; ++i)
+            input += G1_1 + G2_m1;
+
+        uint8_t r[32];
+        EXPECT_TRUE(evmone::crypto::bls::pairing_check(r, input.data(), input.size()));
+        EXPECT_EQ(evmc::bytes_view(r, sizeof r), RESULT_ONE);
+
+        input.replace(input.size() - G1_inf.size() - G2_1.size(), G1_inf.size(), G1_inf);
+        EXPECT_TRUE(evmone::crypto::bls::pairing_check(r, input.data(), input.size()));
+        EXPECT_EQ(evmc::bytes_view(r, sizeof r), RESULT_ZERO);
+    }
+}

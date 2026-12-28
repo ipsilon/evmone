@@ -6,11 +6,13 @@
 add_executable(evmone-unittests)
 target_sources(
     evmone-unittests PRIVATE
+    address_test.cpp
     analysis_test.cpp
     baseline_analysis_test.cpp
     blockchaintest_loader_test.cpp
     blockchaintest_runner_test.cpp
     bytecode_test.cpp
+    bytes32_test.cpp
     create_address_test.cpp
     evm_fixture.cpp
     evm_fixture.hpp
@@ -93,6 +95,8 @@ target_sources(
     tooling_run_test.cpp
     tooling_t8n_test.cpp
     tracing_test.cpp
+    vm_context_test.cpp
+    vm_fixture.hpp
 )
 target_link_libraries(evmone-unittests PRIVATE evmone evmone::experimental evmone::precompiles evmone::state evmone::testutils blst::blst GTest::gtest GTest::gtest_main)
 target_include_directories(evmone-unittests PRIVATE ${evmone_private_include_dir})
@@ -113,9 +117,7 @@ gtest_discover_tests(
     ENVIRONMENT LLVM_PROFILE_FILE=${PROJECT_BINARY_DIR}/unittests-%p.profraw
 )
 
-# Provide the project version to selected source files.
+# Provide the project version to the version tests.
 set_source_files_properties(
-    evmone_test.cpp
-    main.cpp
-    PROPERTIES COMPILE_DEFINITIONS PROJECT_VERSION="${PROJECT_VERSION}"
+    evmone_test.cpp PROPERTIES COMPILE_DEFINITIONS PROJECT_VERSION="${PROJECT_VERSION}"
 )

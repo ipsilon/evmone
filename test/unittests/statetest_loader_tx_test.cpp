@@ -179,7 +179,7 @@ TEST(statetest_loader, tx_access_list)
     EXPECT_TRUE(tx.data.empty());
     EXPECT_EQ(tx.gas_limit, 0);
     EXPECT_EQ(tx.value, 0);
-    EXPECT_EQ(tx.sender, address{});  // TODO: use 0x0_address?
+    EXPECT_EQ(tx.sender, 0x00_address);
     EXPECT_FALSE(tx.to.has_value());
     EXPECT_EQ(tx.max_gas_price, 0);
     EXPECT_EQ(tx.max_priority_gas_price, 0);

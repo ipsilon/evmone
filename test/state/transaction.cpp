@@ -5,7 +5,6 @@
 #include "transaction.hpp"
 // TODO: The RLP encoder belongs in the state library, see the note in authorization.cpp.
 #include "../utils/rlp.hpp"
-#include "../utils/stdx/utility.hpp"
 #include "hash_utils.hpp"
 #include "rlp_decode.hpp"
 #include <evmone_precompiles/secp256k1.hpp>
@@ -45,8 +44,8 @@ namespace
         const auto t = from[0];
         from.remove_prefix(1);
 
-        if (t == stdx::to_underlying(Transaction::Type::legacy) ||
-            t > stdx::to_underlying(Transaction::Type::set_code)) [[unlikely]]
+        if (t == std::to_underlying(Transaction::Type::legacy) ||
+            t > std::to_underlying(Transaction::Type::set_code)) [[unlikely]]
             return false;
 
         to.type = static_cast<Transaction::Type>(t);
@@ -88,7 +87,7 @@ namespace
     }
     else
     {
-        address recipient;
+        Address recipient;
         if (!rlp::decode(body, recipient))  // Requires exactly 20 bytes.
             return false;
         to.to = recipient;
@@ -141,7 +140,7 @@ std::optional<Transaction> decode_transaction(bytes_view data) noexcept
     return tx;
 }
 
-std::optional<address> recover_sender(const Transaction& tx, bytes_view txbytes) noexcept
+std::optional<Address> recover_sender(const Transaction& tx, bytes_view txbytes) noexcept
 {
     // The signing preimage is the transaction's encoding without the trailing (v, r, s).
     const auto typed = tx.type != Transaction::Type::legacy;
@@ -166,10 +165,10 @@ std::optional<address> recover_sender(const Transaction& tx, bytes_view txbytes)
     // both bases are odd, so an even v means y_parity 1.
     const auto y_parity = typed ? tx.v != 0 : tx.v % 2 == 0;
 
-    const auto h = keccak256((typed ? bytes{stdx::to_underlying(tx.type)} : bytes{}) +
+    const auto h = keccak256((typed ? bytes{std::to_underlying(tx.type)} : bytes{}) +
                              rlp::internal::wrap_list(preimage));
-    const auto r_bytes = intx::be::store<bytes32>(tx.r);
-    const auto s_bytes = intx::be::store<bytes32>(tx.s);
+    const auto r_bytes = intx::be::store<Bytes32>(tx.r);
+    const auto s_bytes = intx::be::store<Bytes32>(tx.s);
     return crypto::secp256k1::ecrecover(
         h.bytes, r_bytes.bytes, s_bytes.bytes, y_parity, crypto::secp256k1::RecoveryMode::strict);
 }

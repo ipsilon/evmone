@@ -6,7 +6,7 @@
 #include "state_transition.hpp"
 #include <evmone/constants.hpp>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace intx;
 using namespace evmone::test;
 
@@ -64,7 +64,7 @@ constexpr Authorization AUTHORITY_DELEGATION_TO_SELFDESTRUCTING{
 
 TEST_F(state_transition, eip7702_set_code_transaction)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     pre[delegate] = {.code = bytecode{OP_STOP}};
@@ -79,9 +79,30 @@ TEST_F(state_transition, eip7702_set_code_transaction)
     expect.post[AUTHORITY].code = bytes{0xef, 0x01, 0x00} + hex(delegate);
 }
 
+TEST_F(state_transition, eip7702_set_code_transaction_authority_with_invalid_designation)
+{
+    // The authority's code starts with the delegation magic but is longer than the designation,
+    // so it is not delegated and the authorization is skipped.
+    rev = Revision::PRAGUE;
+
+    constexpr auto delegate = 0xde1e_address;
+    const auto authority_code = bytecode{"ef0100" + hex(0x0bad_address) + "00"};
+    pre[AUTHORITY] = {.code = authority_code};
+    pre[delegate] = {.code = bytecode{OP_STOP}};
+    tx.to = To;
+    tx.type = Transaction::Type::set_code;
+    tx.authorization_list = {AUTHORITY_DELEGATION};
+    pre[To] = {.code = ret(0)};
+
+    expect.post[To].exists = true;
+    expect.post[delegate].exists = true;
+    expect.post[AUTHORITY].nonce = 0;
+    expect.post[AUTHORITY].code = authority_code;
+}
+
 TEST_F(state_transition, eip7702_set_code_transaction_authority_is_sender)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     pre[delegate] = {.code = bytecode{OP_STOP}};
@@ -101,7 +122,7 @@ TEST_F(state_transition, eip7702_set_code_self_authorization_reaching_nonce_max)
 {
     // A self-authorization that bumps the sender nonce to MAX_NONCE (2^64-1) is valid: only a
     // tx nonce == MAX_NONCE is rejected by EIP-2681, not reaching it during execution.
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
 
@@ -121,7 +142,7 @@ TEST_F(state_transition, eip7702_set_code_self_authorization_reaching_nonce_max)
 
 TEST_F(state_transition, eip7702_set_code_transaction_authority_is_to)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     pre[delegate] = {.code = bytecode{OP_STOP}};
@@ -136,7 +157,7 @@ TEST_F(state_transition, eip7702_set_code_transaction_authority_is_to)
 
 TEST_F(state_transition, eip7702_set_code_transaction_invalid_y_parity)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     pre[AUTHORITY] = {.nonce = 1};
@@ -157,7 +178,7 @@ TEST_F(state_transition, eip7702_set_code_transaction_unrecoverable_signature)
 {
     // An authorization with no recoverable authority must be skipped, leaving no account behind:
     // https://github.com/ipsilon/evmone/issues/1483.
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     tx.to = To;
@@ -175,7 +196,7 @@ TEST_F(state_transition, eip7702_set_code_transaction_unrecoverable_signature)
 
 TEST_F(state_transition, eip7702_extcodesize)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto callee = 0xca11ee_address;
     constexpr auto delegate = 0xde1e_address;
@@ -191,7 +212,7 @@ TEST_F(state_transition, eip7702_extcodesize)
 
 TEST_F(state_transition, eip7702_extcodehash_delegation_to_empty)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto callee = 0xca11ee_address;
     constexpr auto delegate = 0xde1e_address;
@@ -207,7 +228,7 @@ TEST_F(state_transition, eip7702_extcodehash_delegation_to_empty)
 
 TEST_F(state_transition, eip7702_extcodecopy)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto callee = 0xca11ee_address;
     constexpr auto delegate = 0xde1e_address;
@@ -225,7 +246,7 @@ TEST_F(state_transition, eip7702_extcodecopy)
 
 TEST_F(state_transition, eip7702_call)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto callee = 0xca11ee_address;
     constexpr auto delegate = 0xde1e_address;
@@ -241,7 +262,7 @@ TEST_F(state_transition, eip7702_call)
 
 TEST_F(state_transition, eip7702_call_with_value)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto callee = 0xca11ee_address;
     constexpr auto delegate = 0xde1e_address;
@@ -259,7 +280,7 @@ TEST_F(state_transition, eip7702_call_with_value)
 
 TEST_F(state_transition, eip7702_call_warms_up_delegate)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto callee = 0xca11ee_address;
     constexpr auto delegate = 0xde1e_address;
@@ -280,7 +301,7 @@ TEST_F(state_transition, eip7702_call_warms_up_delegate)
 
 TEST_F(state_transition, eip7702_transaction_from_delegated_account)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     pre[Sender].code = bytes{0xef, 0x01, 0x00} + hex(delegate);
@@ -290,27 +311,43 @@ TEST_F(state_transition, eip7702_transaction_from_delegated_account)
     pre[To] = {.code = sstore(1, OP_CALLER)};
 
     expect.post[delegate].exists = true;
-    expect.post[To].storage[0x01_bytes32] = to_bytes32(Sender);
+    expect.post[To].storage[0x01_bytes32] = pad_to_bytes32(Sender);
 }
 
 TEST_F(state_transition, eip7702_transaction_to_delegated_account)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
-    pre[To].code = bytes{0xef, 0x01, 0x00} + hex(delegate);
+    pre[To] = {.code = bytes{0xef, 0x01, 0x00} + hex(delegate)};
+    pre[delegate] = {.code = sstore(1, OP_CALLER)};
+    tx.to = To;
 
+    // The delegate's code runs in the context of To.
+    expect.post[delegate].exists = true;
+    expect.post[To].storage[0x01_bytes32] = pad_to_bytes32(Sender);
+}
+
+TEST_F(state_transition, eip7702_transaction_to_invalid_designation)
+{
+    // The code starts with the delegation magic but is longer than the designation,
+    // so it is not delegated and executes the 0xEF instruction.
+    rev = Revision::PRAGUE;
+
+    constexpr auto delegate = 0xde1e_address;
+    pre[To] = {.code = bytecode{"ef0100" + hex(delegate) + "00"}};
     pre[delegate] = {.code = sstore(1, 1)};
     tx.to = To;
-    pre[To] = {.code = sstore(1, OP_CALLER)};
 
+    expect.status = EVMC_UNDEFINED_INSTRUCTION;
+    expect.gas_used = tx.gas_limit;
+    expect.post[To].exists = true;
     expect.post[delegate].exists = true;
-    expect.post[To].storage[0x01_bytes32] = to_bytes32(Sender);
 }
 
 TEST_F(state_transition, eip7702_transaction_to_delegation_to_precompile)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto ecadd_precompile = 0x06_address;  // reverts on invalid input
     pre[To].code = bytes{0xef, 0x01, 0x00} + hex(ecadd_precompile);
@@ -324,7 +361,7 @@ TEST_F(state_transition, eip7702_transaction_to_delegation_to_precompile)
 
 TEST_F(state_transition, eip7702_transaction_to_delegation_to_empty)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     pre[To].code = bytes{0xef, 0x01, 0x00} + hex(delegate);
@@ -338,7 +375,7 @@ TEST_F(state_transition, eip7702_transaction_to_delegation_to_empty)
 
 TEST_F(state_transition, eip7702_delegated_mode_propagation_call)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
 
     constexpr auto delegate = 0xde1e_address;
     constexpr auto identity_precompile = 0x04_address;
@@ -354,9 +391,9 @@ TEST_F(state_transition, eip7702_delegated_mode_propagation_call)
 
 TEST_F(state_transition, eip7702_selfdestruct)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
     constexpr auto callee = 0xca11ee_address;
-    constexpr bytes32 salt{0xff};
+    constexpr auto salt = 0xff_bytes32;
 
     const auto deploy_code = bytecode{selfdestruct(0x00_address)};
     const auto initcode =
@@ -371,16 +408,16 @@ TEST_F(state_transition, eip7702_selfdestruct)
     tx.to = To;
 
     expect.post[deployed_address].code = deploy_code;
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(deployed_address);
+    expect.post[To].storage[0x00_bytes32] = pad_to_bytes32(deployed_address);
     expect.post[To].storage[0x01_bytes32] = 0x01_bytes32;
     expect.post[callee].code = bytes{0xef, 0x01, 0x00} + hex(deployed_address);
 }
 
 TEST_F(state_transition, eip7702_set_code_transaction_with_selfdestruct)
 {
-    rev = EVMC_PRAGUE;
+    rev = Revision::PRAGUE;
     const auto callee = AUTHORITY;  // The delegation is installed on the called account.
-    constexpr bytes32 salt{0xff};
+    constexpr auto salt = 0xff_bytes32;
 
     const auto deploy_code = bytecode{selfdestruct(0x00_address)};
     const auto initcode =
@@ -397,7 +434,7 @@ TEST_F(state_transition, eip7702_set_code_transaction_with_selfdestruct)
     tx.authorization_list = {AUTHORITY_DELEGATION_TO_SELFDESTRUCTING};
 
     expect.post[deployed_address].code = deploy_code;
-    expect.post[To].storage[0x00_bytes32] = to_bytes32(deployed_address);
+    expect.post[To].storage[0x00_bytes32] = pad_to_bytes32(deployed_address);
     expect.post[To].storage[0x01_bytes32] = 0x01_bytes32;
     expect.post[callee].code = bytes{0xef, 0x01, 0x00} + hex(deployed_address);
 }

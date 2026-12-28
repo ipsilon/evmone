@@ -7,6 +7,7 @@
 #include "execution_state.hpp"
 #include "instructions.hpp"
 #include "vm.hpp"
+#include "vm_context.hpp"
 #include <memory>
 
 #ifdef NDEBUG
@@ -16,7 +17,7 @@
 #endif
 
 #ifdef __GNUC__
-#define ASM_COMMENT(COMMENT) asm("# " #COMMENT)  // NOLINT(hicpp-no-assembler)
+#define ASM_COMMENT(COMMENT) asm("# " #COMMENT)  // NOLINT(portability-no-assembler)
 #else
 #define ASM_COMMENT(COMMENT)
 #endif
@@ -44,11 +45,12 @@ template <Opcode Op>
 inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t& gas_left,
     const uint256* stack_top, const uint256* stack_bottom) noexcept
 {
-    static_assert(
-        !instr::has_const_gas_cost(Op) || instr::gas_costs[EVMC_FRONTIER][Op] != instr::undefined,
+    static_assert(!instr::has_const_gas_cost(Op) ||
+                      instr::gas_costs[Revision::FRONTIER][Op] != instr::undefined,
         "undefined instructions must not be handled by check_requirements()");
 
-    auto gas_cost = instr::gas_costs[EVMC_FRONTIER][Op];  // Init assuming const cost.
+    // NOLINTNEXTLINE(misc-const-correctness): assigned in if constexpr (llvm/llvm-project#58778).
+    auto gas_cost = int64_t{instr::gas_costs[Revision::FRONTIER][Op]};  // Init assuming const cost.
     if constexpr (!instr::has_const_gas_cost(Op))
     {
         gas_cost = cost_table[Op];  // If not, load the cost from the current revision cost table.
@@ -56,7 +58,7 @@ inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t&
         // Negative cost marks an undefined instruction.
         // This check must be the first to produce the correct error code.
         // By definition not possible if defined since the first revision.
-        if constexpr (instr::traits[Op].since != EVMC_FRONTIER)
+        if constexpr (instr::traits[Op].since != Revision::FRONTIER)
         {
             if (INTX_UNLIKELY(gas_cost < 0))
                 return EVMC_UNDEFINED_INSTRUCTION;
@@ -69,7 +71,7 @@ inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t&
     {
         static_assert(instr::traits[Op].stack_height_change == 1,
             "unexpected instruction with multiple results");
-        if (INTX_UNLIKELY(stack_top == stack_bottom + StackSpace::limit))
+        if (INTX_UNLIKELY(stack_top == stack_bottom + STACK_LIMIT))
             return EVMC_STACK_OVERFLOW;
     }
     if constexpr (instr::traits[Op].stack_height_required > 0)
@@ -80,7 +82,7 @@ inline evmc_status_code check_requirements(const CostTable& cost_table, int64_t&
             return EVMC_STACK_UNDERFLOW;
     }
 
-    if constexpr (!instr::has_const_gas_cost(Op) || instr::gas_costs[EVMC_FRONTIER][Op] > 0)
+    if constexpr (!instr::has_const_gas_cost(Op) || instr::gas_costs[Revision::FRONTIER][Op] > 0)
     {
         if (INTX_UNLIKELY((gas_left -= gas_cost) < 0))
             return EVMC_OUT_OF_GAS;
@@ -99,18 +101,19 @@ struct Position
 
 /// Helpers for invoking instruction implementations of different signatures.
 /// @{
-[[release_inline]] inline code_iterator invoke(void (*instr_fn)(StackTop) noexcept, Position pos,
-    int64_t& /*gas*/, ExecutionState& /*state*/) noexcept
+template <void (*InstrFn)(StackTop) noexcept>
+[[release_inline]] inline code_iterator invoke(
+    Position pos, int64_t& /*gas*/, ExecutionState& /*state*/) noexcept
 {
-    instr_fn(pos.stack_end);
+    InstrFn(pos.stack_end);
     return pos.code_it + 1;
 }
 
+template <Result (*InstrFn)(StackTop, int64_t, ExecutionState&) noexcept>
 [[release_inline]] inline code_iterator invoke(
-    Result (*instr_fn)(StackTop, int64_t, ExecutionState&) noexcept, Position pos, int64_t& gas,
-    ExecutionState& state) noexcept
+    Position pos, int64_t& gas, ExecutionState& state) noexcept
 {
-    const auto o = instr_fn(pos.stack_end, gas, state);
+    const auto o = InstrFn(pos.stack_end, gas, state);
     gas = o.gas_left;
     if (o.status != EVMC_SUCCESS)
     {
@@ -120,25 +123,26 @@ struct Position
     return pos.code_it + 1;
 }
 
-[[release_inline]] inline code_iterator invoke(void (*instr_fn)(StackTop, ExecutionState&) noexcept,
+template <void (*InstrFn)(StackTop, ExecutionState&) noexcept>
+[[release_inline]] inline code_iterator invoke(
     Position pos, int64_t& /*gas*/, ExecutionState& state) noexcept
 {
-    instr_fn(pos.stack_end, state);
+    InstrFn(pos.stack_end, state);
     return pos.code_it + 1;
 }
 
+template <code_iterator (*InstrFn)(StackTop, ExecutionState&, code_iterator) noexcept>
 [[release_inline]] inline code_iterator invoke(
-    code_iterator (*instr_fn)(StackTop, ExecutionState&, code_iterator) noexcept, Position pos,
-    int64_t& /*gas*/, ExecutionState& state) noexcept
+    Position pos, int64_t& /*gas*/, ExecutionState& state) noexcept
 {
-    return instr_fn(pos.stack_end, state, pos.code_it);
+    return InstrFn(pos.stack_end, state, pos.code_it);
 }
 
+template <TermResult (*InstrFn)(StackTop, int64_t, ExecutionState&) noexcept>
 [[release_inline]] inline code_iterator invoke(
-    TermResult (*instr_fn)(StackTop, int64_t, ExecutionState&) noexcept, Position pos, int64_t& gas,
-    ExecutionState& state) noexcept
+    Position pos, int64_t& gas, ExecutionState& state) noexcept
 {
-    const auto result = instr_fn(pos.stack_end, gas, state);
+    const auto result = InstrFn(pos.stack_end, gas, state);
     gas = result.gas_left;
     state.status = result.status;
     return nullptr;
@@ -155,7 +159,7 @@ template <Opcode Op>
         state.status = status;
         return {nullptr, pos.stack_end};
     }
-    const auto new_pos = invoke(instr::core::impl<Op>, pos, gas, state);
+    const auto new_pos = invoke<instr::core::impl<Op>>(pos, gas, state);
     const auto new_stack_top = pos.stack_end + instr::traits[Op].stack_height_change;
     return {new_pos, new_stack_top};
 }
@@ -165,7 +169,7 @@ template <bool TracingEnabled>
 int64_t dispatch(const CostTable& cost_table, ExecutionState& state, int64_t gas,
     const uint8_t* code, Tracer* tracer = nullptr) noexcept
 {
-    const auto stack_bottom = state.stack_space.bottom();
+    const auto stack_bottom = state.stack_bottom;
 
     // Code iterator and stack top pointer for interpreter loop.
     Position position{code, stack_bottom};
@@ -176,7 +180,7 @@ int64_t dispatch(const CostTable& cost_table, ExecutionState& state, int64_t gas
         {
             const auto offset = static_cast<uint32_t>(position.code_it - code);
             const auto stack_height = static_cast<int>(position.stack_end - stack_bottom);
-            if (offset < state.original_code.size())  // Skip STOP from code padding.
+            if (offset < state.code.size())  // Skip STOP from code padding.
             {
                 tracer->notify_instruction_start(
                     offset, position.stack_end - 1, stack_height, gas, state);
@@ -230,7 +234,7 @@ int64_t dispatch_cgoto(
     };
     static_assert(std::size(cgoto_table) == 256);
 
-    const auto stack_bottom = state.stack_space.bottom();
+    const auto stack_bottom = state.stack_bottom;
 
     // Code iterator and stack top pointer for interpreter loop.
     Position position{code, stack_bottom};
@@ -262,17 +266,18 @@ TARGET_OP_UNDEFINED:
 #endif
 }  // namespace
 
-evmc_result execute(VM& vm, const evmc_host_interface& host, evmc_host_context* ctx,
-    evmc_revision rev, const evmc_message& msg, const CodeAnalysis& analysis) noexcept
+evmc_result execute(VM& vm, VMContext& vm_ctx, const evmc_host_interface& host,
+    evmc_host_context* ctx, Revision rev, const evmc_message& msg,
+    const CodeAnalysis& analysis) noexcept
 {
     const auto code = analysis.code();
     const auto code_begin = code.data();
     auto gas = msg.gas;
 
-    auto& state = vm.get_execution_state(static_cast<size_t>(msg.depth));
-    state.reset(msg, rev, host, ctx, code);
+    const auto space = vm_ctx.enter_call_frame(msg);
+    ExecutionState state{space, msg, rev, host, ctx, code};
 
-    state.analysis.baseline = &analysis;  // Assign code analysis for instruction implementations.
+    state.jumpdest_bitset = analysis.jumpdest_bitset();
 
     const auto& cost_table = get_baseline_cost_table(state.rev);
 
@@ -300,13 +305,14 @@ evmc_result execute(VM& vm, const evmc_host_interface& host, evmc_host_context* 
     return result;
 }
 
-evmc_result execute(evmc_vm* c_vm, const evmc_host_interface* host, evmc_host_context* ctx,
-    evmc_revision rev, const evmc_message* msg, const uint8_t* code, size_t code_size) noexcept
+evmc_result execute(evmc_vm* c_vm, VMContext& vm_ctx, const evmc_host_interface* host,
+    evmc_host_context* ctx, Revision rev, const evmc_message* msg, const uint8_t* code,
+    size_t code_size) noexcept
 {
     auto vm = static_cast<VM*>(c_vm);
     const bytes_view container{code, code_size};
 
     const auto code_analysis = analyze(container);
-    return execute(*vm, *host, ctx, rev, *msg, code_analysis);
+    return execute(*vm, vm_ctx, *host, ctx, rev, *msg, code_analysis);
 }
 }  // namespace evmone::baseline

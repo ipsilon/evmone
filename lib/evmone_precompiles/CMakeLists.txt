@@ -6,8 +6,9 @@ include(blst)
 
 add_library(evmone_precompiles STATIC)
 add_library(evmone::precompiles ALIAS evmone_precompiles)
-target_link_libraries(evmone_precompiles PUBLIC evmc::evmc_cpp intx::intx PRIVATE blst::blst)
-target_include_directories(evmone_precompiles INTERFACE ..)
+target_link_libraries(evmone_precompiles PUBLIC intx::intx PRIVATE blst::blst)
+target_compile_features(evmone_precompiles PUBLIC cxx_std_23)
+target_include_directories(evmone_precompiles PUBLIC $<BUILD_INTERFACE:${include_dir}> INTERFACE ..)
 target_sources(
     evmone_precompiles PRIVATE
     blake2b.hpp
@@ -18,9 +19,10 @@ target_sources(
     bn254.cpp
     ecc.hpp
     hash_types.h
+    int_bytes.hpp
     keccak.h
     keccak.hpp
-    keccak.c
+    keccak.cpp
     pairing/bn254/fields.hpp
     pairing/bn254/pairing.cpp
     pairing/bn254/utils.hpp
@@ -29,7 +31,6 @@ target_sources(
     modexp.hpp
     modexp.cpp
     mulmod.hpp
-    mulmod.cpp
     ripemd160.hpp
     ripemd160.cpp
     secp256k1.hpp
@@ -38,6 +39,7 @@ target_sources(
     secp256r1.cpp
     sha256.hpp
     sha256.cpp
+    unroll.hpp
     kzg.hpp
     kzg.cpp
     kzg_precomputed_lines.hpp
@@ -45,7 +47,18 @@ target_sources(
 )
 
 # Enable optimizations in the cryptography code also in Debug builds, otherwise it is very slow.
+# The linker may take a template instance from another library, built without them, instead:
+# keep the cryptography templates behind the non-template functions of this library.
 target_compile_options(
     evmone_precompiles PRIVATE
     $<$<AND:$<CONFIG:Debug>,$<CXX_COMPILER_ID:GNU,Clang,AppleClang>>:-O1>
+)
+
+# GCC 15 clones ModArith::mul for the constant Fp arithmetic and does not inline the clone.
+# Whether the hot Fq2 multiplication calls it depends on the size of the whole file, so
+# unrelated changes move the pairing performance by up to 4% (#1836). Do not clone.
+# TODO: Revisit this, and raising inline-unit-growth, once the pairing code is stable.
+set_source_files_properties(
+    pairing/bn254/pairing.cpp PROPERTIES
+    COMPILE_OPTIONS $<$<CXX_COMPILER_ID:GNU>:-fno-ipa-cp-clone>
 )

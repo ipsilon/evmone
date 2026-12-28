@@ -6,15 +6,12 @@
 #include <evmc/evmc.h>
 #include <evmc/helpers.h>
 #include <evmc/hex.hpp>
+#include <evmone/common.hpp>
 
 #include <functional>
-#include <initializer_list>
 #include <ostream>
 #include <string_view>
 #include <utility>
-
-static_assert(EVMC_LATEST_STABLE_REVISION <= EVMC_MAX_REVISION,
-              "latest stable revision ill-defined");
 
 /// EVMC C++ API - wrappers and bindings for C++
 /// @ingroup cpp
@@ -23,7 +20,8 @@ namespace evmc
 /// The big-endian 160-bit hash suitable for keeping an Ethereum address.
 ///
 /// This type wraps C ::evmc_address to make sure objects of this type are always initialized.
-struct address : evmc_address
+/// It is aligned as evmone::Address, so evmone::to_address() can refer to it.
+struct alignas(evmone::Address) address : evmc_address
 {
     /// Default and converting constructor.
     ///
@@ -67,7 +65,8 @@ struct address : evmc_address
 /// The fixed size array of 32 bytes for storing 256-bit EVM values.
 ///
 /// This type wraps C ::evmc_bytes32 to make sure objects of this type are always initialized.
-struct bytes32 : evmc_bytes32
+/// It is aligned as evmone::Bytes32, so evmone::to_bytes32() can refer to it.
+struct alignas(evmone::Bytes32) bytes32 : evmc_bytes32
 {
     /// Default and converting constructor.
     ///
@@ -311,23 +310,11 @@ inline const char* to_string(evmc_status_code status_code) noexcept
     return evmc_status_code_to_string(status_code);
 }
 
-/// @copydoc evmc_revision_to_string
-inline const char* to_string(evmc_revision rev) noexcept
-{
-    return evmc_revision_to_string(rev);
-}
-
-
-/// Alias for evmc_make_result().
-constexpr auto make_result = evmc_make_result;
 
 /// @copydoc evmc_state_gas
 using StateGas = evmc_state_gas;
 
 /// @copydoc evmc_result
-///
-/// This is a RAII wrapper for evmc_result and objects of this type
-/// automatically release attached resources.
 class Result : private evmc_result
 {
 public:
@@ -338,10 +325,7 @@ public:
     using evmc_result::state_gas;
     using evmc_result::status_code;
 
-    /// Creates the result from the provided arguments.
-    ///
-    /// The provided output is copied to memory allocated with malloc()
-    /// and the evmc_result::release function is set to one invoking free().
+    /// Creates the result from the provided arguments. The output is not copied.
     ///
     /// @param _status_code  The status code.
     /// @param _gas_left     The amount of gas left.
@@ -355,10 +339,8 @@ public:
                     const uint8_t* _output_data,
                     size_t _output_size,
                     StateGas _state_gas = {}) noexcept
-      : evmc_result{make_result(_status_code, _gas_left, _gas_refund, _output_data, _output_size)}
-    {
-        state_gas = _state_gas;
-    }
+      : evmc_result{_status_code, _gas_left, _gas_refund, _state_gas, _output_data, _output_size}
+    {}
 
     /// Creates the result without output.
     ///
@@ -370,10 +352,8 @@ public:
                     int64_t _gas_left = 0,
                     int64_t _gas_refund = 0,
                     StateGas _state_gas = {}) noexcept
-      : evmc_result{make_result(_status_code, _gas_left, _gas_refund, nullptr, 0)}
-    {
-        state_gas = _state_gas;
-    }
+      : evmc_result{_status_code, _gas_left, _gas_refund, _state_gas, nullptr, 0}
+    {}
 
     /// Creates the result without output and without gas left.
     ///
@@ -384,57 +364,13 @@ public:
     {}
 
     /// Converting constructor from raw evmc_result.
-    ///
-    /// This object takes ownership of the resources of @p res.
     explicit Result(const evmc_result& res) noexcept : evmc_result{res} {}
-
-    /// Destructor responsible for automatically releasing attached resources.
-    ~Result() noexcept
-    {
-        if (release != nullptr)
-            release(this);
-    }
-
-    /// Move constructor.
-    Result(Result&& other) noexcept : evmc_result{other}
-    {
-        other.release = nullptr;  // Disable releasing of the rvalue object.
-    }
-
-    /// Move assignment operator.
-    ///
-    /// The self-assignment MUST never happen.
-    ///
-    /// @param other The other result object.
-    /// @return      The reference to the left-hand side object.
-    Result& operator=(Result&& other) noexcept
-    {
-        this->~Result();                           // Release this object.
-        static_cast<evmc_result&>(*this) = other;  // Copy data.
-        other.release = nullptr;                   // Disable releasing of the rvalue object.
-        return *this;
-    }
 
     /// Access the result object as a referenced to ::evmc_result.
     evmc_result& raw() noexcept { return *this; }
 
     /// Access the result object as a const referenced to ::evmc_result.
     const evmc_result& raw() const noexcept { return *this; }
-
-    /// Releases the ownership and returns the raw copy of evmc_result.
-    ///
-    /// This method drops the ownership of the result
-    /// (result's resources are not going to be released when this object is destructed).
-    /// It is the caller's responsibility having the returned copy of the result to release it.
-    /// This object MUST NOT be used after this method is invoked.
-    ///
-    /// @return  The copy of this object converted to raw evmc_result.
-    evmc_result release_raw() noexcept
-    {
-        const auto out = evmc_result{*this};  // Copy data.
-        this->release = nullptr;              // Disable releasing of this object.
-        return out;
-    }
 };
 
 
@@ -656,105 +592,6 @@ public:
 };
 
 
-/// @copybrief evmc_vm
-///
-/// This is a RAII wrapper for evmc_vm, and object of this type
-/// automatically destroys the VM instance.
-class VM
-{
-public:
-    VM() noexcept = default;
-
-    /// Converting constructor from evmc_vm.
-    explicit VM(evmc_vm* vm) noexcept : m_instance{vm} {}
-
-    /// Destructor responsible for automatically destroying the VM instance.
-    ~VM() noexcept
-    {
-        if (m_instance != nullptr)
-            m_instance->destroy(m_instance);
-    }
-
-    VM(const VM&) = delete;
-    VM& operator=(const VM&) = delete;
-
-    /// Move constructor.
-    VM(VM&& other) noexcept : m_instance{other.m_instance} { other.m_instance = nullptr; }
-
-    /// Move assignment operator.
-    VM& operator=(VM&& other) noexcept
-    {
-        this->~VM();
-        m_instance = other.m_instance;
-        other.m_instance = nullptr;
-        return *this;
-    }
-
-    /// The constructor that captures a VM instance and configures the instance
-    /// with the provided list of options.
-    inline VM(evmc_vm* vm,
-              std::initializer_list<std::pair<const char*, const char*>> options) noexcept;
-
-    /// Checks if contains a valid pointer to the VM instance.
-    explicit operator bool() const noexcept { return m_instance != nullptr; }
-
-    /// Checks whenever the VM instance is ABI compatible with the current EVMC API.
-    bool is_abi_compatible() const noexcept { return m_instance->abi_version == EVMC_ABI_VERSION; }
-
-    /// @copydoc evmc_vm::name
-    char const* name() const noexcept { return m_instance->name; }
-
-    /// @copydoc evmc_vm::version
-    char const* version() const noexcept { return m_instance->version; }
-
-    /// @copydoc evmc_set_option()
-    evmc_set_option_result set_option(const char name[], const char value[]) noexcept
-    {
-        return evmc_set_option(m_instance, name, value);
-    }
-
-    /// @copydoc evmc_execute()
-    Result execute(const evmc_host_interface& host,
-                   evmc_host_context* ctx,
-                   evmc_revision rev,
-                   const evmc_message& msg,
-                   const uint8_t* code,
-                   size_t code_size) noexcept
-    {
-        return Result{m_instance->execute(m_instance, &host, ctx, rev, &msg, code, code_size)};
-    }
-
-    /// Convenient variant of the VM::execute() that takes reference to evmc::Host class.
-    Result execute(Host& host,
-                   evmc_revision rev,
-                   const evmc_message& msg,
-                   const uint8_t* code,
-                   size_t code_size) noexcept
-    {
-        return execute(Host::get_interface(), host.to_context(), rev, msg, code, code_size);
-    }
-
-    /// Returns the pointer to C EVMC struct representing the VM.
-    ///
-    /// Gives access to the C EVMC VM struct to allow advanced interaction with the VM not supported
-    /// by the C++ interface. Use as the last resort.
-    /// This object still owns the VM after returning the pointer. The returned pointer MAY be null.
-    evmc_vm* get_raw_pointer() const noexcept { return m_instance; }
-
-private:
-    evmc_vm* m_instance = nullptr;
-};
-
-inline VM::VM(evmc_vm* vm,
-              std::initializer_list<std::pair<const char*, const char*>> options) noexcept
-  : m_instance{vm}
-{
-    // This constructor is implemented outside of the class definition to workaround a doxygen bug.
-    for (const auto& option : options)
-        set_option(option.first, option.second);
-}
-
-
 namespace internal
 {
 inline bool account_exists(evmc_host_context* h, const evmc_address* addr) noexcept
@@ -815,7 +652,7 @@ inline bool selfdestruct(evmc_host_context* h,
 
 inline evmc_result call(evmc_host_context* h, const evmc_message* msg) noexcept
 {
-    return Host::from_context(h)->call(*msg).release_raw();
+    return Host::from_context(h)->call(*msg).raw();
 }
 
 inline evmc_tx_context get_tx_context(evmc_host_context* h) noexcept
@@ -902,15 +739,6 @@ inline std::ostream& operator<<(std::ostream& os, evmc_status_code status_code)
     return os << evmc::to_string(status_code);
 }
 
-/// "Stream out" operator implementation for ::evmc_revision.
-///
-/// @note This is defined in global namespace to match ::evmc_revision definition and allow
-///       convenient operator overloading usage.
-inline std::ostream& operator<<(std::ostream& os, evmc_revision rev)
-{
-    return os << evmc::to_string(rev);
-}
-
 namespace std
 {
 /// Hash operator template specialization for evmc::address. Needed for unordered containers.
@@ -945,3 +773,52 @@ struct hash<evmc::bytes32>
     }
 };
 }  // namespace std
+
+namespace evmone
+{
+static_assert(sizeof(evmc_address) == sizeof(Address));
+static_assert(alignof(evmc_message) >= alignof(Address));
+static_assert(offsetof(evmc_message, recipient) % alignof(Address) == 0);
+static_assert(offsetof(evmc_message, sender) % alignof(Address) == 0);
+static_assert(offsetof(evmc_message, code_address) % alignof(Address) == 0);
+
+/// Returns the EVMC address as Address, without a copy.
+///
+/// The EVMC address must be aligned as Address: an evmc::address or an address of evmc_message.
+/// The result refers to it.
+// TODO: There is no Address object there, but compilers allow the access for a struct of bytes.
+//   Remove once the Host gets Address or before Address stops using the EVMC byte layout.
+inline const Address& to_address(const evmc_address& addr) noexcept
+{
+    assert(reinterpret_cast<uintptr_t>(&addr) % alignof(Address) == 0);
+    return *reinterpret_cast<const Address*>(&addr);
+}
+
+const Address& to_address(const evmc_address&&) = delete;
+
+/// Converts the Address to the EVMC address.
+constexpr evmc::address to_evmc_address(const Address& addr) noexcept
+{
+    return std::bit_cast<evmc::address>(addr);
+}
+
+static_assert(sizeof(evmc_bytes32) == sizeof(Bytes32));
+
+/// Returns the EVMC bytes32 as Bytes32, without a copy.
+///
+/// The EVMC bytes32 must be aligned as Bytes32: an evmc::bytes32. The result refers to it.
+// TODO: There is no Bytes32 object there, as for to_address().
+inline const Bytes32& to_bytes32(const evmc_bytes32& b) noexcept
+{
+    assert(reinterpret_cast<uintptr_t>(&b) % alignof(Bytes32) == 0);
+    return *reinterpret_cast<const Bytes32*>(&b);
+}
+
+const Bytes32& to_bytes32(const evmc_bytes32&&) = delete;
+
+/// Converts the Bytes32 to the EVMC bytes32.
+constexpr evmc::bytes32 to_evmc_bytes32(const Bytes32& b) noexcept
+{
+    return std::bit_cast<evmc::bytes32>(b);
+}
+}  // namespace evmone

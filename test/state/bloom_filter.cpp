@@ -13,7 +13,7 @@ namespace
 /// Adds an entry to the bloom filter.
 /// based on
 /// https://ethereum.github.io/execution-specs/autoapi/ethereum/shanghai/bloom/index.html#add-to-bloom
-inline void add_to(BloomFilter& bf, bytes_view entry)
+inline void add_to(BloomFilter& bf, std::span<const uint8_t> entry)
 {
     const auto hash = keccak256(entry);
 
@@ -35,9 +35,9 @@ BloomFilter compute_bloom_filter(std::span<const Log> logs) noexcept
     BloomFilter res;
     for (const auto& log : logs)
     {
-        add_to(res, log.addr);
+        add_to(res, log.addr.bytes);
         for (const auto& topic : log.topics)
-            add_to(res, topic);
+            add_to(res, topic.bytes);
     }
 
     return res;
@@ -51,14 +51,6 @@ BloomFilter compute_bloom_filter(std::span<const TransactionReceipt> receipts) n
         std::transform(
             res.bytes, std::end(res.bytes), r.logs_bloom_filter.bytes, res.bytes, std::bit_or<>());
 
-    return res;
-}
-
-BloomFilter bloom_filter_from_bytes(bytes_view data) noexcept
-{
-    assert(data.size() == 256);
-    BloomFilter res;
-    std::ranges::copy(data, res.bytes);
     return res;
 }
 

@@ -7,7 +7,6 @@
 #include "instructions.hpp"
 #include "instructions_opcodes.hpp"
 #include <evmc/evmc.hpp>
-#include <evmc/utils.h>
 #include <intx/intx.hpp>
 #include <array>
 #include <cstdint>
@@ -16,6 +15,7 @@
 namespace evmone::advanced
 {
 struct Instruction;
+struct AdvancedCodeAnalysis;
 
 /// Compressed information about instruction basic block.
 struct BlockInfo
@@ -32,32 +32,40 @@ struct BlockInfo
 static_assert(sizeof(BlockInfo) == 8);
 
 
-/// The execution state specialized for the Advanced interpreter.
-struct AdvancedExecutionState : ExecutionState
+/// The execution state of the Advanced interpreter: the execution state shared with Baseline and
+/// the fields only Advanced uses.
+struct AdvancedExecutionState
 {
-    int64_t gas_left = 0;
+    ExecutionState& base;
+
+    int64_t gas_left;
+
+    /// The stack bottom, in the base state's stack space.
+    const uint256* stack_bottom;
 
     /// Pointer to the stack top.
-    StackTop stack = stack_space.bottom();
+    StackTop stack;
 
     /// The gas cost of the current block.
     ///
     /// This is only needed to correctly calculate the "current gas left" value.
     uint32_t current_block_cost = 0;
 
-    AdvancedExecutionState() noexcept = default;
+    /// The code analysis for the instructions to use.
+    const AdvancedCodeAnalysis& analysis;
 
-    AdvancedExecutionState(const evmc_message& message, evmc_revision revision,
-        const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
-        bytes_view _code) noexcept
-      : ExecutionState{message, revision, host_interface, host_ctx, _code}, gas_left{message.gas}
+    /// Starts the execution with @p base_state.
+    AdvancedExecutionState(
+        ExecutionState& base_state, const AdvancedCodeAnalysis& code_analysis) noexcept
+      : base{base_state},
+        gas_left{base_state.msg->gas},
+        stack_bottom{base_state.stack_bottom},
+        stack{base_state.stack_bottom},
+        analysis{code_analysis}
     {}
 
     /// Computes the current EVM stack height.
-    [[nodiscard]] int stack_size() noexcept
-    {
-        return static_cast<int>(stack.end() - stack_space.bottom());
-    }
+    [[nodiscard]] int stack_size() noexcept { return static_cast<int>(stack.end() - stack_bottom); }
 
     /// Adjust the EVM stack height by given change.
     void adjust_stack_size(int change) noexcept { stack = stack.end() + change; }
@@ -65,20 +73,8 @@ struct AdvancedExecutionState : ExecutionState
     /// Terminates the execution with the given status code.
     const Instruction* exit(evmc_status_code status_code) noexcept
     {
-        status = status_code;
+        base.status = status_code;
         return nullptr;
-    }
-
-    /// Resets the contents of the execution_state so that it could be reused.
-    void reset(const evmc_message& message, evmc_revision revision,
-        const evmc_host_interface& host_interface, evmc_host_context* host_ctx,
-        bytes_view _code) noexcept
-    {
-        ExecutionState::reset(message, revision, host_interface, host_ctx, _code);
-        gas_left = message.gas;
-        stack = stack_space.bottom();
-        analysis.advanced = nullptr;  // For consistency with previous behavior.
-        current_block_cost = 0;
     }
 };
 
@@ -155,8 +151,8 @@ inline int find_jumpdest(const AdvancedCodeAnalysis& analysis, int offset) noexc
                -1;
 }
 
-EVMC_EXPORT AdvancedCodeAnalysis analyze(evmc_revision rev, bytes_view code) noexcept;
+EVMONE_EXPORT AdvancedCodeAnalysis analyze(Revision rev, bytes_view code) noexcept;
 
-EVMC_EXPORT const OpTable& get_op_table(evmc_revision rev) noexcept;
+EVMONE_EXPORT const OpTable& get_op_table(Revision rev) noexcept;
 
 }  // namespace evmone::advanced

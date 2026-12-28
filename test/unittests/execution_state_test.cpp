@@ -2,133 +2,16 @@
 // Copyright 2020 The evmone Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-#include <evmone/advanced_analysis.hpp>
 #include <evmone/execution_state.hpp>
 #include <gtest/gtest.h>
-#include <type_traits>
-
-static_assert(std::is_default_constructible_v<evmone::ExecutionState>);
-static_assert(std::is_move_constructible_v<evmone::ExecutionState>);
-static_assert(!std::is_copy_constructible_v<evmone::ExecutionState>);
-static_assert(std::is_move_assignable_v<evmone::ExecutionState>);
-static_assert(!std::is_copy_assignable_v<evmone::ExecutionState>);
-
-static_assert(std::is_default_constructible_v<evmone::advanced::AdvancedExecutionState>);
-static_assert(std::is_move_constructible_v<evmone::advanced::AdvancedExecutionState>);
-static_assert(!std::is_copy_constructible_v<evmone::advanced::AdvancedExecutionState>);
-static_assert(std::is_move_assignable_v<evmone::advanced::AdvancedExecutionState>);
-static_assert(!std::is_copy_assignable_v<evmone::advanced::AdvancedExecutionState>);
-
-TEST(execution_state, construct)
-{
-    evmc_message msg{};
-    msg.gas = -1;
-    const evmc_host_interface host_interface{};
-    const uint8_t code[]{0x0f};
-    const evmone::ExecutionState st{
-        msg, EVMC_MAX_REVISION, host_interface, nullptr, {code, std::size(code)}};
-
-    EXPECT_EQ(st.memory.size(), 0);
-    EXPECT_EQ(st.msg, &msg);
-    EXPECT_EQ(st.rev, EVMC_MAX_REVISION);
-    EXPECT_EQ(st.return_data.size(), 0);
-    EXPECT_EQ(st.status, EVMC_SUCCESS);
-    EXPECT_EQ(st.output_offset, 0);
-    EXPECT_EQ(st.output_size, 0);
-}
-
-TEST(execution_state, default_construct)
-{
-    const evmone::ExecutionState st;
-
-    EXPECT_EQ(st.memory.size(), 0);
-    EXPECT_EQ(st.msg, nullptr);
-    EXPECT_EQ(st.rev, EVMC_FRONTIER);
-    EXPECT_EQ(st.return_data.size(), 0);
-    EXPECT_EQ(st.status, EVMC_SUCCESS);
-    EXPECT_EQ(st.output_offset, 0);
-    EXPECT_EQ(st.output_size, 0);
-}
-
-TEST(execution_state, default_construct_advanced)
-{
-    evmone::advanced::AdvancedExecutionState st;
-
-    EXPECT_EQ(st.gas_left, 0);
-    EXPECT_EQ(st.stack_size(), 0);
-    EXPECT_EQ(st.memory.size(), 0);
-    EXPECT_EQ(st.msg, nullptr);
-    EXPECT_EQ(st.rev, EVMC_FRONTIER);
-    EXPECT_EQ(st.return_data.size(), 0);
-    EXPECT_EQ(st.status, EVMC_SUCCESS);
-    EXPECT_EQ(st.output_offset, 0);
-    EXPECT_EQ(st.output_size, 0);
-
-    EXPECT_EQ(st.current_block_cost, 0u);
-    EXPECT_EQ(st.analysis.advanced, nullptr);
-}
-
-TEST(execution_state, reset_advanced)
-{
-    const evmc_message msg{};
-    const evmone::advanced::AdvancedCodeAnalysis analysis;
-
-    evmone::advanced::AdvancedExecutionState st;
-    st.gas_left = 1;
-    st.gas_refund = 2;
-    st.stack.push(6u);
-    st.memory.grow(64);
-    st.msg = &msg;
-    st.rev = EVMC_BYZANTIUM;
-    st.return_data.push_back('0');
-    st.status = EVMC_FAILURE;
-    st.output_offset = 3;
-    st.output_size = 4;
-    st.current_block_cost = 5;
-    st.analysis.advanced = &analysis;
-
-    EXPECT_EQ(st.gas_left, 1);
-    EXPECT_EQ(st.gas_refund, 2);
-    EXPECT_EQ(st.stack_size(), 1);
-    EXPECT_EQ(st.stack.top(), 6u);
-    EXPECT_EQ(st.memory.size(), 64);
-    EXPECT_EQ(st.msg, &msg);
-    EXPECT_EQ(st.rev, EVMC_BYZANTIUM);
-    EXPECT_EQ(st.return_data.size(), 1);
-    EXPECT_EQ(st.status, EVMC_FAILURE);
-    EXPECT_EQ(st.output_offset, 3);
-    EXPECT_EQ(st.output_size, 4u);
-    EXPECT_EQ(st.current_block_cost, 5u);
-    EXPECT_EQ(st.analysis.advanced, &analysis);
-
-    {
-        evmc_message msg2{};
-        msg2.gas = 13;
-        const evmc_host_interface host_interface2{};
-        const uint8_t code2[]{0x80, 0x81};
-
-        st.reset(msg2, EVMC_HOMESTEAD, host_interface2, nullptr, {code2, std::size(code2)});
-
-        // TODO: We are not able to test HostContext with current API. It may require an execution
-        //       test.
-        EXPECT_EQ(st.gas_left, 13);
-        EXPECT_EQ(st.gas_refund, 0);
-        EXPECT_EQ(st.stack_size(), 0);
-        EXPECT_EQ(st.memory.size(), 0);
-        EXPECT_EQ(st.msg, &msg2);
-        EXPECT_EQ(st.rev, EVMC_HOMESTEAD);
-        EXPECT_EQ(st.return_data.size(), 0);
-        EXPECT_EQ(st.status, EVMC_SUCCESS);
-        EXPECT_EQ(st.output_offset, 0);
-        EXPECT_EQ(st.output_size, 0);
-        EXPECT_EQ(st.current_block_cost, 0u);
-        EXPECT_EQ(st.analysis.advanced, nullptr);
-    }
-}
+#include <csignal>
 
 TEST(execution_state, memory_view)
 {
-    evmone::Memory memory;
+    // Not zeros, to check that the growth zeroes the memory.
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[64];
+    std::memset(data, 0xff, sizeof(data));
+    evmone::Memory memory{data, sizeof(data)};
     memory.grow(32);
 
     const evmone::bytes_view view{&memory[0], memory.size()};
@@ -143,4 +26,55 @@ TEST(execution_state, memory_view)
     EXPECT_EQ(view[0], 0xc0);
     EXPECT_EQ(view[1], 0x00);
     EXPECT_EQ(view[2], 0xc2);
+}
+
+TEST(execution_state, memory_growth_moves_return_data)
+{
+    // The return data lies after the memory, in its reservation. The growth over it moves it to the
+    // end of the reservation.
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[128];
+    std::memset(data, 0xff, sizeof(data));
+    const evmone::bytes return_data(32, 0xab);
+    std::ranges::copy(return_data, &data[64]);
+    evmone::Memory memory{data, sizeof(data)};
+    memory.set_return_data({&data[64], return_data.size()});
+    EXPECT_EQ(memory.capacity(), 64);
+
+    memory.grow(64);
+    EXPECT_EQ(memory.return_data().data(), &data[64]);
+
+    memory.grow(96);
+    EXPECT_EQ(memory.return_data().data(), &data[128 - return_data.size()]);
+    EXPECT_EQ(memory.return_data(), return_data);
+    EXPECT_EQ(memory.capacity(), 128 - return_data.size());
+    EXPECT_EQ(evmone::bytes_view(&memory[0], memory.size()), evmone::bytes(96, 0));
+
+    memory.set_return_data({});
+    EXPECT_EQ(memory.capacity(), 128);
+}
+
+TEST(execution_state, memory_empty_return_data)
+{
+    // The host may return the empty output with any pointer, e.g. of the call input in the memory.
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[128];
+    evmone::Memory memory{data, sizeof(data)};
+    memory.grow(32);
+    memory.set_return_data(evmone::bytes_view{data, sizeof(data)}.substr(0, 0));
+    EXPECT_TRUE(memory.return_data().empty());
+    EXPECT_EQ(memory.capacity(), 128);
+}
+
+TEST(execution_state, memory_growth_no_room_for_return_data)
+{
+    // The memory alone fits in the reservation, but not together with the return data.
+    alignas(evmone::CALL_FRAME_ALIGNMENT) uint8_t data[128]{};
+    evmone::Memory memory{data, sizeof(data)};
+    memory.set_return_data({&data[64], 32});
+    EXPECT_DEATH(
+        {
+            // Exit on abort to write the coverage profile.
+            std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+            memory.grow(128);
+        },
+        "evmone: EVM memory too large");
 }

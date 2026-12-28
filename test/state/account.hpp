@@ -3,25 +3,23 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
+#include "hash_utils.hpp"
 #include <evmc/evmc.hpp>
 #include <intx/intx.hpp>
 #include <unordered_map>
 
 namespace evmone::state
 {
-using evmc::address;
 using evmc::bytes;
-using evmc::bytes32;
-using namespace evmc::literals;
 
 /// The representation of the account storage value.
 struct StorageValue
 {
     /// The current value.
-    bytes32 current;
+    Bytes32 current;
 
     /// The original value.
-    bytes32 original;
+    Bytes32 original;
 
     evmc_access_status access_status = EVMC_ACCESS_COLD;
 
@@ -35,7 +33,7 @@ struct Account
 {
     /// The keccak256 hash of the empty input. Used to identify empty account's code.
     static constexpr auto EMPTY_CODE_HASH =
-        0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470_bytes32;
+        0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470_hash;
 
     /// The account nonce.
     uint64_t nonce = 0;
@@ -43,13 +41,13 @@ struct Account
     /// The account balance.
     intx::uint256 balance;
 
-    bytes32 code_hash = EMPTY_CODE_HASH;
+    Hash code_hash = EMPTY_CODE_HASH;
 
     /// The cached and modified account storage entries.
-    std::unordered_map<bytes32, StorageValue> storage;
+    std::unordered_map<Bytes32, StorageValue> storage;
 
     /// The EIP-1153 transient (transaction-level lifetime) storage.
-    std::unordered_map<bytes32, bytes32> transient_storage;
+    std::unordered_map<Bytes32, Bytes32> transient_storage;
 
     /// The cache of the account code.
     ///

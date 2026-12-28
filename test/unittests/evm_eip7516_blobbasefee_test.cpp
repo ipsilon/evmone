@@ -13,7 +13,7 @@ using namespace evmone::test;
 
 TEST_P(evm, blobbasefee_pre_cancun)
 {
-    rev = EVMC_SHANGHAI;
+    rev = Revision::SHANGHAI;
     const auto code = bytecode{OP_BLOBBASEFEE};
 
     execute(code);
@@ -22,7 +22,7 @@ TEST_P(evm, blobbasefee_pre_cancun)
 
 TEST_P(evm, blobbasefee_1)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
     host.tx_context.blob_base_fee = 0x01_bytes32;
 
     execute(bytecode{} + OP_BLOBBASEFEE);
@@ -35,7 +35,7 @@ TEST_P(evm, blobbasefee_1)
 
 TEST_P(evm, blobbasefee_dede)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
     host.tx_context.blob_base_fee =
         0x8ededededededededededededededededededededededededededededededed1_bytes32;
 

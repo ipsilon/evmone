@@ -15,23 +15,23 @@ consteval uint32_t pad_to_words(uint32_t size) noexcept
 }
 }  // namespace
 
-hash256 calculate_requests_hash(std::span<const Requests> block_requests_list)
+Hash calculate_requests_hash(std::span<const Requests> block_requests_list)
 {
     bytes requests_hash_list;
-    requests_hash_list.reserve(sizeof(hash256) * block_requests_list.size());
+    requests_hash_list.reserve(sizeof(Hash) * block_requests_list.size());
 
     for (const auto& requests : block_requests_list)
     {
         if (requests.data().empty())
             continue;  // Skip empty requests.
 
-        hash256 requests_hash;
+        Hash requests_hash;
         crypto::sha256(reinterpret_cast<std::byte*>(requests_hash.bytes),
             reinterpret_cast<const std::byte*>(requests.raw_data.data()), requests.raw_data.size());
-        requests_hash_list += requests_hash;
+        requests_hash_list += bytes_view{requests_hash.bytes, sizeof(requests_hash)};
     }
 
-    hash256 block_requests_hash;
+    Hash block_requests_hash;
     crypto::sha256(reinterpret_cast<std::byte*>(block_requests_hash.bytes),
         reinterpret_cast<const std::byte*>(requests_hash_list.data()), requests_hash_list.size());
     return block_requests_hash;

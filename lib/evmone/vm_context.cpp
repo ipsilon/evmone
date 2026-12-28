@@ -1,0 +1,40 @@
+// evmone: Fast Ethereum Virtual Machine implementation
+// Copyright 2026 The evmone Authors.
+// SPDX-License-Identifier: Apache-2.0
+
+#include "vm_context.hpp"
+#include <evmone/evmone.hpp>
+
+namespace evmone
+{
+VMContext::VMContext() noexcept : m_root_memory{add_segment(), SEGMENT_SIZE} {}
+
+uint8_t* VMContext::add_segment() noexcept
+{
+    return m_segments.emplace_back(std::make_unique_for_overwrite<Segment>())->data;
+}
+
+uint8_t* VMContext::use_next_segment() noexcept
+{
+    const auto& memory = *m_innermost_memory;
+    const auto* const segment_end = memory.end() + memory.rest_size();
+    size_t i = 1;
+    while (m_segments[i - 1]->data + SEGMENT_SIZE != segment_end)
+    {
+        ++i;
+        assert(i <= m_segments.size());
+    }
+
+    return i < m_segments.size() ? m_segments[i]->data : add_segment();
+}
+
+VMContextPtr create_vm_context() noexcept
+{
+    return VMContextPtr{new VMContext};
+}
+
+void VMContextDeleter::operator()(VMContext* vm_ctx) const noexcept
+{
+    delete vm_ctx;
+}
+}  // namespace evmone

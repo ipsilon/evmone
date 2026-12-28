@@ -3,7 +3,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "precompiles.hpp"
-#include "../utils/stdx/utility.hpp"
 #include "evmone_precompiles/secp256r1.hpp"
 #include "precompiles_internal.hpp"
 #include <evmone_precompiles/blake2b.hpp>
@@ -33,7 +32,6 @@ namespace evmone::state
 {
 using evmc::bytes;
 using evmc::bytes_view;
-using namespace evmc::literals;
 
 namespace
 {
@@ -60,51 +58,51 @@ constexpr int64_t cost_per_input_word(size_t input_size) noexcept
 }
 }  // namespace
 
-PrecompileAnalysis ecrecover_analyze(bytes_view /*input*/, evmc_revision /*rev*/) noexcept
+PrecompileAnalysis ecrecover_analyze(bytes_view /*input*/, Revision /*rev*/) noexcept
 {
     return {3000, 32};
 }
 
-PrecompileAnalysis sha256_analyze(bytes_view input, evmc_revision /*rev*/) noexcept
+PrecompileAnalysis sha256_analyze(bytes_view input, Revision /*rev*/) noexcept
 {
     return {cost_per_input_word<60, 12>(input.size()), 32};
 }
 
-PrecompileAnalysis ripemd160_analyze(bytes_view input, evmc_revision /*rev*/) noexcept
+PrecompileAnalysis ripemd160_analyze(bytes_view input, Revision /*rev*/) noexcept
 {
     return {cost_per_input_word<600, 120>(input.size()), 32};
 }
 
-PrecompileAnalysis identity_analyze(bytes_view input, evmc_revision /*rev*/) noexcept
+PrecompileAnalysis identity_analyze(bytes_view input, Revision /*rev*/) noexcept
 {
     return {cost_per_input_word<15, 3>(input.size()), input.size()};
 }
 
-PrecompileAnalysis ecadd_analyze(bytes_view /*input*/, evmc_revision rev) noexcept
+PrecompileAnalysis ecadd_analyze(bytes_view /*input*/, Revision rev) noexcept
 {
-    return {rev >= EVMC_ISTANBUL ? 150 : 500, 64};
+    return {rev >= Revision::ISTANBUL ? 150 : 500, 64};
 }
 
-PrecompileAnalysis ecmul_analyze(bytes_view /*input*/, evmc_revision rev) noexcept
+PrecompileAnalysis ecmul_analyze(bytes_view /*input*/, Revision rev) noexcept
 {
-    return {rev >= EVMC_ISTANBUL ? 6000 : 40000, 64};
+    return {rev >= Revision::ISTANBUL ? 6000 : 40000, 64};
 }
 
-PrecompileAnalysis ecpairing_analyze(bytes_view input, evmc_revision rev) noexcept
+PrecompileAnalysis ecpairing_analyze(bytes_view input, Revision rev) noexcept
 {
-    const auto base_cost = (rev >= EVMC_ISTANBUL) ? 45000 : 100000;
-    const auto element_cost = (rev >= EVMC_ISTANBUL) ? 34000 : 80000;
+    const auto base_cost = (rev >= Revision::ISTANBUL) ? 45000 : 100000;
+    const auto element_cost = (rev >= Revision::ISTANBUL) ? 34000 : 80000;
     const auto num_elements = static_cast<int64_t>(input.size() / 192);
     return {base_cost + num_elements * element_cost, 32};
 }
 
-PrecompileAnalysis blake2bf_analyze(bytes_view input, evmc_revision) noexcept
+PrecompileAnalysis blake2bf_analyze(bytes_view input, Revision) noexcept
 {
     // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
     return {input.size() == 213 ? intx::be::unsafe::load<uint32_t>(input.data()) : GasCostMax, 64};
 }
 
-PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
+PrecompileAnalysis expmod_analyze(bytes_view input, Revision rev) noexcept
 {
     using namespace intx;
 
@@ -124,7 +122,7 @@ PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
 
         const auto tail_len = len - head_len;
         const auto head_bits = std::max(exp_bit_width, size_t{1}) - 1;
-        const uint64_t factor = rev < EVMC_OSAKA ? 8 : 16;
+        const uint64_t factor = rev < Revision::OSAKA ? 8 : 16;
         return std::max(factor * uint64_t{tail_len} + uint64_t{head_bits}, uint64_t{1});
     };
 
@@ -155,10 +153,10 @@ PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
         unsigned final_divisor;
         uint64_t (*calc_mult_complexity)(uint32_t max_len) noexcept;
     };
-    const auto& [min_gas, final_divisor, calc_mult_complexity] = [rev]() noexcept -> Params {
-        if (rev >= EVMC_OSAKA)
+    const auto& [min_gas, final_divisor, calc_mult_complexity] = [rev] noexcept -> Params {
+        if (rev >= Revision::OSAKA)
             return {500, 1, calc_mult_complexity_eip7883};
-        else if (rev >= EVMC_BERLIN)
+        else if (rev >= Revision::BERLIN)
             return {200, 3, calc_mult_complexity_eip2565};
         else  // Byzantium
             return {0, 20, calc_mult_complexity_eip198};
@@ -176,14 +174,14 @@ PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
     // Check the declared input lengths against the practical (2**32)
     // or specified (EIP-7823: 2**10) limits.
     const auto len_limit =
-        rev < EVMC_OSAKA ? std::numeric_limits<uint32_t>::max() : MODEXP_LEN_LIMIT_EIP7823;
+        rev < Revision::OSAKA ? std::numeric_limits<uint32_t>::max() : MODEXP_LEN_LIMIT_EIP7823;
     if (base_len256 > len_limit || mod_len256 > len_limit)
         return {GasCostMax, 0};
 
     if (exp_len256 > len_limit)
     {
         // Before EIP-7823, the big exponent may be canceled with zero multiplication complexity.
-        if (rev < EVMC_OSAKA && base_len256 == 0 && mod_len256 == 0)
+        if (rev < Revision::OSAKA && base_len256 == 0 && mod_len256 == 0)
             return {min_gas, 0};
         return {GasCostMax, 0};
     }
@@ -199,19 +197,19 @@ PrecompileAnalysis expmod_analyze(bytes_view input, evmc_revision rev) noexcept
     return {static_cast<int64_t>(gas_clamped), mod_len};
 }
 
-PrecompileAnalysis point_evaluation_analyze(bytes_view, evmc_revision) noexcept
+PrecompileAnalysis point_evaluation_analyze(bytes_view, Revision) noexcept
 {
     static constexpr auto POINT_EVALUATION_PRECOMPILE_GAS = 50000;
     return {POINT_EVALUATION_PRECOMPILE_GAS, 64};
 }
 
-PrecompileAnalysis bls12_g1add_analyze(bytes_view, evmc_revision) noexcept
+PrecompileAnalysis bls12_g1add_analyze(bytes_view, Revision) noexcept
 {
     static constexpr auto BLS12_G1ADD_PRECOMPILE_GAS = 375;
     return {BLS12_G1ADD_PRECOMPILE_GAS, BLS12_G1_POINT_SIZE};
 }
 
-PrecompileAnalysis bls12_g1msm_analyze(bytes_view input, evmc_revision) noexcept
+PrecompileAnalysis bls12_g1msm_analyze(bytes_view input, Revision) noexcept
 {
     static constexpr auto G1MUL_GAS_COST = 12000;
     static constexpr uint16_t DISCOUNTS[] = {1000, 949, 848, 797, 764, 750, 738, 728, 719, 712, 705,
@@ -233,13 +231,13 @@ PrecompileAnalysis bls12_g1msm_analyze(bytes_view input, evmc_revision) noexcept
     return {cost, BLS12_G1_POINT_SIZE};
 }
 
-PrecompileAnalysis bls12_g2add_analyze(bytes_view, evmc_revision) noexcept
+PrecompileAnalysis bls12_g2add_analyze(bytes_view, Revision) noexcept
 {
     static constexpr auto BLS12_G2ADD_PRECOMPILE_GAS = 600;
     return {BLS12_G2ADD_PRECOMPILE_GAS, BLS12_G2_POINT_SIZE};
 }
 
-PrecompileAnalysis bls12_g2msm_analyze(bytes_view input, evmc_revision) noexcept
+PrecompileAnalysis bls12_g2msm_analyze(bytes_view input, Revision) noexcept
 {
     static constexpr auto G2MUL_GAS_COST = 22500;
     static constexpr uint16_t DISCOUNTS[] = {1000, 1000, 923, 884, 855, 832, 812, 796, 782, 770,
@@ -261,7 +259,7 @@ PrecompileAnalysis bls12_g2msm_analyze(bytes_view input, evmc_revision) noexcept
     return {cost, BLS12_G2_POINT_SIZE};
 }
 
-PrecompileAnalysis bls12_pairing_check_analyze(bytes_view input, evmc_revision) noexcept
+PrecompileAnalysis bls12_pairing_check_analyze(bytes_view input, Revision) noexcept
 {
     static constexpr auto PAIR_SIZE = BLS12_G1_POINT_SIZE + BLS12_G2_POINT_SIZE;
 
@@ -277,19 +275,19 @@ PrecompileAnalysis bls12_pairing_check_analyze(bytes_view input, evmc_revision) 
         32};
 }
 
-PrecompileAnalysis bls12_map_fp_to_g1_analyze(bytes_view, evmc_revision) noexcept
+PrecompileAnalysis bls12_map_fp_to_g1_analyze(bytes_view, Revision) noexcept
 {
     static constexpr auto BLS12_MAP_FP_TO_G1_PRECOMPILE_GAS = 5500;
     return {BLS12_MAP_FP_TO_G1_PRECOMPILE_GAS, BLS12_G1_POINT_SIZE};
 }
 
-PrecompileAnalysis bls12_map_fp2_to_g2_analyze(bytes_view, evmc_revision) noexcept
+PrecompileAnalysis bls12_map_fp2_to_g2_analyze(bytes_view, Revision) noexcept
 {
     static constexpr auto BLS12_MAP_FP2_TO_G2_PRECOMPILE_GAS = 23800;
     return {BLS12_MAP_FP2_TO_G2_PRECOMPILE_GAS, BLS12_G2_POINT_SIZE};
 }
 
-PrecompileAnalysis p256verify_analyze(bytes_view, evmc_revision) noexcept
+PrecompileAnalysis p256verify_analyze(bytes_view, Revision) noexcept
 {
     return {6900, 32};
 }
@@ -494,20 +492,9 @@ ExecutionResult ecadd_execute(const uint8_t* input, size_t input_size, uint8_t* 
     if (input_size != 0)
         std::memcpy(input_buffer, input, std::min(input_size, std::size(input_buffer)));
 
-    const auto input_span = std::span{input_buffer};
-
-    using namespace crypto::bn254;
-
-    const auto p = AffinePoint::from_bytes(input_span.subspan<0, 64>());
-    const auto q = AffinePoint::from_bytes(input_span.subspan<64, 64>());
-    if (!p.has_value() || !q.has_value()) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-    if (!validate(*p) || !validate(*q)) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    const auto res = crypto::ecc::add_affine(*p, *q);
     const std::span<uint8_t, 64> output_span{output, 64};
-    res.to_bytes(output_span);
+    if (!crypto::bn254::ecadd(output_span, input_buffer)) [[unlikely]]
+        return {EVMC_PRECOMPILE_FAILURE, 0};
     return {EVMC_SUCCESS, output_span.size()};
 }
 
@@ -520,60 +507,21 @@ ExecutionResult ecmul_execute(const uint8_t* input, size_t input_size, uint8_t* 
     if (input_size != 0)
         std::memcpy(input_buffer, input, std::min(input_size, std::size(input_buffer)));
 
-    const auto input_span = std::span{input_buffer};
-
-    using namespace crypto::bn254;
-
-    const auto p = AffinePoint::from_bytes(input_span.subspan<0, 64>());
-    if (!p.has_value() || !validate(*p)) [[unlikely]]
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    const auto c = intx::be::unsafe::load<uint256>(input_buffer + 64);
-
-    const auto res = crypto::bn254::mul(*p, c);
     const std::span<uint8_t, 64> output_span{output, 64};
-    res.to_bytes(output_span);
+    if (!crypto::bn254::ecmul(output_span, input_buffer)) [[unlikely]]
+        return {EVMC_PRECOMPILE_FAILURE, 0};
     return {EVMC_SUCCESS, output_span.size()};
 }
 
 ExecutionResult ecpairing_execute(const uint8_t* input, size_t input_size, uint8_t* output,
     [[maybe_unused]] size_t output_size) noexcept
 {
-    static constexpr auto OUTPUT_SIZE = 32;
-    static constexpr size_t PAIR_SIZE = 192;
-    assert(output_size >= OUTPUT_SIZE);
+    assert(output_size >= 32);
 
-    if (input_size % PAIR_SIZE != 0)
+    const std::span<uint8_t, 32> output_span{output, 32};
+    if (!crypto::bn254::ecpairing(output_span, {input, input_size}))
         return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    std::vector<std::pair<crypto::bn254::AffinePoint, crypto::bn254::ExtPoint>> pairs;
-    pairs.reserve(input_size / PAIR_SIZE);  // TODO: may throw std::bad_alloc.
-    for (auto input_ptr = input; input_ptr != input + input_size; input_ptr += PAIR_SIZE)
-    {
-        namespace bn = crypto::bn254;
-        const auto p = bn::AffinePoint::from_bytes(std::span<const uint8_t, 64>{input_ptr, 64});
-        if (!p.has_value()) [[unlikely]]
-            return {EVMC_PRECOMPILE_FAILURE, 0};
-
-        // G2 EVM ABI feeds the imaginary coefficient before the real one for each Fq²,
-        // so swap the offsets when reading into (real, imaginary) order.
-        const auto qx_real = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 96, 32});
-        const auto qx_imag = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 64, 32});
-        const auto qy_real = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 160, 32});
-        const auto qy_imag = bn::Fq::from_bytes(std::span<const uint8_t, 32>{input_ptr + 128, 32});
-        if (!qx_real || !qx_imag || !qy_real || !qy_imag) [[unlikely]]
-            return {EVMC_PRECOMPILE_FAILURE, 0};
-        const bn::ExtPoint q{bn::Fq2({*qx_real, *qx_imag}), bn::Fq2({*qy_real, *qy_imag})};
-        pairs.emplace_back(*p, q);
-    }
-
-    const auto res = crypto::bn254::pairing_check(pairs);
-    if (!res.has_value())
-        return {EVMC_PRECOMPILE_FAILURE, 0};
-
-    std::fill_n(output, OUTPUT_SIZE, 0);
-    output[OUTPUT_SIZE - 1] = *res ? 1 : 0;
-    return {EVMC_SUCCESS, OUTPUT_SIZE};
+    return {EVMC_SUCCESS, output_span.size()};
 }
 
 ExecutionResult identity_execute(const uint8_t* input, size_t input_size, uint8_t* output,
@@ -785,30 +733,30 @@ using PrecompileLookupIndex = uint16_t;
 struct PrecompileTraits
 {
     PrecompileLookupIndex address = 0;
-    evmc_revision since = EVMC_FRONTIER;
+    Revision since = Revision::FRONTIER;
     decltype(identity_analyze)* analyze = nullptr;
     decltype(identity_execute)* execute = nullptr;
 };
 
 inline constexpr std::array<PrecompileTraits, 18> traits{{
-    {0x0001, EVMC_FRONTIER, ecrecover_analyze, ecrecover_execute},
-    {0x0002, EVMC_FRONTIER, sha256_analyze, sha256_execute},
-    {0x0003, EVMC_FRONTIER, ripemd160_analyze, ripemd160_execute},
-    {0x0004, EVMC_FRONTIER, identity_analyze, identity_execute},
-    {0x0005, EVMC_BYZANTIUM, expmod_analyze, expmod_execute},
-    {0x0006, EVMC_BYZANTIUM, ecadd_analyze, ecadd_execute},
-    {0x0007, EVMC_BYZANTIUM, ecmul_analyze, ecmul_execute},
-    {0x0008, EVMC_BYZANTIUM, ecpairing_analyze, ecpairing_execute},
-    {0x0009, EVMC_ISTANBUL, blake2bf_analyze, blake2bf_execute},
-    {0x000a, EVMC_CANCUN, point_evaluation_analyze, point_evaluation_execute},
-    {0x000b, EVMC_PRAGUE, bls12_g1add_analyze, bls12_g1add_execute},
-    {0x000c, EVMC_PRAGUE, bls12_g1msm_analyze, bls12_g1msm_execute},
-    {0x000d, EVMC_PRAGUE, bls12_g2add_analyze, bls12_g2add_execute},
-    {0x000e, EVMC_PRAGUE, bls12_g2msm_analyze, bls12_g2msm_execute},
-    {0x000f, EVMC_PRAGUE, bls12_pairing_check_analyze, bls12_pairing_check_execute},
-    {0x0010, EVMC_PRAGUE, bls12_map_fp_to_g1_analyze, bls12_map_fp_to_g1_execute},
-    {0x0011, EVMC_PRAGUE, bls12_map_fp2_to_g2_analyze, bls12_map_fp2_to_g2_execute},
-    {0x0100, EVMC_OSAKA, p256verify_analyze, p256verify_execute},
+    {0x0001, Revision::FRONTIER, ecrecover_analyze, ecrecover_execute},
+    {0x0002, Revision::FRONTIER, sha256_analyze, sha256_execute},
+    {0x0003, Revision::FRONTIER, ripemd160_analyze, ripemd160_execute},
+    {0x0004, Revision::FRONTIER, identity_analyze, identity_execute},
+    {0x0005, Revision::BYZANTIUM, expmod_analyze, expmod_execute},
+    {0x0006, Revision::BYZANTIUM, ecadd_analyze, ecadd_execute},
+    {0x0007, Revision::BYZANTIUM, ecmul_analyze, ecmul_execute},
+    {0x0008, Revision::BYZANTIUM, ecpairing_analyze, ecpairing_execute},
+    {0x0009, Revision::ISTANBUL, blake2bf_analyze, blake2bf_execute},
+    {0x000a, Revision::CANCUN, point_evaluation_analyze, point_evaluation_execute},
+    {0x000b, Revision::PRAGUE, bls12_g1add_analyze, bls12_g1add_execute},
+    {0x000c, Revision::PRAGUE, bls12_g1msm_analyze, bls12_g1msm_execute},
+    {0x000d, Revision::PRAGUE, bls12_g2add_analyze, bls12_g2add_execute},
+    {0x000e, Revision::PRAGUE, bls12_g2msm_analyze, bls12_g2msm_execute},
+    {0x000f, Revision::PRAGUE, bls12_pairing_check_analyze, bls12_pairing_check_execute},
+    {0x0010, Revision::PRAGUE, bls12_map_fp_to_g1_analyze, bls12_map_fp_to_g1_execute},
+    {0x0011, Revision::PRAGUE, bls12_map_fp2_to_g2_analyze, bls12_map_fp2_to_g2_execute},
+    {0x0100, Revision::OSAKA, p256verify_analyze, p256verify_execute},
 }};
 
 constexpr auto LOOKUP_TABLE_SIZE = [] {
@@ -818,31 +766,32 @@ constexpr auto LOOKUP_TABLE_SIZE = [] {
     return max_idx + 1;
 }();
 
-PrecompileLookupIndex to_lookup_index(const evmc::address& addr) noexcept
+PrecompileLookupIndex to_lookup_index(std::span<const uint8_t, sizeof(Address)> addr) noexcept
 {
-    static constexpr auto ADDRESS_SIZE = sizeof(addr.bytes);
-    return static_cast<PrecompileLookupIndex>(
-        (addr.bytes[ADDRESS_SIZE - 2] << 8) | addr.bytes[ADDRESS_SIZE - 1]);
+    return static_cast<PrecompileLookupIndex>((addr[addr.size() - 2] << 8) | addr.back());
 }
 }  // namespace
 
-bool is_precompile(evmc_revision rev, const evmc::address& addr) noexcept
+bool is_precompile(Revision rev, const Address& addr) noexcept
 {
     static constexpr auto AVAILABILITY_LOOKUP_TABLE = [] {
-        using Entry = std::underlying_type_t<evmc_revision>;
+        using Entry = std::underlying_type_t<Revision>;
         std::array<Entry, LOOKUP_TABLE_SIZE> table{};
         std::ranges::fill(table, std::numeric_limits<Entry>::max());
         for (const auto& trait : traits)
-            table[trait.address] = stdx::to_underlying(trait.since);
+            table[trait.address] = std::to_underlying(trait.since);
         return table;
     }();
 
-    if (addr >= evmc::address{AVAILABILITY_LOOKUP_TABLE.size()})
+    const auto tail = evmc::load32be(&addr.bytes[16]);
+    if (intx::le::unsafe::load<uint64_t>(&addr.bytes[0]) != 0 ||
+        intx::le::unsafe::load<uint64_t>(&addr.bytes[8]) != 0 ||
+        tail >= AVAILABILITY_LOOKUP_TABLE.size())
         return false;
-    return AVAILABILITY_LOOKUP_TABLE[to_lookup_index(addr)] <= stdx::to_underlying(rev);
+    return AVAILABILITY_LOOKUP_TABLE[tail] <= std::to_underlying(rev);
 }
 
-evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcept
+evmc::Result call_precompile(Revision rev, const evmc_message& msg, bytes& output) noexcept
 {
     static constexpr auto EXECUTION_LOOKUP_TABLE = [] {
         struct Entry
@@ -858,7 +807,7 @@ evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcep
 
     assert(msg.gas >= 0);
 
-    const auto [analyze, execute] = EXECUTION_LOOKUP_TABLE[to_lookup_index(msg.code_address)];
+    const auto [analyze, execute] = EXECUTION_LOOKUP_TABLE[to_lookup_index(msg.code_address.bytes)];
 
     const bytes_view input{msg.input_data, msg.input_size};
     const auto [gas_cost, max_output_size] = analyze(input, rev);
@@ -866,18 +815,16 @@ evmc::Result call_precompile(evmc_revision rev, const evmc_message& msg) noexcep
     if (gas_left < 0)
         return evmc::Result{EVMC_OUT_OF_GAS, {.left = msg.state_gas}};
 
-    // Allocate buffer for the precompile's output and pass its ownership to evmc::Result.
-    // TODO: This can be done more elegantly by providing constructor evmc::Result(std::unique_ptr).
-    const auto output_data = new (std::nothrow) uint8_t[max_output_size];  // TODO: handle nullptr.
+    if (output.size() < max_output_size)
+        output.resize(max_output_size);
     const auto [status_code, output_size] =
-        execute(msg.input_data, msg.input_size, output_data, max_output_size);
+        execute(msg.input_data, msg.input_size, output.data(), max_output_size);
     return evmc::Result{{
         .status_code = status_code,
         .gas_left = status_code == EVMC_SUCCESS ? gas_left : 0,
         .state_gas = {.left = msg.state_gas},
-        .output_data = output_data,
+        .output_data = output.data(),
         .output_size = output_size,
-        .release = [](const evmc_result* res) noexcept { delete[] res->output_data; },
     }};
 }
 }  // namespace evmone::state

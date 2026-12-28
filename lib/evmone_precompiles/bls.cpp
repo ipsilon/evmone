@@ -117,8 +117,9 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
 [[nodiscard]] bool g1_mul(uint8_t _rx[64], uint8_t _ry[64], const uint8_t _x[64],
     const uint8_t _y[64], const uint8_t _c[32]) noexcept
 {
+    // Load and reduce scalar (blst uses faster code for reduced scalars).
     blst_scalar scalar;
-    blst_scalar_from_bendian(&scalar, _c);
+    blst_scalar_from_be_bytes(&scalar, _c, 32);
 
     const auto p_affine = validate_p1(_x, _y);
     if (!p_affine.has_value())
@@ -167,8 +168,9 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
 [[nodiscard]] bool g2_mul(uint8_t _rx[128], uint8_t _ry[128], const uint8_t _x[128],
     const uint8_t _y[128], const uint8_t _c[32]) noexcept
 {
+    // Load and reduce scalar (blst uses faster code for reduced scalars).
     blst_scalar scalar;
-    blst_scalar_from_bendian(&scalar, _c);
+    blst_scalar_from_be_bytes(&scalar, _c, 32);
 
     const auto p_affine = validate_p2(_x, _y);
     if (!p_affine.has_value())
@@ -337,10 +339,16 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
     static constexpr auto PAIR_SIZE = P1_SIZE + P2_SIZE;
     assert(size % PAIR_SIZE == 0);
 
+    // Miller loops of up to 16 pairs (blst's batch size) share the squarings of the result.
+    constexpr auto BATCH_SIZE = 16;
+    blst_p1_affine ps[BATCH_SIZE];
+    blst_p2_affine qs[BATCH_SIZE];
+    size_t n = 0;
     auto acc = *blst_fp12_one();
-    const auto pairs_end = _pairs + size;
-    for (auto ptr = _pairs; ptr != pairs_end; ptr += PAIR_SIZE)
+    const auto num_pairs = size / PAIR_SIZE;
+    for (size_t i = 0; i != num_pairs; ++i)
     {
+        const auto ptr = &_pairs[i * PAIR_SIZE];
         const auto P_affine = validate_p1(ptr, &ptr[FP_SIZE]);
         if (!P_affine.has_value())
             return false;
@@ -356,12 +364,23 @@ void store(uint8_t _rx[128], const blst_fp2& _x) noexcept
             return false;
 
         // Skip a pair containing any point at infinity.
-        if (blst_p1_affine_is_inf(&*P_affine) || blst_p2_affine_is_inf(&*Q_affine))
-            continue;
+        if (!blst_p1_affine_is_inf(&*P_affine) && !blst_p2_affine_is_inf(&*Q_affine))
+        {
+            ps[n] = *P_affine;
+            qs[n] = *Q_affine;
+            ++n;
+        }
 
-        blst_fp12 ml_res;
-        blst_miller_loop(&ml_res, &*Q_affine, &*P_affine);
-        blst_fp12_mul(&acc, &acc, &ml_res);
+        if (n == BATCH_SIZE || (n != 0 && i == num_pairs - 1))
+        {
+            // The null pointer after the first one makes blst read the points as an array.
+            const blst_p1_affine* const p_ptrs[]{ps, nullptr};
+            const blst_p2_affine* const q_ptrs[]{qs, nullptr};
+            blst_fp12 ml_res;
+            blst_miller_loop_n(&ml_res, q_ptrs, p_ptrs, n);
+            blst_fp12_mul(&acc, &acc, &ml_res);
+            n = 0;
+        }
     }
 
     blst_final_exp(&acc, &acc);

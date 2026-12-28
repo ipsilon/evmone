@@ -5,8 +5,8 @@
 /// Tests of what the state test runner reports when a fixture does not hold. Those paths run only
 /// when evmone disagrees with a fixture, which a green EEST run never does.
 
+#include "vm_fixture.hpp"
 #include <evmc/evmc.hpp>
-#include <evmone/evmone.h>
 #include <gmock/gmock.h>
 #include <gtest/gtest.h>
 #include <test/utils/statetest.hpp>
@@ -186,6 +186,8 @@ struct Run
     std::string output;
 };
 
+using statetest_runner = VMFixture;
+
 Run run(std::string_view fixture, bool trace_summary = false, bool state_diff = false)
 {
     std::istringstream input{std::string{fixture}};
@@ -194,15 +196,14 @@ Run run(std::string_view fixture, bool trace_summary = false, bool state_diff = 
     std::ostringstream output;
     std::vector<Failure> failures;
     TestReport report{[&](const Failure& failure) { failures.push_back(failure); }};
-    evmc::VM vm{evmc_create_evmone()};
     for (const auto& t : tests)
-        run_state_test(t, vm,
+        run_state_test(t, *statetest_runner::vm, *statetest_runner::vm_ctx,
             {.output = output, .trace_summary = trace_summary, .state_diff = state_diff}, report);
     return {std::move(failures), std::move(output).str()};
 }
 }  // namespace
 
-TEST(statetest_runner, unexpected_invalid_transactions)
+TEST_F(statetest_runner, unexpected_invalid_transactions)
 {
     const auto failures = run(NONCE_TOO_HIGH).failures;
 
@@ -214,7 +215,7 @@ TEST(statetest_runner, unexpected_invalid_transactions)
         "unexpected invalid transaction: TransactionException.NONCE_MISMATCH_TOO_HIGH");
 }
 
-TEST(statetest_runner, not_rejected_transaction)
+TEST_F(statetest_runner, not_rejected_transaction)
 {
     // The transaction is valid, but the fixture expects it to be rejected.
     auto fixture = json::json::parse(VALID_TX);
@@ -228,7 +229,7 @@ TEST(statetest_runner, not_rejected_transaction)
     EXPECT_EQ(failures[0].detail, "unexpected valid transaction");
 }
 
-TEST(statetest_runner, trace_summary)
+TEST_F(statetest_runner, trace_summary)
 {
     const auto [failures, output] = run(VALID_TX, true);
 
@@ -238,7 +239,7 @@ TEST(statetest_runner, trace_summary)
         "\n");
 }
 
-TEST(statetest_runner, trace_summary_rejected_transaction)
+TEST_F(statetest_runner, trace_summary_rejected_transaction)
 {
     // A rejected transaction has no receipt, so the summary reports only what the state test
     // compares: the hashes, which for a rejection are those of the unchanged pre-state.
@@ -250,7 +251,7 @@ TEST(statetest_runner, trace_summary_rejected_transaction)
         "\n");
 }
 
-TEST(statetest_runner, trace_summary_failed_transaction)
+TEST_F(statetest_runner, trace_summary_failed_transaction)
 {
     const auto [failures, output] = run(FAILING_TX, true);
 
@@ -260,7 +261,7 @@ TEST(statetest_runner, trace_summary_failed_transaction)
         "\n");
 }
 
-TEST(statetest_runner, state_diff)
+TEST_F(statetest_runner, state_diff)
 {
     // --state-diff implies --trace-summary, so the diff rides on the same JSON object as the
     // summary rather than replacing it.
@@ -272,7 +273,7 @@ TEST(statetest_runner, state_diff)
         "\n");
 }
 
-TEST(statetest_runner, state_diff_rejected_transaction)
+TEST_F(statetest_runner, state_diff_rejected_transaction)
 {
     // A rejected transaction has no receipt, so its diff is empty rather than omitted.
     const auto [failures, output] = run(NONCE_TOO_HIGH, true, true);
@@ -283,7 +284,7 @@ TEST(statetest_runner, state_diff_rejected_transaction)
         "\n");
 }
 
-TEST(statetest_runner, trace_summary_output_is_valid_json)
+TEST_F(statetest_runner, trace_summary_output_is_valid_json)
 {
     // Verifies the output is proper JSON, regardless of which fields it holds: the pinned tests
     // above catch a wrong value, but not e.g. a trailing comma left over from a conditionally
@@ -299,7 +300,7 @@ TEST(statetest_runner, trace_summary_output_is_valid_json)
     }
 }
 
-TEST(statetest_runner, txbytes_invalid_signature)
+TEST_F(statetest_runner, txbytes_invalid_signature)
 {
     const auto failures = run(txbytes_case(TXBYTES_INVALID_SIGNATURE)).failures;
 
@@ -308,7 +309,7 @@ TEST(statetest_runner, txbytes_invalid_signature)
         "unexpected invalid transaction: TransactionException.INVALID_SIGNATURE_VRS");
 }
 
-TEST(statetest_runner, txbytes_invalid_encoding)
+TEST_F(statetest_runner, txbytes_invalid_encoding)
 {
     // An empty list, where a legacy transaction is a list of nine items.
     const auto failures = run(txbytes_case("0xc0")).failures;

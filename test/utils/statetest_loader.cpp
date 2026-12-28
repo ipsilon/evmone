@@ -4,7 +4,6 @@
 
 #include "error_matching.hpp"
 #include "statetest.hpp"
-#include "stdx/utility.hpp"
 #include "utils.hpp"
 #include <evmone/delegation.hpp>
 #include <evmone_precompiles/secp256k1.hpp>
@@ -92,25 +91,43 @@ bytes from_json<bytes>(const json::json& j)
 }
 
 template <>
-address from_json<address>(const json::json& j)
+Address from_json<Address>(const json::json& j)
 {
-    const auto v = evmc::from_hex<address>(j.get<std::string>());
+    const auto v = evmc::from_hex<Address>(j.get<std::string>());
     if (!v.has_value())
-        throw std::invalid_argument("from_json<address>: must be hexadecimal string");
+        throw std::invalid_argument("from_json<Address>: must be hexadecimal string");
     return *v;
 }
 
 template <>
-hash256 from_json<hash256>(const json::json& j)
+Bytes32 from_json<Bytes32>(const json::json& j)
 {
     const auto s = j.get<std::string>();
     if (s == "0" || s == "0x0")  // Special case to handle "0". Required by exec-spec-tests.
-        return 0x00_bytes32;     // TODO: Get rid of it.
+        return {};               // TODO: Get rid of it.
 
-    const auto opt_hash = evmc::from_hex<hash256>(s);
+    const auto opt_hash = evmc::from_hex<Bytes32>(s);
     if (!opt_hash)
         throw std::invalid_argument("invalid hash: " + s);
     return *opt_hash;
+}
+
+template <>
+Hash from_json<Hash>(const json::json& j)
+{
+    return Hash{from_json<Bytes32>(j)};
+}
+
+template <>
+state::BloomFilter from_json<state::BloomFilter>(const json::json& j)
+{
+    const auto data = from_hex(j.get<std::string>());
+    state::BloomFilter bloom;
+    if (!data.has_value() || data->size() != std::size(bloom.bytes))
+        throw std::invalid_argument(
+            "from_json<BloomFilter>: must be hexadecimal string of 256 bytes");
+    std::ranges::copy(*data, bloom.bytes);
+    return bloom;
 }
 
 template <>
@@ -128,10 +145,10 @@ state::AccessList from_json<state::AccessList>(const json::json& j)
     state::AccessList o;
     for (const auto& a : j)
     {
-        std::vector<bytes32> storage_access_list;
+        std::vector<Bytes32> storage_access_list;
         for (const auto& storage_key : a.at("storageKeys"))
-            storage_access_list.emplace_back(from_json<bytes32>(storage_key));
-        o.emplace_back(from_json<address>(a.at("address")), std::move(storage_access_list));
+            storage_access_list.emplace_back(from_json<Bytes32>(storage_key));
+        o.emplace_back(from_json<Address>(a.at("address")), std::move(storage_access_list));
     }
     return o;
 }
@@ -144,7 +161,7 @@ state::AuthorizationList from_json<state::AuthorizationList>(const json::json& j
     {
         state::Authorization authorization{};
         authorization.chain_id = from_json<uint256>(a.at("chainId"));
-        authorization.addr = from_json<address>(a.at("address"));
+        authorization.addr = from_json<Address>(a.at("address"));
         authorization.nonce = from_json<uint64_t>(a.at("nonce"));
         authorization.r = from_json<uint256>(a.at("r"));
         authorization.s = from_json<uint256>(a.at("s"));
@@ -220,17 +237,17 @@ template <>
 state::Withdrawal from_json<state::Withdrawal>(const json::json& j)
 {
     return {from_json<uint64_t>(j.at("index")), from_json<uint64_t>(j.at("validatorIndex")),
-        from_json<address>(j.at("address")), from_json<uint64_t>(j.at("amount"))};
+        from_json<Address>(j.at("address")), from_json<uint64_t>(j.at("amount"))};
 }
 
 state::BlockInfo from_json_with_rev(
-    const json::json& j, evmc_revision rev, state::BlobParams blob_params)
+    const json::json& j, Revision rev, state::BlobParams blob_params)
 {
     // When prev_randao is not defined init it with the difficulty value.
-    bytes32 prev_randao;
+    Bytes32 prev_randao;
     for (const auto key : {"currentRandom", "currentDifficulty", "parentDifficulty"})
     {
-        if (const auto v = load_optional<bytes32>(j, key))
+        if (const auto v = load_optional<Bytes32>(j, key))
         {
             prev_randao = *v;
             break;
@@ -259,7 +276,7 @@ state::BlockInfo from_json_with_rev(
         for (const auto& ommer : *ommers_it)
         {
             ommers.push_back(
-                {from_json<evmc::address>(ommer.at("address")), ommer.at("delta").get<uint32_t>()});
+                {from_json<Address>(ommer.at("address")), ommer.at("delta").get<uint32_t>()});
         }
     }
 
@@ -281,12 +298,12 @@ state::BlockInfo from_json_with_rev(
         .timestamp = from_json<int64_t>(j.at("currentTimestamp")),
         .parent_timestamp = load_or<int64_t>(j, "parentTimestamp", 0),
         .gas_limit = from_json<int64_t>(j.at("currentGasLimit")),
-        .coinbase = from_json<evmc::address>(j.at("currentCoinbase")),
+        .coinbase = from_json<Address>(j.at("currentCoinbase")),
         .difficulty = load_or<int64_t>(j, "currentDifficulty", 0),
         .parent_difficulty = load_or<int64_t>(j, "parentDifficulty", 0),
-        .parent_ommers_hash = load_or<hash256>(j, "parentUncleHash", {}),
+        .parent_ommers_hash = load_or<Hash>(j, "parentUncleHash", {}),
         .prev_randao = prev_randao,
-        .parent_beacon_block_root = load_or<hash256>(j, "parentBeaconBlockRoot", {}),
+        .parent_beacon_block_root = load_or<Hash>(j, "parentBeaconBlockRoot", {}),
         .base_fee = base_fee,
         .blob_gas_used = load_optional<uint64_t>(j, "blobGasUsed"),
         .excess_blob_gas = excess_blob_gas,
@@ -304,7 +321,7 @@ TestBlockHashes from_json<TestBlockHashes>(const json::json& j)
     if (const auto block_hashes_it = j.find("blockHashes"); block_hashes_it != j.end())
     {
         for (const auto& [j_num, j_hash] : block_hashes_it->items())
-            block_hashes[from_json<int64_t>(j_num)] = from_json<hash256>(j_hash);
+            block_hashes[from_json<int64_t>(j_num)] = from_json<Hash>(j_hash);
     }
     return block_hashes;
 }
@@ -317,7 +334,7 @@ TestState from_json<TestState>(const json::json& j)
     for (const auto& [j_addr, j_acc] : j.items())
     {
         auto& acc =
-            o[from_json<address>(j_addr)] = {.nonce = from_json<uint64_t>(j_acc.at("nonce")),
+            o[from_json<Address>(j_addr)] = {.nonce = from_json<uint64_t>(j_acc.at("nonce")),
                 .balance = from_json<intx::uint256>(j_acc.at("balance")),
                 .code = from_json<bytes>(j_acc.at("code"))};
         acc.code_hash = keccak256(acc.code);
@@ -326,8 +343,8 @@ TestState from_json<TestState>(const json::json& j)
         {
             for (const auto& [j_key, j_value] : storage_it->items())
             {
-                if (const auto value = from_json<bytes32>(j_value); !is_zero(value))
-                    acc.storage[from_json<bytes32>(j_key)] = value;
+                if (const auto value = from_json<Bytes32>(j_value); value != Bytes32{})
+                    acc.storage[from_json<Bytes32>(j_key)] = value;
             }
         }
     }
@@ -338,14 +355,17 @@ TestState from_json<TestState>(const json::json& j)
 static void from_json_tx_common(const json::json& j, state::Transaction& o)
 {
     // `sender` is not provided for transactions in invalid blocks.
-    o.sender = load_or<address>(j, "sender", {});
+    o.sender = load_or<Address>(j, "sender", {});
     o.nonce = from_json<uint64_t>(j.at("nonce"));
-    o.chain_id = load_or<uint64_t>(j, "chainId", 1);
+    // The EIP-155 tests give chain ids over 64 bits: load them as 0, which no test chain has.
+    const auto chain_id = load_or<intx::uint256>(j, "chainId", 1);
+    o.chain_id =
+        chain_id <= std::numeric_limits<uint64_t>::max() ? static_cast<uint64_t>(chain_id) : 0;
 
     if (const auto to_it = j.find("to"); to_it != j.end())
     {
         if (!to_it->is_null() && !to_it->get<std::string>().empty())
-            o.to = from_json<evmc::address>(*to_it);
+            o.to = from_json<Address>(*to_it);
     }
 
     if (const auto gas_price_it = j.find("gasPrice"); gas_price_it != j.end())
@@ -373,7 +393,7 @@ static void from_json_tx_common(const json::json& j, state::Transaction& o)
     {
         o.type = state::Transaction::Type::blob;
         for (const auto& hash : *it)
-            o.blob_hashes.push_back(from_json<bytes32>(hash));
+            o.blob_hashes.push_back(from_json<Hash>(hash));
     }
     else if (const auto au_it = j.find("authorizationList"); au_it != j.end())
     {
@@ -424,7 +444,7 @@ state::Transaction from_json<state::Transaction>(const json::json& j)
 
     if (const auto type_it = j.find("type"); type_it != j.end())
     {
-        const auto inferred_type = stdx::to_underlying(o.type);
+        const auto inferred_type = std::to_underlying(o.type);
         const auto type = from_json<uint8_t>(*type_it);
         if (type != inferred_type)
             throw std::invalid_argument("wrong transaction type: " + std::to_string(type) +
@@ -433,7 +453,18 @@ state::Transaction from_json<state::Transaction>(const json::json& j)
 
     o.r = from_json<intx::uint256>(j.at("r"));
     o.s = from_json<intx::uint256>(j.at("s"));
-    o.v = from_json<uint64_t>(j.at("v"));
+    // A legacy v over 64 bits encodes a chain id over 2**63 - 18 (EIP-155). Load it as the
+    // largest v of the same y parity and chain id 0, which no test chain has.
+    const auto v = from_json<intx::uint256>(j.at("v"));
+    if (v <= std::numeric_limits<uint64_t>::max())
+    {
+        o.v = static_cast<uint64_t>(v);
+    }
+    else
+    {
+        o.v = static_cast<uint64_t>(v) | ~uint64_t{1};
+        o.chain_id = 0;
+    }
 
     return o;
 }
@@ -476,8 +507,8 @@ static void from_json(const json::json& j, TestMultiTransaction::Indexes& o)
 static void from_json(const json::json& j, StateTransitionTest::Case::Expectation& o)
 {
     o.indexes = j.at("indexes").get<TestMultiTransaction::Indexes>();
-    o.state_hash = from_json<hash256>(j.at("hash"));
-    o.logs_hash = from_json<hash256>(j.at("logs"));
+    o.state_hash = from_json<Hash>(j.at("hash"));
+    o.logs_hash = from_json<Hash>(j.at("logs"));
     if (const auto it = j.find("expectException"); it != j.end())
         o.exception = map_legacy_exception(it->get<std::string>());
     o.txbytes = load_optional<bytes>(j, "txbytes");
@@ -542,33 +573,30 @@ std::vector<StateTransitionTest> load_state_tests(std::istream& input)
     return json::json::parse(input).get<std::vector<StateTransitionTest>>();
 }
 
-void validate_state(const TestState& state, evmc_revision rev)
+void validate_state(const TestState& state, Revision rev)
 {
     for (const auto& [addr, acc] : state)
     {
         if (state::is_precompile(rev, addr) && !acc.code.empty())
             throw std::invalid_argument("unexpected code at precompile address " + hex0x(addr));
 
-        const bool allowedEF = (rev >= EVMC_PRAGUE && is_code_delegated(acc.code)) ||
-                               // exceptions to EIP-3541 rule existing on Mainnet
-                               acc.code == "EF"_hex || acc.code == "EFF09f918bf09f9fa9"_hex;
-        if (rev >= EVMC_LONDON && !allowedEF && !acc.code.empty() && acc.code[0] == 0xEF)
+        // From Prague, allow code starting with the EIP-7702 delegation magic also when it is not
+        // a valid delegation designation (of other size). Such code cannot be created, but tests
+        // use it to check that it is executed as code and not as a delegation.
+        const bool allowedEF =
+            (rev >= Revision::PRAGUE && acc.code.starts_with(DELEGATION_MAGIC)) ||
+            // exceptions to EIP-3541 rule existing on Mainnet
+            acc.code == "EF"_hex || acc.code == "EFF09f918bf09f9fa9"_hex;
+        if (rev >= Revision::LONDON && !allowedEF && !acc.code.empty() && acc.code[0] == 0xEF)
             throw std::invalid_argument("unexpected code starting with 0xEF at " + hex0x(addr));
 
-        if (rev >= EVMC_PARIS && acc.code.empty() && acc.balance == 0 && acc.nonce == 0 &&
+        if (rev >= Revision::PARIS && acc.code.empty() && acc.balance == 0 && acc.nonce == 0 &&
             !acc.storage.empty())
             throw std::invalid_argument("empty account with non-empty storage at " + hex0x(addr));
 
-        if (rev >= EVMC_PRAGUE && is_code_delegated(acc.code) &&
-            acc.code.size() != std::size(DELEGATION_MAGIC) + sizeof(evmc::address))
-        {
-            throw std::invalid_argument(
-                "EIP-7702 delegation designator at " + hex0x(addr) + " has invalid size");
-        }
-
         for (const auto& [key, value] : acc.storage)
         {
-            if (is_zero(value))
+            if (value == Bytes32{})
             {
                 throw std::invalid_argument{"account " + hex0x(addr) +
                                             " contains invalid zero-value storage entry " +

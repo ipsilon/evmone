@@ -4,7 +4,9 @@
 
 #include "evm_fixture.hpp"
 #include <evmone/instructions_traits.hpp>
+#include <evmone/vm_context.hpp>
 #include <algorithm>
+#include <csignal>
 
 using namespace evmone;
 using namespace evmc::literals;
@@ -58,7 +60,7 @@ TEST_P(evm, memory_big_allocation)
     execute(code);
     EXPECT_STATUS(EVMC_SUCCESS);
     ASSERT_EQ(result.output_size, size);
-    for (auto b : bytes_view{result.output_data, result.output_size})
+    for (const auto b : bytes_view{result.output_data, result.output_size})
         EXPECT_EQ(b, 0);
 }
 
@@ -80,9 +82,50 @@ TEST_P(evm, memory_grow_mstore8)
         EXPECT_EQ(result.output_data[i], 0);
 }
 
+TEST_P(evm, memory_grow_by_word_zeros)
+{
+    // The words the memory grows by are zeros. An execution leaves 4 words of ones in the memory
+    // buffer, which the Baseline interpreter reuses for the next one: that one grows its memory
+    // word by word with MLOAD at MSIZE.
+    execute(4 * mstore(OP_MSIZE, push(~uint256{})));
+    ASSERT_EQ(result.status_code, EVMC_SUCCESS);
+    execute(push(0) + 4 * (mload(OP_MSIZE) + OP_OR) + ret_top());
+    EXPECT_STATUS(EVMC_SUCCESS);
+    EXPECT_OUTPUT_INT(0);
+}
+
+/// The largest EVM memory of the outermost execution: the rest of a segment.
+constexpr auto MAX_MEMORY_SIZE = SEGMENT_SIZE - STACK_SPACE_SIZE;
+
+TEST_P(evm, memory_max_size)
+{
+    execute(mstore(MAX_MEMORY_SIZE - 32, 0));
+    EXPECT_STATUS(EVMC_SUCCESS);
+}
+
+TEST_P(evm, memory_above_max_size)
+{
+    const bytecode codes[]{
+        mstore(MAX_MEMORY_SIZE, 0),
+        // The growth by one word.
+        mstore(MAX_MEMORY_SIZE - 32, 0) + mstore(MAX_MEMORY_SIZE, 0),
+    };
+    for (const auto& code : codes)
+    {
+        EXPECT_DEATH(
+            {
+                // Exit on abort to write the coverage profile.
+                std::signal(SIGABRT, [](int) { std::exit(EXIT_FAILURE); });
+                execute(code);
+            },
+            "evmone: EVM memory too large")
+            << code;
+    }
+}
+
 TEST_P(evm, mstore8_memory_cost)
 {
-    auto code = push(0) + mstore8(0);
+    const auto code = push(0) + mstore8(0);
     execute(12, code);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
     execute(11, code);
@@ -105,6 +148,8 @@ TEST_P(evm, calldatacopy_memory_cost)
 }
 
 
+namespace
+{
 struct memory_access_opcode
 {
     Opcode opcode;
@@ -113,7 +158,7 @@ struct memory_access_opcode
 };
 
 
-static constexpr memory_access_opcode memory_access_opcodes[] = {
+constexpr memory_access_opcode memory_access_opcodes[] = {
     {OP_KECCAK256, 0, 1},
     {OP_CALLDATACOPY, 0, 2},
     {OP_CODECOPY, 0, 2},
@@ -142,6 +187,7 @@ static constexpr memory_access_opcode memory_access_opcodes[] = {
     {OP_CREATE, 1, 2},
     {OP_CREATE2, 1, 2},
 };
+}  // namespace
 
 struct
 {
@@ -175,7 +221,7 @@ struct
 
 TEST_P(evm, memory_access)
 {
-    rev = EVMC_EXPERIMENTAL;
+    rev = Revision::EXPERIMENTAL;
     // This test checks if instructions accessing memory properly respond with out-of-gas
     // error for combinations of memory offset and memory size arguments.
 
@@ -242,7 +288,7 @@ TEST_P(evm, memory_access)
 
 TEST_P(evm, mcopy)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
     bytecode s;
     s += mstore(0, push(0x0123456789abcdef000000000000000000000000000000000000000000000000_u256)) +
          mcopy(32, 0, 8) + ret(32, 8);
@@ -293,7 +339,7 @@ TEST_P(evm, mcopy)
 
 TEST_P(evm, mcopy_memory_cost)
 {
-    rev = EVMC_CANCUN;
+    rev = Revision::CANCUN;
     const auto code = mcopy(0, 0, 1);
     execute(18, code);
     EXPECT_GAS_USED(EVMC_SUCCESS, 18);

@@ -29,6 +29,12 @@
 #include <stdint.h>  /* Definition of int64_t, uint64_t. */
 
 #ifdef __cplusplus
+namespace evmone
+{
+class VMContext;
+enum class Revision : uint32_t;
+}  // namespace evmone
+
 extern "C" {
 #endif
 
@@ -45,7 +51,7 @@ enum
      *
      * @see @ref versioning
      */
-    EVMC_ABI_VERSION = 19
+    EVMC_ABI_VERSION = 22
 };
 
 
@@ -376,27 +382,6 @@ enum evmc_status_code
     EVMC_OUT_OF_MEMORY = -3
 };
 
-/* Forward declaration. */
-struct evmc_result;
-
-/**
- * Releases resources assigned to an execution result.
- *
- * This function releases memory (and other resources, if any) assigned to the
- * specified execution result making the result object invalid.
- *
- * @param result  The execution result which resources are to be released. The
- *                result itself it not modified by this function, but becomes
- *                invalid and user MUST discard it as well.
- *                This MUST NOT be NULL.
- *
- * @note
- * The result is passed by pointer to avoid (shallow) copy of the ::evmc_result
- * struct. Think of this as the best possible C language approximation to
- * passing objects by reference.
- */
-typedef void (*evmc_release_result_fn)(const struct evmc_result* result);
-
 /** The state-gas counters of an execution (EIP-8037). */
 struct evmc_state_gas
 {
@@ -444,8 +429,8 @@ struct evmc_result
      * The output contains data coming from RETURN opcode (iff evmc_result::code
      * field is ::EVMC_SUCCESS) or from REVERT opcode.
      *
-     * The memory containing the output data is owned by EVM and has to be
-     * freed with evmc_result::release().
+     * The result does not own the output: see ::evmc_execute_fn and ::evmc_call_fn
+     * for how long it stays valid.
      *
      * This pointer MAY be NULL.
      * If evmc_result::output_size is 0 this pointer MUST NOT be dereferenced.
@@ -458,27 +443,6 @@ struct evmc_result
      * If evmc_result::output_data is NULL this MUST be 0.
      */
     size_t output_size;
-
-    /**
-     * The method releasing all resources associated with the result object.
-     *
-     * This method (function pointer) is optional (MAY be NULL) and MAY be set
-     * by the VM implementation. If set it MUST be called by the user once to
-     * release memory and other resources associated with the result object.
-     * Once the resources are released the result object MUST NOT be used again.
-     *
-     * The suggested code pattern for releasing execution results:
-     * @code
-     * struct evmc_result result = ...;
-     * if (result.release)
-     *     result.release(&result);
-     * @endcode
-     *
-     * @note
-     * It works similarly to C++ virtual destructor. Attaching the release
-     * function to the result itself allows VM composition.
-     */
-    evmc_release_result_fn release;
 };
 
 
@@ -822,7 +786,9 @@ typedef enum evmc_access_status (*evmc_access_storage_fn)(struct evmc_host_conte
  *
  * @param context  The pointer to the Host execution context.
  * @param msg      The call parameters.
- * @return         The result of the call.
+ * @return         The result of the call. Its output MUST stay valid until the next call
+ *                 with the same @p context, except when it is the output of an execution nested
+ *                 in the VM context of the caller: the VM keeps this output valid for itself.
  */
 typedef struct evmc_result (*evmc_call_fn)(struct evmc_host_context* context,
                                            const struct evmc_message* msg);
@@ -929,144 +895,19 @@ typedef enum evmc_set_option_result (*evmc_set_option_fn)(struct evmc_vm* vm,
 
 
 /**
- * EVM revision.
- *
- * The revision of the EVM specification based on the Ethereum
- * upgrade / hard fork codenames.
- */
-enum evmc_revision
-{
-    /**
-     * The Frontier revision.
-     *
-     * The one Ethereum launched with.
-     */
-    EVMC_FRONTIER,
-
-    /**
-     * The Homestead revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-606
-     */
-    EVMC_HOMESTEAD,
-
-    /**
-     * The Tangerine Whistle revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-608
-     */
-    EVMC_TANGERINE_WHISTLE,
-
-    /**
-     * The Spurious Dragon revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-607
-     */
-    EVMC_SPURIOUS_DRAGON,
-
-    /**
-     * The Byzantium revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-609
-     */
-    EVMC_BYZANTIUM,
-
-    /**
-     * The Petersburg revision.
-     *
-     * Other names: Constantinople2, ConstantinopleFix.
-     *
-     * https://eips.ethereum.org/EIPS/eip-1716
-     */
-    EVMC_PETERSBURG,
-
-    /**
-     * The Istanbul revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-1679
-     */
-    EVMC_ISTANBUL,
-
-    /**
-     * The Berlin revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/berlin.md
-     */
-    EVMC_BERLIN,
-
-    /**
-     * The London revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/london.md
-     */
-    EVMC_LONDON,
-
-    /**
-     * The Paris revision (aka The Merge).
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/paris.md
-     */
-    EVMC_PARIS,
-
-    /**
-     * The Shanghai revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/shanghai.md
-     */
-    EVMC_SHANGHAI,
-
-    /**
-     * The Cancun revision.
-     *
-     * https://github.com/ethereum/execution-specs/blob/master/network-upgrades/mainnet-upgrades/cancun.md
-     */
-    EVMC_CANCUN,
-
-    /**
-     * The Prague / Pectra revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-7600
-     */
-    EVMC_PRAGUE,
-
-    /**
-     * The Osaka / Fusaka revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-7607
-     */
-    EVMC_OSAKA,
-
-    /**
-     * The Amsterdam / Glamsterdam revision.
-     *
-     * https://eips.ethereum.org/EIPS/eip-7773
-     */
-    EVMC_AMSTERDAM,
-
-    /**
-     * The unspecified EVM revision used for EVM implementations to expose
-     * experimental features.
-     */
-    EVMC_EXPERIMENTAL,
-
-    /** The maximum EVM revision supported. */
-    EVMC_MAX_REVISION = EVMC_EXPERIMENTAL,
-
-    /**
-     * The latest known EVM revision with finalized specification.
-     *
-     * This is handy for EVM tools to always use the latest revision available.
-     */
-    EVMC_LATEST_STABLE_REVISION = EVMC_OSAKA
-};
-
-
-/**
  * Executes the given code using the input from the message.
  *
  * This function MAY be invoked multiple times for a single VM instance.
  *
  * @param vm         The VM instance. This argument MUST NOT be NULL.
+ * @param vm_ctx     The VM context, created by evmone::create_vm_context().
+ *                   The context MUST outlive the execution. It MUST NOT be used by other
+ *                   executions at the same time, except the executions nested in this one,
+ *                   started by the evmc_host_interface::call of its @p host, which MUST have
+ *                   a greater msg->depth. This execution and the executions nested in it share
+ *                   one transaction context, which the VM gets once, from the host of any of
+ *                   them. An execution with over 2^28 gas may abort the process, see
+ *                   evmone::create_vm_context().
  * @param host       The Host interface. This argument MUST NOT be NULL.
  * @param context    The opaque pointer to the Host execution context.
  *                   This argument MAY be NULL. The VM MUST pass the same
@@ -1076,12 +917,17 @@ enum evmc_revision
  * @param msg        The call parameters. See ::evmc_message. This argument MUST NOT be NULL.
  * @param code       The reference to the code to be executed. This argument MAY be NULL.
  * @param code_size  The length of the code. If @p code is NULL this argument MUST be 0.
- * @return           The execution result.
+ * @return           The execution result. Its output is in @p vm_ctx and stays valid until
+ *                   another execution with the context starts or the context is destroyed.
+ *                   The host MUST NOT use the output of a nested execution after the
+ *                   evmc_host_interface::call which started it returns, but MAY return it as the
+ *                   output of this call.
  */
 typedef struct evmc_result (*evmc_execute_fn)(struct evmc_vm* vm,
+                                              evmone::VMContext& vm_ctx,
                                               const struct evmc_host_interface* host,
                                               struct evmc_host_context* context,
-                                              enum evmc_revision rev,
+                                              evmone::Revision rev,
                                               const struct evmc_message* msg,
                                               uint8_t const* code,
                                               size_t code_size);

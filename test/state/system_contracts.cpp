@@ -7,47 +7,39 @@
 #include "host.hpp"
 #include "state_view.hpp"
 #include <evmone/constants.hpp>
+#include <evmone/vm.hpp>
 
 namespace evmone::state
 {
 namespace
 {
-/// Convert an address to a 32-byte value, left-padded with zeros.
-/// TODO: Deduplicate with to_bytes32 in test/utils/utils.hpp.
-bytes32 to_bytes32(const address& addr) noexcept
-{
-    bytes32 res{};
-    std::copy_n(addr.bytes, sizeof(addr), &res.bytes[sizeof(res) - sizeof(addr)]);
-    return res;
-}
-
 /// Information about a registered "storage" system contract. They are executed at the block start
 /// to store additional information in the State.
 struct StorageSystemContract
 {
-    using GetInputFn = bytes32(const BlockInfo&, const BlockHashes&) noexcept;
+    using GetInputFn = Hash(const BlockInfo&, const BlockHashes&) noexcept;
 
-    evmc_revision since = EVMC_MAX_REVISION;  ///< EVM revision in which added.
-    address addr;                             ///< Address of the system contract.
-    GetInputFn* get_input = nullptr;          ///< How to get the input for the system call.
+    Revision since = Revision::MAX;   ///< EVM revision in which added.
+    Address addr;                     ///< Address of the system contract.
+    GetInputFn* get_input = nullptr;  ///< How to get the input for the system call.
 };
 
 /// Information about a registered "requests" system contract. They are executed at the block end
 /// and produce requests: typed sequence of bytes.
 struct RequestsSystemContract
 {
-    evmc_revision since = EVMC_MAX_REVISION;                ///< EVM revision in which added.
-    address addr;                                           ///< Address of the system contract.
+    Revision since = Revision::MAX;                         ///< EVM revision in which added.
+    Address addr;                                           ///< Address of the system contract.
     Requests::Type request_type = Requests::Type::deposit;  ///< Type of requests produced.
 };
 
 /// Registered "storage" system contracts.
 constexpr std::array STORAGE_SYSTEM_CONTRACTS{
-    StorageSystemContract{EVMC_CANCUN, BEACON_ROOTS_ADDRESS,
+    StorageSystemContract{Revision::CANCUN, BEACON_ROOTS_ADDRESS,
         [](const BlockInfo& block, const BlockHashes&) noexcept {
             return block.parent_beacon_block_root;
         }},
-    StorageSystemContract{EVMC_PRAGUE, HISTORY_STORAGE_ADDRESS,
+    StorageSystemContract{Revision::PRAGUE, HISTORY_STORAGE_ADDRESS,
         [](const BlockInfo& block, const BlockHashes& block_hashes) noexcept {
             return block_hashes.get_block_hash(block.number - 1);
         }},
@@ -56,22 +48,22 @@ constexpr std::array STORAGE_SYSTEM_CONTRACTS{
 /// Registered "requests" system contracts.
 constexpr std::array REQUESTS_SYSTEM_CONTRACTS{
     RequestsSystemContract{
-        EVMC_PRAGUE,
+        Revision::PRAGUE,
         WITHDRAWAL_REQUEST_ADDRESS,
         Requests::Type::withdrawal,
     },
     RequestsSystemContract{
-        EVMC_PRAGUE,
+        Revision::PRAGUE,
         CONSOLIDATION_REQUEST_ADDRESS,
         Requests::Type::consolidation,
     },
     RequestsSystemContract{
-        EVMC_AMSTERDAM,
+        Revision::AMSTERDAM,
         BUILDER_DEPOSIT_CONTRACT_ADDRESS,
         Requests::Type::builder_deposit,
     },
     RequestsSystemContract{
-        EVMC_AMSTERDAM,
+        Revision::AMSTERDAM,
         BUILDER_EXIT_CONTRACT_ADDRESS,
         Requests::Type::builder_exit,
     },
@@ -85,27 +77,27 @@ static_assert(std::ranges::is_sorted(REQUESTS_SYSTEM_CONTRACTS, by_rev),
 
 
 evmc::Result execute_system_call(State& state, const BlockInfo& block,
-    const BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm, const address& addr,
-    bytes_view code, bytes_view input)
+    const BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx, const Address& addr,
+    bytes_view code, std::span<const uint8_t> input)
 {
     const evmc_message msg{
         .kind = EVMC_CALL,
         .gas = 30'000'000,
         .state_gas = 16 * STORAGE_SET_STATE_GAS,  // Additional state-gas (EIP-8037).
-        .recipient = addr,
-        .sender = SYSTEM_ADDRESS,
+        .recipient = to_evmc_address(addr),
+        .sender = to_evmc_address(SYSTEM_ADDRESS),
         .input_data = input.data(),
         .input_size = input.size(),
     };
 
     const Transaction empty_tx{};
-    Host host{rev, vm, state, block, block_hashes, empty_tx};
-    return vm.execute(host, rev, msg, code.data(), code.size());
+    Host host{rev, vm, vm_ctx, state, block, block_hashes, empty_tx};
+    return evmone::execute(vm, vm_ctx, host, rev, msg, code);
 }
 }  // namespace
 
 StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& block,
-    const BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm)
+    const BlockHashes& block_hashes, Revision rev, VM& vm, VMContext& vm_ctx)
 {
     State state{state_view};
     for (const auto& [since, addr, get_input] : STORAGE_SYSTEM_CONTRACTS)
@@ -122,8 +114,8 @@ StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& 
         // The call is unchecked: a failure only reverts its state changes for testing.
         const auto input32 = get_input(block, block_hashes);
         const auto checkpoint = state.checkpoint();
-        const auto res =
-            execute_system_call(state, block, block_hashes, rev, vm, addr, code, input32);
+        const auto res = execute_system_call(
+            state, block, block_hashes, rev, vm, vm_ctx, addr, code, input32.bytes);
         if (res.status_code != EVMC_SUCCESS) [[unlikely]]
             state.rollback(checkpoint);
     }
@@ -132,7 +124,8 @@ StateDiff system_call_block_start(const StateView& state_view, const BlockInfo& 
 }
 
 std::variant<RequestsResult, std::error_code> system_call_block_end(const StateView& state_view,
-    const BlockInfo& block, const BlockHashes& block_hashes, evmc_revision rev, evmc::VM& vm)
+    const BlockInfo& block, const BlockHashes& block_hashes, Revision rev, VM& vm,
+    VMContext& vm_ctx)
 {
     State state{state_view};
     std::vector<Requests> requests;
@@ -146,7 +139,8 @@ std::variant<RequestsResult, std::error_code> system_call_block_end(const StateV
         if (code.empty())
             return make_error_code(SYSTEM_CONTRACT_EMPTY);
 
-        const auto res = execute_system_call(state, block, block_hashes, rev, vm, addr, code, {});
+        const auto res =
+            execute_system_call(state, block, block_hashes, rev, vm, vm_ctx, addr, code, {});
         if (res.status_code != EVMC_SUCCESS)
             return make_error_code(SYSTEM_CONTRACT_CALL_FAILED);
         requests.emplace_back(request_type, bytes_view{res.output_data, res.output_size});
@@ -155,7 +149,7 @@ std::variant<RequestsResult, std::error_code> system_call_block_end(const StateV
 }
 
 void emit_transfer_log(
-    std::vector<Log>& logs, const address& sender, const address& recipient, const uint256& amount)
+    std::vector<Log>& logs, const Address& sender, const Address& recipient, const uint256& amount)
 {
     /// The ETH transfer log topic (EIP-7708): keccak256("Transfer(address,address,uint256)")
     constexpr auto TRANSFER_EVENT_TOPIC =
@@ -168,6 +162,6 @@ void emit_transfer_log(
         return;
 
     logs.push_back({SYSTEM_ADDRESS, bytes{intx::be::store<uint256be>(amount)},
-        {TRANSFER_EVENT_TOPIC, to_bytes32(sender), to_bytes32(recipient)}});
+        {TRANSFER_EVENT_TOPIC, pad_to_bytes32(sender), pad_to_bytes32(recipient)}});
 }
 }  // namespace evmone::state

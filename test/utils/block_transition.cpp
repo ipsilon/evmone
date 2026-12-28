@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "block_transition.hpp"
+#include <evmone/vm.hpp>
 #include <test/state/errors.hpp>
 #include <test/state/state.hpp>
 #include <test/state/system_contracts.hpp>
@@ -35,13 +36,15 @@ public:
 };
 }  // namespace
 
-TransitionResult apply_block(const TestState& state, evmc::VM& vm, const state::BlockInfo& block,
-    const state::BlockHashes& block_hashes, const std::vector<state::Transaction>& txs,
-    evmc_revision rev, int64_t blob_gas_limit, const BlockTransitionOptions& opts)
+TransitionResult apply_block(const TestState& state, VM& vm, VMContext& vm_ctx,
+    const state::BlockInfo& block, const state::BlockHashes& block_hashes,
+    const std::vector<state::Transaction>& txs, Revision rev, int64_t blob_gas_limit,
+    const BlockTransitionOptions& opts)
 {
     const bool trace_enabled = static_cast<bool>(opts.open_trace);
+    // Each apply_block() call adds another tracer to the VM.
     if (trace_enabled)
-        vm.set_option("trace", "1");  // This actually appends a new tracer on each set_option().
+        vm.add_tracer(create_instruction_tracer(std::clog));
 
     TestState block_state(state);
 
@@ -49,13 +52,13 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, const state::
     // access index.
     state::BalBuilder bal_builder;
     const auto apply = [&](size_t index, const state::StateDiff& diff) {
-        if (rev >= EVMC_AMSTERDAM)
+        if (rev >= Revision::AMSTERDAM)
             bal_builder.record_diff(static_cast<uint32_t>(index), diff, state);
         block_state.apply(diff);
     };
 
     if (!opts.skip_system_calls)
-        apply(0, state::system_call_block_start(block_state, block, block_hashes, rev, vm));
+        apply(0, state::system_call_block_start(block_state, block, block_hashes, rev, vm, vm_ctx));
 
     std::vector<RejectedTransaction> rejected_txs;
     std::vector<state::TransactionReceipt> receipts;
@@ -83,13 +86,13 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, const state::
         }
         else
         {
-            auto receipt = state::transition(block_state, block, block_hashes, tx, rev, vm,
+            auto receipt = state::transition(block_state, block, block_hashes, tx, rev, vm, vm_ctx,
                 std::get<state::TransactionProperties>(tx_props_or_err));
             apply(i + 1, receipt.state_diff);
 
             cumulative_gas_used += receipt.gas_used;
             receipt.cumulative_gas_used = cumulative_gas_used;
-            if (rev < EVMC_BYZANTIUM)
+            if (rev < Revision::BYZANTIUM)
                 receipt.post_state = state::mpt_hash(block_state);
 
             // Block gas accounting, with EIP-7778 applied in transition(). The execution
@@ -97,6 +100,7 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, const state::
             block_gas_left -= receipt.block_gas_used - receipt.state_gas_used;
             block_state_gas_left -= receipt.state_gas_used;
             blob_gas_left -= static_cast<int64_t>(tx.blob_gas_used());
+            receipt.output = {};  // The next execution invalidates it.
             receipts.emplace_back(std::move(receipt));
         }
     }
@@ -109,7 +113,7 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, const state::
     std::error_code requests_error;
     if (!opts.skip_system_calls)
     {
-        if (rev >= EVMC_PRAGUE)
+        if (rev >= Revision::PRAGUE)
         {
             if (auto opt_deposits = collect_deposit_requests(receipts); opt_deposits.has_value())
                 requests.emplace_back(std::move(*opt_deposits));
@@ -119,7 +123,7 @@ TransitionResult apply_block(const TestState& state, evmc::VM& vm, const state::
         if (!requests_error)
         {
             auto block_end =
-                state::system_call_block_end(block_state, block, block_hashes, rev, vm);
+                state::system_call_block_end(block_state, block, block_hashes, rev, vm, vm_ctx);
             if (const auto* ec = std::get_if<std::error_code>(&block_end))
                 requests_error = *ec;
             else

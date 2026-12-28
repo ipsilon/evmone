@@ -50,8 +50,8 @@ template <typename UintT, const UintT& Mod>
 void modarith_mul(benchmark::State& state)
 {
     const evmone::crypto::ModArith<UintT> m{Mod};
-    auto a = m.to_mont(Mod / 2);
-    auto b = m.to_mont(Mod / 3);
+    auto a = m.to_internal(Mod / 2);
+    auto b = m.to_internal(Mod / 3);
 
     while (state.KeepRunningBatch(2))
     {

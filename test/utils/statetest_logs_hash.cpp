@@ -8,7 +8,7 @@
 
 namespace evmone::test
 {
-hash256 logs_hash(const std::vector<state::Log>& logs)
+Hash logs_hash(const std::vector<state::Log>& logs)
 {
     return keccak256(rlp::encode(logs));
 }

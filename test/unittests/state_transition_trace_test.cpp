@@ -5,7 +5,7 @@
 #include "state_transition.hpp"
 #include <test/utils/bytecode.hpp>
 
-using namespace evmc::literals;
+using namespace evmone::literals;
 using namespace evmone::test;
 
 TEST_F(state_transition, trace_example)

@@ -20,7 +20,7 @@ constexpr auto MAX_TX_GAS_LIMIT = 0x1000000;  // 2**24
 /// The maximum allowed transaction gas limit of both dimensions: execution + state (EIP-8037).
 constexpr auto MAX_TX_TOTAL_GAS_LIMIT = std::numeric_limits<uint32_t>::max();
 
-using AccessList = std::vector<std::pair<address, std::vector<bytes32>>>;
+using AccessList = std::vector<std::pair<Address, std::vector<Bytes32>>>;
 
 /// Decodes an EIP-7702 authorization.
 ///
@@ -70,11 +70,11 @@ struct Transaction
     intx::uint256 max_gas_price;
     intx::uint256 max_priority_gas_price;
     intx::uint256 max_blob_gas_price;
-    address sender;
-    std::optional<address> to;
+    Address sender;
+    std::optional<Address> to;
     intx::uint256 value;
     AccessList access_list;
-    std::vector<bytes32> blob_hashes;
+    std::vector<Hash> blob_hashes;
     uint64_t chain_id = 0;
     uint64_t nonce = 0;
     intx::uint256 r;
@@ -98,7 +98,7 @@ struct Transaction
 /// be what decode_transaction(@p txbytes) returned.
 ///
 /// The recovery is strict at every revision: r, s in [1, secp256k1n) and low s (EIP-2).
-[[nodiscard]] std::optional<address> recover_sender(
+[[nodiscard]] std::optional<Address> recover_sender(
     const Transaction& tx, bytes_view txbytes) noexcept;
 
 /// Transaction properties computed during the validation needed for the execution.
@@ -116,9 +116,9 @@ struct TransactionProperties
 
 struct Log
 {
-    address addr;
+    Address addr;
     bytes data;
-    std::vector<bytes32> topics;
+    std::vector<Bytes32> topics;
 };
 
 /// Transaction Receipt
@@ -151,8 +151,13 @@ struct TransactionReceipt
     BloomFilter logs_bloom_filter;
     StateDiff state_diff;
 
+    /// The output of the top-level call or creation: the return data or the revert data, empty for
+    /// a successful creation. It is in the VM context and stays valid until the next execution
+    /// with the context.
+    bytes_view output;
+
     /// Root hash of the state after this transaction. Used only in old pre-Byzantium transactions.
-    std::optional<bytes32> post_state;
+    std::optional<Hash> post_state;
 };
 
 }  // namespace evmone::state
