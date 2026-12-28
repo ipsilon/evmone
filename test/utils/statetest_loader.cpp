@@ -403,18 +403,12 @@ static void from_json_tx_common(const json::json& j, state::Transaction& o)
 }
 
 /// Derives the address of the secret key a state test signs its transaction with.
-/// The scalar multiplication is not constant-time, which is fine for public test keys.
-static address secret_key_to_address(const json::json& j_secret_key)
+static Address secret_key_to_address(const json::json& j_secret_key)
 {
-    using namespace crypto::secp256k1;
-    static constexpr AffinePoint G{
-        0x79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798_u256,
-        0x483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8_u256};
-
     const auto secret_key = from_json<intx::uint256>(j_secret_key);
-    if (secret_key == 0 || secret_key >= Curve::ORDER)
+    if (secret_key == 0 || secret_key >= crypto::secp256k1::Curve::ORDER)
         throw std::invalid_argument("invalid secretKey: " + j_secret_key.get<std::string>());
-    return to_address(crypto::ecc::to_affine(crypto::ecc::mul(G, secret_key)));
+    return crypto::secp256k1::secret_key_to_address(secret_key);
 }
 
 template <>

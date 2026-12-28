@@ -57,6 +57,11 @@ Address to_address(std::span<const uint8_t, 64> pubkey) noexcept;
 /// Convert the secp256k1 point (uncompressed public key) to Ethereum address.
 Address to_address(const AffinePoint& pt) noexcept;
 
+/// Computes the Ethereum address of the secret key, which must be in [1, Curve::ORDER).
+///
+/// Not constant-time: use only for public test keys, never for real secrets.
+Address secret_key_to_address(const uint256& secret_key) noexcept;
+
 /// The strictness of the signer recovery from a signature.
 enum class RecoveryMode : bool
 {
