@@ -107,6 +107,22 @@ jobs:
           echo "$BENCHMARK_FIXTURES_SHA256  /tmp/fixtures_benchmark.tar.gz" | sha256sum -c
           tar -xzf /tmp/fixtures_benchmark.tar.gz $(printf "$FIXTURES/%s " ${{ matrix.fixtures }})
 
+      # CodSpeed's Valgrind runs the ADX instructions, but its emulated CPUID does not report them.
+      # The CodSpeed action uses the Valgrind installed here.
+      # TODO: Remove when the action installs a release with CodSpeedHQ/valgrind-codspeed#87.
+      - name: Install Valgrind with ADX enabled
+        env:
+          VERSION: 3.26.0-0codspeed14
+          SHA256: 956b0d0d9cac8e02fb32eb72aebe3c31946dde68e6f4cd89c004cb05734035ac
+        run: |
+          curl -L --fail --retry 3 -o /tmp/valgrind.deb \
+            https://github.com/CodSpeedHQ/valgrind-codspeed/releases/download/$VERSION/valgrind_${VERSION}_ubuntu-26.04_amd64.deb
+          echo "$SHA256  /tmp/valgrind.deb" | sha256sum -c
+          sudo apt-get -qy install /tmp/valgrind.deb
+          # Set the ADX bit in the constant for EBX of CPUID leaf 7.
+          sudo perl -0777 -pi -e 's/\x0d\xaa\x27\x00\x00/\x0d\xaa\x27\x08\x00/ or die' \
+            /usr/libexec/valgrind/callgrind-amd64-linux
+
       - name: Benchmark
         uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
         with:
