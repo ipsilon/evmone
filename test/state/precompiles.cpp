@@ -108,10 +108,7 @@ PrecompileAnalysis expmod_analyze(bytes_view input, Revision rev) noexcept
 
     const auto calc_adjusted_exp_len = [input, rev](size_t offset, uint32_t len) noexcept {
         const auto head_len = std::min(size_t{len}, size_t{32});
-        const auto head_explicit_bytes =
-            offset < input.size() ?
-                input.substr(offset, std::min(head_len, input.size() - offset)) :
-                bytes_view{};
+        const auto head_explicit_bytes = input.substr(offset, head_len);
 
         const auto top_byte_index = head_explicit_bytes.find_first_not_of(uint8_t{0});
         const auto exp_bit_width =
@@ -190,7 +187,10 @@ PrecompileAnalysis expmod_analyze(bytes_view input, Revision rev) noexcept
     const auto exp_len = static_cast<uint32_t>(exp_len256);
     const auto mod_len = static_cast<uint32_t>(mod_len256);
 
-    const auto adjusted_exp_len = calc_adjusted_exp_len(sizeof(input_header) + base_len, exp_len);
+    // The offset of the exponent may not fit in 32 bits.
+    const auto exp_off =
+        std::min<uint64_t>(sizeof(input_header) + uint64_t{base_len}, input.size());
+    const auto adjusted_exp_len = calc_adjusted_exp_len(static_cast<size_t>(exp_off), exp_len);
     const auto max_len = std::max(mod_len, base_len);
     const auto gas = umul(calc_mult_complexity(max_len), adjusted_exp_len) / final_divisor;
     const auto gas_clamped = std::clamp<uint128>(gas, min_gas, GasCostMax);

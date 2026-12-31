@@ -598,24 +598,42 @@ TEST(expmod, incomplete_inputs)
 
 TEST(expmod, lengths_sum_above_32_bits)
 {
-    // The base and the exponent lengths add up to 2 + 0xffffffff, so the modulus is in the zero
-    // bytes past the input. The input costs a finite amount of gas only before EIP-7823.
-    const auto input = evmc::from_spaced_hex(
-        "0000000000000000000000000000000000000000000000000000000000000002 "
-        "00000000000000000000000000000000000000000000000000000000ffffffff "
-        "0000000000000000000000000000000000000000000000000000000000000001 0103")
-                           .value();
-    const auto [gas_cost, max_output_size] =
-        evmone::state::expmod_analyze(input, evmone::Revision::BYZANTIUM);
-    EXPECT_EQ(gas_cost, 6'871'947'620);
-    ASSERT_EQ(max_output_size, 1);
+    // The base and the exponent lengths add up to at least 2³², so the modulus is in the zero
+    // bytes past the input. The inputs cost a finite amount of gas only before EIP-7823.
+    struct TestCase
+    {
+        uint32_t base_len;
+        uint32_t exp_len;
+        int64_t gas_cost;
+    };
+    static constexpr TestCase TEST_CASES[]{
+        {1, 0xffffffff, 1'717'986'917},
+        {2, 0xffffffff, 6'871'947'620},
+        {0xffffffff, 2, 57'646'178'282'703'899},
+    };
 
-    uint8_t output[1]{0xfe};
-    const auto [status, output_size] =
-        evmone::state::expmod_execute(input.data(), input.size(), output, std::size(output));
-    EXPECT_EQ(status, EVMC_SUCCESS);
-    EXPECT_EQ(output_size, 1);
-    EXPECT_EQ(output[0], 0);
+    for (const auto& [base_len, exp_len, expected_gas_cost] : TEST_CASES)
+    {
+        SCOPED_TRACE(base_len);
+        uint8_t input[3 * 32 + 2]{};
+        intx::be::unsafe::store(&input[0], intx::uint256{base_len});
+        intx::be::unsafe::store(&input[32], intx::uint256{exp_len});
+        intx::be::unsafe::store(&input[64], intx::uint256{1});
+        input[96] = 0x01;
+        input[97] = 0x03;
+
+        const auto [gas_cost, max_output_size] =
+            evmone::state::expmod_analyze({input, std::size(input)}, evmone::Revision::BYZANTIUM);
+        EXPECT_EQ(gas_cost, expected_gas_cost);
+        ASSERT_EQ(max_output_size, 1);
+
+        uint8_t output[1]{0xfe};
+        const auto [status, output_size] =
+            evmone::state::expmod_execute(input, std::size(input), output, std::size(output));
+        EXPECT_EQ(status, EVMC_SUCCESS);
+        EXPECT_EQ(output_size, 1);
+        EXPECT_EQ(output[0], 0);
+    }
 }
 
 TEST(expmod, huge_inputs_analysis)
