@@ -140,17 +140,17 @@ std::optional<Transaction> decode_transaction(bytes_view data) noexcept
     return tx;
 }
 
-std::optional<Address> recover_sender(const Transaction& tx, bytes_view txbytes) noexcept
+Hash compute_transaction_signing_hash(const Transaction& tx, bytes_view txbytes) noexcept
 {
     // The signing preimage is the transaction's encoding without the trailing (v, r, s).
     const auto typed = tx.type != Transaction::Type::legacy;
     auto envelope = txbytes.substr(typed ? 1 : 0);  // Skip the EIP-2718 type byte.
     bytes_view payload;
     [[maybe_unused]] const auto is_list = rlp::take_list_payload(envelope, payload);
-    assert(is_list);  // tx has been decoded from txbytes, so its list header is valid.
+    assert(is_list);  // txbytes is a serialized transaction, so its list header is valid.
 
     // Find the length of the encoded signature to find the preimage length.
-    // The decoder accepts only canonical integers, so re-encoding (v, r, s) gives their wire sizes.
+    // The serialized integers are canonical, so re-encoding (v, r, s) gives their wire sizes.
     const auto signature_size =
         rlp::encode(tx.v).size() + rlp::encode(tx.r).size() + rlp::encode(tx.s).size();
     assert(signature_size <= payload.size());
@@ -161,12 +161,17 @@ std::optional<Address> recover_sender(const Transaction& tx, bytes_view txbytes)
     if (!typed && tx.chain_id_protected())
         preimage += rlp::encode(tx.chain_id) + rlp::encode(uint64_t{}) + rlp::encode(uint64_t{});
 
+    return keccak256((typed ? bytes{std::to_underlying(tx.type)} : bytes{}) +
+                     rlp::internal::wrap_list(preimage));
+}
+
+std::optional<Address> recover_sender(const Transaction& tx, bytes_view txbytes) noexcept
+{
     // A typed v is {0, 1}. A legacy v is 27 + y_parity, or 35 + 2 * chain_id + y_parity (EIP-155):
     // both bases are odd, so an even v means y_parity 1.
-    const auto y_parity = typed ? tx.v != 0 : tx.v % 2 == 0;
+    const auto y_parity = tx.type != Transaction::Type::legacy ? tx.v != 0 : tx.v % 2 == 0;
 
-    const auto h = keccak256((typed ? bytes{std::to_underlying(tx.type)} : bytes{}) +
-                             rlp::internal::wrap_list(preimage));
+    const auto h = compute_transaction_signing_hash(tx, txbytes);
     const auto r_bytes = intx::be::store<Bytes32>(tx.r);
     const auto s_bytes = intx::be::store<Bytes32>(tx.s);
     return crypto::secp256k1::ecrecover(

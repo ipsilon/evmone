@@ -12,10 +12,6 @@
 
 namespace evmone::state
 {
-namespace
-{
-/// Computes the hash the authorization tuple is signed over (EIP-7702):
-/// keccak256(0x05 || rlp([chain_id, address, nonce])).
 Hash compute_authorization_signing_hash(const Authorization& auth) noexcept
 {
     static constexpr uint8_t MAGIC = 0x05;
@@ -24,7 +20,6 @@ Hash compute_authorization_signing_hash(const Authorization& auth) noexcept
     //   Find helpers in compute_create_address() and process_authorization_list().
     return keccak256(bytes{MAGIC} + rlp::encode_tuple(auth.chain_id, auth.addr, auth.nonce));
 }
-}  // namespace
 
 std::optional<Address> recover_authority(const Authorization& auth) noexcept
 {
