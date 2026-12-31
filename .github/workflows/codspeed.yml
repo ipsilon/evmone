@@ -108,20 +108,17 @@ jobs:
           tar -xzf /tmp/fixtures_benchmark.tar.gz $(printf "$FIXTURES/%s " ${{ matrix.fixtures }})
 
       # CodSpeed's Valgrind runs the ADX instructions, but its emulated CPUID does not report them.
-      # The CodSpeed action uses the Valgrind installed here.
+      # The wrapper sets the ADX bit (leaf 7, EBX) in the Valgrind which the action installs.
       # TODO: Remove when the action installs a release with CodSpeedHQ/valgrind-codspeed#87.
-      - name: Install Valgrind with ADX enabled
-        env:
-          VERSION: 3.26.0-0codspeed14
-          SHA256: 956b0d0d9cac8e02fb32eb72aebe3c31946dde68e6f4cd89c004cb05734035ac
+      - name: Enable ADX in Valgrind
         run: |
-          curl -L --fail --retry 3 -o /tmp/valgrind.deb \
-            https://github.com/CodSpeedHQ/valgrind-codspeed/releases/download/$VERSION/valgrind_${VERSION}_ubuntu-26.04_amd64.deb
-          echo "$SHA256  /tmp/valgrind.deb" | sha256sum -c
-          sudo apt-get -qy install /tmp/valgrind.deb
-          # Set the ADX bit in the constant for EBX of CPUID leaf 7.
-          sudo perl -0777 -pi -e 's/\x0d\xaa\x27\x00\x00/\x0d\xaa\x27\x08\x00/ or die' \
+          sudo tee /usr/local/bin/valgrind <<'EOF'
+          #!/bin/sh -e
+          sudo perl -0777 -pi -e 's/\x0d\xaa\x27\K[\x00\x08]\x00/\x08\x00/ or die' \
             /usr/libexec/valgrind/callgrind-amd64-linux
+          exec /usr/bin/valgrind "$@"
+          EOF
+          sudo chmod +x /usr/local/bin/valgrind
 
       - name: Benchmark
         uses: CodSpeedHQ/action@01e9a8a1ba73bc29137fe35fcee980e6c565fe16 # v5.8.3
