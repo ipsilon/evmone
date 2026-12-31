@@ -507,6 +507,18 @@ TEST_F(state_transition, code_deposit_gas_out_of_gas)
     expect.code_deposit_gas = 0;
 }
 
+TEST_F(state_transition, code_deposit_gas_out_of_gas_frontier)
+{
+    // The creation succeeds with empty code, and the deposit is not charged.
+    rev = Revision::FRONTIER;
+    block.base_fee = 0;
+    tx.type = Transaction::Type::legacy;
+    tx.data = ret(0, 5000);
+
+    expect.code_deposit_gas = 0;
+    expect.post[compute_create_address(Sender, tx.nonce)].code = bytes{};
+}
+
 TEST_F(state_transition, code_deposit_gas_invalid_prefix)
 {
     tx.data = mstore8(0, push(0xEF)) + ret(0, 1);
