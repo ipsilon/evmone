@@ -77,9 +77,6 @@ jobs:
         with:
           submodules: recursive
 
-      - name: Install GMP
-        run: sudo apt-get -q update && sudo apt-get -qy install libgmp-dev
-
       - name: Configure
         # The Release build type keeps the -O3 optimizations on, -g adds the debug information
         # needed by CodSpeed to attribute the measurements to the source code. CodSpeed recommends
