@@ -22,12 +22,8 @@ class state_transition : public ExportableFixture
 {
 protected:
     /// The default sender address of the test transaction.
-    /// Private key: 0x2b1263d2b.
+    /// Its secret key is SENDER_SECRET_KEY.
     static constexpr auto Sender = 0xe100713FC15400D1e94096a545879E7c6407001e_address;
-
-    /// The secret (private) key of the Sender address.
-    static constexpr auto SenderSecretKey =
-        0x00000000000000000000000000000000000000000000000000000002b1263d2b_bytes32;
 
     /// The default destination address of the test transaction.
     static constexpr auto To = 0xc0de_address;

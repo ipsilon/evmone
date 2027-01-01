@@ -159,6 +159,10 @@ json::json to_json(const state::Log& log);
 /// Exports a StateDiff to JSON.
 json::json to_json(const state::StateDiff& diff);
 
+/// The secret key of the transaction sender in the exported state tests.
+constexpr auto SENDER_SECRET_KEY =
+    0x00000000000000000000000000000000000000000000000000000002b1263d2b_bytes32;
+
 /// Export the state test to JSON format.
 json::json to_state_test(std::string_view test_name, const state::BlockInfo& block,
     state::Transaction& tx, const TestState& pre, Revision rev,
