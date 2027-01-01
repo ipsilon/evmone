@@ -55,6 +55,7 @@ target_sources(
     precompiles_secp256r1_test.cpp
     precompiles_sha256_test.cpp
     precompiles_expmod_test.cpp
+    sign_test.cpp
     state_authorization_test.cpp
     state_block_test.cpp
     state_bloom_filter_test.cpp

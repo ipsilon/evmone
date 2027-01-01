@@ -32,6 +32,8 @@ target_sources(
     rlp_encode.cpp
     run.hpp
     run.cpp
+    sign.hpp
+    sign.cpp
     statetest.hpp
     statetest_export.cpp
     statetest_loader.cpp
