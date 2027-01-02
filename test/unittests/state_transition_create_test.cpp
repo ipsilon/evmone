@@ -4,6 +4,7 @@
 
 #include "../utils/bytecode.hpp"
 #include "state_transition.hpp"
+#include <evmone/constants.hpp>
 
 using namespace evmone::literals;
 using namespace evmone::test;
@@ -453,4 +454,104 @@ TEST_F(state_transition, eip7954_create_tx_above_max_code_size)
     const auto create_address = compute_create_address(Sender, pre[Sender].nonce);
     expect.status = EVMC_FAILURE;
     expect.post[create_address].exists = false;
+}
+
+TEST_F(state_transition, code_deposit_gas_create_tx)
+{
+    tx.data = ret(0, 3);
+
+    expect.code_deposit_gas = 3 * 200;
+    expect.post[compute_create_address(Sender, tx.nonce)].code = bytes(3, 0);
+}
+
+TEST_F(state_transition, code_deposit_gas_no_creation)
+{
+    tx.to = To;
+    pre[To] = {.code = ret(0, 3)};
+
+    expect.code_deposit_gas = 0;
+    expect.post[To].exists = true;
+}
+
+TEST_F(state_transition, code_deposit_gas_nested)
+{
+    // The init code creates another contract before it deploys its own code.
+    const auto inner = ret(0, 5);
+    tx.data = mstore(0, push(inner)) + create().input(32 - inner.size(), inner.size()) + ret(0, 3);
+
+    const auto created = compute_create_address(Sender, tx.nonce);
+    expect.code_deposit_gas = (5 + 3) * 200;
+    expect.post[created].code = bytes(3, 0);
+    expect.post[compute_create_address(created, 1)].code = bytes(5, 0);
+}
+
+TEST_F(state_transition, code_deposit_gas_reverted)
+{
+    // The creation succeeds, but the creator reverts.
+    const auto initcode = ret(0, 3);
+    tx.to = To;
+    pre[To] = {.code = mstore(0, push(initcode)) +
+                       create().input(32 - initcode.size(), initcode.size()) + revert(0, 0)};
+
+    expect.status = EVMC_REVERT;
+    expect.code_deposit_gas = 3 * 200;
+    expect.post[To].exists = true;
+    expect.post[compute_create_address(To, pre[To].nonce)].exists = false;
+}
+
+TEST_F(state_transition, code_deposit_gas_out_of_gas)
+{
+    tx.data = ret(0, 5000);  // The deposit costs all the gas of the transaction.
+
+    expect.status = EVMC_FAILURE;
+    expect.code_deposit_gas = 0;
+}
+
+TEST_F(state_transition, code_deposit_gas_out_of_gas_frontier)
+{
+    // The creation succeeds with empty code, and the deposit is not charged.
+    rev = Revision::FRONTIER;
+    block.base_fee = 0;
+    tx.type = Transaction::Type::legacy;
+    tx.data = ret(0, 5000);
+
+    expect.code_deposit_gas = 0;
+    expect.post[compute_create_address(Sender, tx.nonce)].code = bytes{};
+}
+
+TEST_F(state_transition, code_deposit_gas_invalid_prefix)
+{
+    tx.data = mstore8(0, push(0xEF)) + ret(0, 1);
+
+    expect.status = EVMC_CONTRACT_VALIDATION_FAILURE;
+    expect.code_deposit_gas = 0;
+}
+
+TEST_F(state_transition, code_deposit_gas_amsterdam)
+{
+    rev = Revision::AMSTERDAM;
+    tx.data = ret(0, 33);
+
+    // Only the state-gas (EIP-8037).
+    expect.code_deposit_gas = 33 * COST_PER_STATE_BYTE;
+    expect.post[compute_create_address(Sender, tx.nonce)].code = bytes(33, 0);
+}
+
+TEST_F(state_transition, code_deposit_gas_amsterdam_reverted)
+{
+    // One creation stays, then the called contract makes another one and reverts it.
+    static constexpr auto REVERTER = 0x4e_address;
+    rev = Revision::AMSTERDAM;
+    const auto initcode = ret(0, 3);
+    const auto create_code =
+        mstore(0, push(initcode)) + create().input(32 - initcode.size(), initcode.size());
+    tx.to = To;
+    pre[To] = {.code = create_code + call(REVERTER).gas(OP_GAS)};
+    pre[REVERTER] = {.code = create_code + revert(0, 0)};
+
+    expect.code_deposit_gas = 3 * COST_PER_STATE_BYTE;
+    expect.post[To].exists = true;
+    expect.post[compute_create_address(To, pre[To].nonce)].code = bytes(3, 0);
+    expect.post[REVERTER].exists = true;
+    expect.post[compute_create_address(REVERTER, pre[REVERTER].nonce)].exists = false;
 }

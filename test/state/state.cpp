@@ -895,6 +895,7 @@ TransactionReceipt transition(const StateView& state_view, const BlockInfo& bloc
         .gas_used = gas_used,
         .block_gas_used = block_gas_used,
         .state_gas_used = state_gas_used,
+        .code_deposit_gas = host.code_deposit_gas(),
         .logs = host.take_logs(),
         .state_diff = state.build_diff(rev),
         .output = {result.output_data, result.output_size},

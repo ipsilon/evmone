@@ -129,6 +129,10 @@ void state_transition::TearDown()
         {
             EXPECT_EQ(receipt.state_gas_used, *expect.state_gas);
         }
+        if (expect.code_deposit_gas.has_value())
+        {
+            EXPECT_EQ(receipt.code_deposit_gas, *expect.code_deposit_gas);
+        }
 
         const auto& diff = receipt.state_diff;
         for (const auto& [addr, expected_acc] : expect.post)

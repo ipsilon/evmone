@@ -81,6 +81,9 @@ protected:
         /// The expected state-gas component of the receipt (EIP-8037).
         std::optional<int64_t> state_gas;
 
+        /// The expected gas charged for the code deposits.
+        std::optional<int64_t> code_deposit_gas;
+
         /// The expected post-execution state.
         std::unordered_map<Address, ExpectedAccount> post;
 

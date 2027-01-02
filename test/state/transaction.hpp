@@ -145,6 +145,12 @@ struct TransactionReceipt
     /// It is the state-gas part of #block_gas_used; the rest is the execution-gas part.
     int64_t state_gas_used = 0;
 
+    /// The gas spent on the code deposits of the contract creations in this transaction, before
+    /// the refund. It includes the creations reverted later. Since Amsterdam, it is only the
+    /// state-gas of the deposited code, without the reverted creations, whose state-gas is
+    /// returned (EIP-8037).
+    int64_t code_deposit_gas = 0;
+
     /// Amount of gas used by this and previous transactions in the block.
     int64_t cumulative_gas_used = 0;
     std::vector<Log> logs;
