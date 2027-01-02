@@ -6,6 +6,7 @@
 #include "statetest.hpp"
 #include "utils.hpp"
 #include <evmone/delegation.hpp>
+#include <evmone_precompiles/secp256k1.hpp>
 #include <nlohmann/json.hpp>
 #include <test/state/precompiles.hpp>
 
@@ -401,6 +402,15 @@ static void from_json_tx_common(const json::json& j, state::Transaction& o)
     }
 }
 
+/// Derives the address of the secret key a state test signs its transaction with.
+static Address secret_key_to_address(const json::json& j_secret_key)
+{
+    const auto secret_key = from_json<intx::uint256>(j_secret_key);
+    if (secret_key == 0 || secret_key >= crypto::secp256k1::Curve::ORDER)
+        throw std::invalid_argument("invalid secretKey: " + j_secret_key.get<std::string>());
+    return crypto::secp256k1::secret_key_to_address(secret_key);
+}
+
 template <>
 state::Transaction from_json<state::Transaction>(const json::json& j)
 {
@@ -456,6 +466,10 @@ state::Transaction from_json<state::Transaction>(const json::json& j)
 static void from_json(const json::json& j, TestMultiTransaction& o)
 {
     from_json_tx_common(j, o);
+
+    // Without `sender`, the sender is the owner of `secretKey`, as in go-ethereum.
+    if (const auto it = j.find("secretKey"); it != j.end() && !j.contains("sender"))
+        o.sender = secret_key_to_address(*it);
 
     for (const auto& j_data : j.at("data"))
         o.inputs.emplace_back(from_json<bytes>(j_data));

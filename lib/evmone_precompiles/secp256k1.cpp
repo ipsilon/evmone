@@ -44,6 +44,12 @@ Address to_address(const AffinePoint& pt) noexcept
     return to_address(serialized);
 }
 
+Address secret_key_to_address(const uint256& secret_key) noexcept
+{
+    assert(secret_key != 0 && secret_key < Curve::ORDER);
+    return to_address(to_affine(ecc::mul(G, secret_key)));
+}
+
 std::optional<AffinePoint> secp256k1_ecdsa_recover(std::span<const uint8_t, 32> hash,
     std::span<const uint8_t, 32> r_bytes, std::span<const uint8_t, 32> s_bytes, bool parity,
     RecoveryMode mode) noexcept
