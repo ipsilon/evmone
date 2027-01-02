@@ -86,7 +86,7 @@ uint64_t calc_excess_blob_gas(Revision rev, const BlobParams& blob_params,
         return 0;
 
     if (rev >= Revision::OSAKA &&
-        BLOB_BASE_COST * parent_base_fee > GAS_PER_BLOB * parent_blob_base_fee)
+        BLOB_BASE_COST * intx::uint256{parent_base_fee} > GAS_PER_BLOB * parent_blob_base_fee)
         return parent_excess_blob_gas +
                parent_blob_gas_used * (blob_params.max - blob_params.target) / blob_params.max;
 

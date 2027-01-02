@@ -48,3 +48,21 @@ TEST(state_block, blob_gas_price_prague)
     EXPECT_EQ(
         compute_blob_gas_price(blob_params, 400'000'000), 48980690787953896757236758600209812_u256);
 }
+
+TEST(state_block, excess_blob_gas_osaka)
+{
+    const auto blob_params = get_blob_params(Revision::OSAKA);
+    const auto excess = [&](uint64_t base_fee) {
+        return calc_excess_blob_gas(Revision::OSAKA, blob_params, 6 * GAS_PER_BLOB, 0, base_fee, 1);
+    };
+
+    EXPECT_EQ(excess(16), 0u);
+    EXPECT_EQ(excess(17), 2u * GAS_PER_BLOB);
+
+    // The execution cost of a blob reaches 2^64 at a base fee of 2^51 (EIP-7918).
+    constexpr auto boundary = uint64_t{1} << 51;
+    EXPECT_EQ(excess(boundary - 1), 2u * GAS_PER_BLOB);
+    EXPECT_EQ(excess(boundary), 2u * GAS_PER_BLOB);
+    EXPECT_EQ(excess(boundary + 1), 2u * GAS_PER_BLOB);
+    EXPECT_EQ(excess(uint64_t{1} << 63), 2u * GAS_PER_BLOB);
+}
