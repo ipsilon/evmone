@@ -186,6 +186,24 @@ struct StateTestOptions
     bool state_diff = false;
 };
 
+/// What executing one case of a state test produced.
+struct StateCaseResult
+{
+    /// The transaction, absent if the case's txbytes do not decode.
+    std::optional<state::Transaction> tx;
+
+    /// The transaction's receipt, or why it is invalid.
+    std::variant<state::TransactionReceipt, std::error_code> result;
+
+    Hash state_root;
+    Hash logs_hash;
+};
+
+/// Executes the @p expected case of the state @p test in @p rev, checking nothing.
+StateCaseResult execute_state_case(const StateTransitionTest& test, Revision rev,
+    const state::BlockInfo& block, const StateTransitionTest::Case::Expectation& expected, VM& vm,
+    VMContext& vm_ctx);
+
 /// Execute the state @p test using the @p vm, recording what does not match into @p report.
 void run_state_test(const StateTransitionTest& test, VM& vm, VMContext& vm_ctx,
     const StateTestOptions& options, TestReport& report);
