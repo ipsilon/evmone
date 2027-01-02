@@ -13,8 +13,7 @@ using namespace evmone::test;
 namespace
 {
 // Authorization tuples signed by AUTHORITY and Sender with the keys the fixture documents.
-// evmone has no ECDSA signer, so the signatures are literals: changing chain_id, addr or nonce
-// means re-signing keccak256(0x05 || rlp([chain_id, addr, nonce])).
+// After changing chain_id, addr or nonce, sign again with sign_authorization().
 
 constexpr Authorization AUTHORITY_DELEGATION{
     .addr = 0xde1e_address,

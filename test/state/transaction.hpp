@@ -91,6 +91,14 @@ struct Transaction
 /// Handles the legacy RLP list and the EIP-2718 typed envelope (type byte followed by an RLP list).
 [[nodiscard]] std::optional<Transaction> decode_transaction(bytes_view data) noexcept;
 
+/// Computes the hash the transaction @p tx is signed over.
+///
+/// The @p txbytes must be the complete serialization of @p tx, including the signature. The value
+/// of the signature does not matter, except that v selects the protected form of a legacy
+/// transaction, see Transaction::chain_id_protected().
+[[nodiscard]] Hash compute_transaction_signing_hash(
+    const Transaction& tx, bytes_view txbytes) noexcept;
+
 /// Recovers the sender (the signer) of the transaction @p tx decoded from @p txbytes,
 /// or std::nullopt if the signature is invalid.
 ///

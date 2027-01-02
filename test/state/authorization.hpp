@@ -30,6 +30,10 @@ struct Authorization
 
 using AuthorizationList = std::vector<Authorization>;
 
+/// Computes the hash the authorization tuple is signed over (EIP-7702):
+/// keccak256(0x05 || rlp([chain_id, address, nonce])).
+[[nodiscard]] Hash compute_authorization_signing_hash(const Authorization& auth) noexcept;
+
 /// Recovers the authority (the signer) of an authorization, std::nullopt if invalid (EIP-7702).
 [[nodiscard]] std::optional<Address> recover_authority(const Authorization& auth) noexcept;
 }  // namespace evmone::state

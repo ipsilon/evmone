@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "mpt_hash.hpp"
+#include "sign.hpp"
 #include "statetest.hpp"
 
 namespace evmone::test
@@ -68,10 +69,6 @@ json::json to_state_test(std::string_view test_name, const state::BlockInfo& blo
 {
     using state::Transaction;
 
-    // FIXME: Move to common place.
-    static constexpr auto SenderSecretKey =
-        0x00000000000000000000000000000000000000000000000000000002b1263d2b_bytes32;
-
     json::json j;
     auto& jt = j[test_name];
 
@@ -89,7 +86,7 @@ json::json to_state_test(std::string_view test_name, const state::BlockInfo& blo
     if (tx.to.has_value())
         jtx["to"] = hex0x(*tx.to);
     jtx["sender"] = hex0x(tx.sender);
-    jtx["secretKey"] = hex0x(SenderSecretKey);
+    jtx["secretKey"] = hex0x(SENDER_SECRET_KEY);
     jtx["chainId"] = hex0x(tx.chain_id);
     jtx["nonce"] = hex0x(tx.nonce);
     jtx["v"] = hex0x(tx.v);
