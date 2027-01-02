@@ -23,8 +23,7 @@ constexpr auto SIGNER = 0xa94f5374fce5edbc8e2a8697c15331677e6ebf0b_address;
 std::optional<Address> recover(const state::Transaction& tx)
 {
     const auto txbytes = rlp::encode(tx);
-    const auto decoded = state::decode_transaction(txbytes);
-    return decoded.has_value() ? state::recover_sender(*decoded, txbytes) : std::nullopt;
+    return state::recover_sender(state::decode_transaction(txbytes).value(), txbytes);
 }
 }  // namespace
 
