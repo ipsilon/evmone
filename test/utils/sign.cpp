@@ -50,7 +50,11 @@ void sign_transaction(state::Transaction& tx, const Bytes32& secret_key) noexcep
 
     uint64_t v_base = 0;
     if (tx.type == state::Transaction::Type::legacy)
-        v_base = tx.chain_id_protected() ? 35 + 2 * tx.chain_id : 27;  // (EIP-155)
+    {
+        const auto is_protected = tx.chain_id_protected();
+        assert(!is_protected || tx.chain_id <= (std::numeric_limits<uint64_t>::max() - 36) / 2);
+        v_base = is_protected ? 35 + 2 * tx.chain_id : 27;  // (EIP-155)
+    }
 
     tx.v = v_base + y_parity;
     tx.r = r;

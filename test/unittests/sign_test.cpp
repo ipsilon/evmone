@@ -65,8 +65,8 @@ TEST(sign, transaction_types)
 
 TEST(sign, transaction_legacy_protected)
 {
-    // Signing again keeps the form (EIP-155), also for the chain id 0.
-    for (const uint64_t chain_id : {0u, 1u, 1000u})
+    // Signing again keeps the form (EIP-155), from the chain id 0 to the largest one fitting v.
+    for (const uint64_t chain_id : {uint64_t{0}, uint64_t{1}, uint64_t{0x7fffffffffffffed}})
     {
         state::Transaction tx{.gas_limit = 21000, .chain_id = chain_id, .v = 35};
         for (tx.nonce = 0; tx.nonce < 8; ++tx.nonce)
