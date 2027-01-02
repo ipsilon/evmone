@@ -17,7 +17,8 @@ else()
         set(BLST_CC "${BLST_CC} ${CMAKE_C_FLAGS}")
     endif()
 
-    set(BLST_BUILD_SCRIPT ./build.sh CC='${BLST_CC}' AR='${CMAKE_AR}' RANLIB='${CMAKE_RANLIB}')
+    # Set up the build script, with ADX selected at run time instead of by the build machine's CPU.
+    set(BLST_BUILD_SCRIPT ./build.sh CC='${BLST_CC}' AR='${CMAKE_AR}' RANLIB='${CMAKE_RANLIB}' -D__BLST_PORTABLE__)
 endif()
 
 ExternalProject_Add(
