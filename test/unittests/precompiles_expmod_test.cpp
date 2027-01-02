@@ -596,6 +596,28 @@ TEST(expmod, incomplete_inputs)
     }
 }
 
+TEST(expmod, lengths_sum_above_32_bits)
+{
+    // The modulus is in the zero bytes past the input.
+    // The gas cost is finite only before EIP-7823.
+    const auto input = evmc::from_spaced_hex(
+        "00000000000000000000000000000000000000000000000000000000ffffffff "
+        "0000000000000000000000000000000000000000000000000000000000000002 "
+        "0000000000000000000000000000000000000000000000000000000000000001 0103")
+                           .value();
+    const auto [gas_cost, max_output_size] =
+        evmone::state::expmod_analyze(input, evmone::Revision::BYZANTIUM);
+    EXPECT_EQ(gas_cost, 57'646'178'282'703'899);
+    ASSERT_EQ(max_output_size, 1);
+
+    uint8_t output[1]{0xfe};
+    const auto [status, output_size] =
+        evmone::state::expmod_execute(input.data(), input.size(), output, std::size(output));
+    EXPECT_EQ(status, EVMC_SUCCESS);
+    EXPECT_EQ(output_size, 1);
+    EXPECT_EQ(output[0], 0);
+}
+
 TEST(expmod, huge_inputs_analysis)
 {
     // Tests expmod_analyze for inputs with huge moduli. These are near the gas limit boundary:

@@ -108,10 +108,7 @@ PrecompileAnalysis expmod_analyze(bytes_view input, Revision rev) noexcept
 
     const auto calc_adjusted_exp_len = [input, rev](size_t offset, uint32_t len) noexcept {
         const auto head_len = std::min(size_t{len}, size_t{32});
-        const auto head_explicit_bytes =
-            offset < input.size() ?
-                input.substr(offset, std::min(head_len, input.size() - offset)) :
-                bytes_view{};
+        const auto head_explicit_bytes = input.substr(offset, head_len);
 
         const auto top_byte_index = head_explicit_bytes.find_first_not_of(uint8_t{0});
         const auto exp_bit_width =
@@ -164,8 +161,8 @@ PrecompileAnalysis expmod_analyze(bytes_view input, Revision rev) noexcept
 
     static constexpr size_t INPUT_HEADER_REQUIRED_SIZE = 3 * sizeof(uint256);
     uint8_t input_header[INPUT_HEADER_REQUIRED_SIZE]{};
-    // NOLINTNEXTLINE(bugprone-suspicious-stringview-data-usage)
-    std::copy_n(input.data(), std::min(input.size(), INPUT_HEADER_REQUIRED_SIZE), input_header);
+    const auto header = input.substr(0, INPUT_HEADER_REQUIRED_SIZE);
+    std::ranges::copy(header, input_header);
 
     const auto base_len256 = be::unsafe::load<uint256>(&input_header[0]);
     const auto exp_len256 = be::unsafe::load<uint256>(&input_header[32]);
@@ -190,7 +187,8 @@ PrecompileAnalysis expmod_analyze(bytes_view input, Revision rev) noexcept
     const auto exp_len = static_cast<uint32_t>(exp_len256);
     const auto mod_len = static_cast<uint32_t>(mod_len256);
 
-    const auto adjusted_exp_len = calc_adjusted_exp_len(sizeof(input_header) + base_len, exp_len);
+    const auto base = input.substr(header.size(), base_len);
+    const auto adjusted_exp_len = calc_adjusted_exp_len(header.size() + base.size(), exp_len);
     const auto max_len = std::max(mod_len, base_len);
     const auto gas = umul(calc_mult_complexity(max_len), adjusted_exp_len) / final_divisor;
     const auto gas_clamped = std::clamp<uint128>(gas, min_gas, GasCostMax);
@@ -415,16 +413,16 @@ expmod_parse_input(
     const auto exp_len = intx::be::unsafe::load<uint32_t>(&input[LEN_SIZE + LEN32_OFF]);
     assert(intx::be::unsafe::load<uint32_t>(&input[2 * LEN_SIZE + LEN32_OFF]) == mod_len);
 
-    const size_t mod_off = base_len + exp_len;  // Cannot overflow if gas cost computed before.
-    const size_t payload_max_size = mod_off + mod_len;  // Input may contain extra bytes.
-    const std::span payload{
-        input + HEADER_SIZE, std::min(input_size - HEADER_SIZE, payload_max_size)};
-    const auto mod_explicit = payload.subspan(std::min(mod_off, payload.size()));
+    // The payload may be incomplete or contain extra bytes.
+    const bytes_view payload{input + HEADER_SIZE, input_size - HEADER_SIZE};
+    const auto base = payload.substr(0, base_len);
+    const auto exp = payload.substr(base.size(), exp_len);
+    const auto mod_explicit = payload.substr(base.size() + exp.size(), mod_len);
 
     // Handle the mod being zero early.
     // This serves two purposes:
     // - bigint libraries don't like such a modulus because division by 0 is not well-defined,
-    // - having non-zero modulus guarantees that base and exp aren't out-of-bounds.
+    // - having non-zero modulus guarantees that base and exp are complete.
     if (std::ranges::all_of(mod_explicit, [](uint8_t b) { return b == 0; })) [[unlikely]]
     {
         // The modulus is zero, so the result is zero.
@@ -442,9 +440,7 @@ expmod_parse_input(
         std::fill(output_p, output + output_size, 0);
     }
 
-    const auto base = payload.subspan(0, base_len);
-    const auto exp = payload.subspan(base_len, exp_len);
-    const auto mod = mod_requires_padding ? std::span{output, mod_len} : mod_explicit;
+    const auto mod = mod_requires_padding ? bytes_view{output, mod_len} : mod_explicit;
 
     return {base, exp, mod};
 }
