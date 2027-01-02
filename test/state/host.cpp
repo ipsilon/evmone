@@ -95,7 +95,7 @@ namespace
     // - what if an account without cold storage gain one?
     if (acc.nonce != 0)
         return true;
-    if (acc.code_hash != Account::EMPTY_CODE_HASH)
+    if (acc.code_hash != EMPTY_CODE_HASH)
         return true;
     if (acc.has_initial_storage)
         return true;

@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 #pragma once
 
-#include "hash_utils.hpp"
+#include "state_view.hpp"
 #include <evmc/evmc.hpp>
 #include <intx/intx.hpp>
 #include <unordered_map>
@@ -31,10 +31,6 @@ struct StorageValue
 /// The state account.
 struct Account
 {
-    /// The keccak256 hash of the empty input. Used to identify empty account's code.
-    static constexpr auto EMPTY_CODE_HASH =
-        0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470_hash;
-
     /// The account nonce.
     uint64_t nonce = 0;
 
