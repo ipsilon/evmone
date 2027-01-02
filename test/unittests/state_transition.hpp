@@ -7,6 +7,7 @@
 #include <evmone/evmone.hpp>
 #include <test/state/errors.hpp>
 #include <test/state/host.hpp>
+#include <test/utils/sign.hpp>
 #include <test/utils/test_state.hpp>
 
 namespace evmone::test
@@ -22,8 +23,7 @@ class state_transition : public ExportableFixture
 {
 protected:
     /// The default sender address of the test transaction.
-    /// Its secret key is SENDER_SECRET_KEY.
-    static constexpr auto Sender = 0xe100713FC15400D1e94096a545879E7c6407001e_address;
+    static constexpr auto Sender = SENDER;
 
     /// The default destination address of the test transaction.
     static constexpr auto To = 0xc0de_address;

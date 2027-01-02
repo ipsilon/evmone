@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 #include "mpt_hash.hpp"
+#include "sign.hpp"
 #include "statetest.hpp"
 
 namespace evmone::test

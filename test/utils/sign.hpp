@@ -7,6 +7,13 @@
 
 namespace evmone::test
 {
+/// The default sender of the test transactions, also in the exported state tests.
+constexpr auto SENDER = 0xe100713FC15400D1e94096a545879E7c6407001e_address;
+
+/// The secret key of the SENDER.
+constexpr auto SENDER_SECRET_KEY =
+    0x00000000000000000000000000000000000000000000000000000002b1263d2b_bytes32;
+
 /// Signs the transaction: sets its v, r and s.
 ///
 /// A legacy transaction is signed in the protected form if its v already has it,
