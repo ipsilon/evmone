@@ -196,14 +196,21 @@ AdvancedCodeAnalysis analyze(Revision rev, bytes_view code) noexcept
             break;
         }
 
-        case OP_GAS:
         case OP_CALL:
         case OP_CALLCODE:
         case OP_DELEGATECALL:
-        case OP_STATICCALL:
         case OP_CREATE:
         case OP_CREATE2:
         case OP_SSTORE:
+            // The instruction may refill state gas to gas_left (EIP-8037), so the base gas of
+            // the instructions after it cannot be charged up front.
+            // It ends the current block and, like JUMPI, holds the metadata for the next one.
+            analysis.instrs[block.begin_block_index].arg.block = block.close();
+            block = BlockAnalysis{analysis.instrs.size() - 1};
+            break;
+
+        case OP_GAS:
+        case OP_STATICCALL:
             instr.arg.number = block.gas_cost;
             break;
 

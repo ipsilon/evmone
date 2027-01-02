@@ -13,6 +13,8 @@ Let's start by defining some basic and universal instructions' parameters.
    _additional_ cost depending on their operand values and/or the environment
    — these have to be handled individually during the instruction execution.
    The _final_ cost is never lower than the _base_ cost.
+   From Amsterdam, some instructions may also increase _gas left_
+   (see [Gas left increase](#gas-left-increase)).
 
 2. Stack height requirement.
 
@@ -55,7 +57,9 @@ In EVM there are simple rules to identify basic instruction block boundaries:
     - `STOP`,
     - `RETURN`,
     - `REVERT`,
-    - `SELFDESTRUCT`.
+    - `SELFDESTRUCT`,
+    - `SSTORE`, `CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`, `CREATE2`
+      (see [Gas left increase](#gas-left-increase)).
 
 A basic instruction block is the shortest sequence of instructions such that
 a basic block starts before the first instruction and ends after the last.
@@ -149,7 +153,19 @@ or terminate with a different exception type.
 In EVMJIT additional instructions that begin a basic block are `GAS`and any of the _call_
 instructions. This is because these instructions need to know the precise _gas left_ counter value.
 However, in evmone this problem has been solved without additional blocks splitting
-by attaching the correction value to the mentioned instructions.
+by attaching the correction value to `GAS` and `STATICCALL`.
+The other call instructions end their basic block
+(see [Gas left increase](#gas-left-increase)), so they need no correction.
+
+### Gas left increase
+
+Charging the base gas of a whole basic block up front assumes that _gas left_ never increases
+inside the block. From Amsterdam, `SSTORE`, `CALL`, `CALLCODE`, `DELEGATECALL`, `CREATE`
+and `CREATE2` may refill state gas to _gas left_ (EIP-8037). These instructions end their basic
+block, so the base gas of the following instructions is charged after the refill.
+They end it in every revision: before Amsterdam this does not change gas or success,
+only the exception type of some failures.
+`STATICCALL` cannot refill state gas and does not end its block.
 
 ### Undefined instructions
 

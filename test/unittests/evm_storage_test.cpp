@@ -289,3 +289,18 @@ TEST_P(evm, sstore_below_stipend)
     execute(2307, code);
     EXPECT_EQ(result.status_code, EVMC_SUCCESS);
 }
+
+TEST_P(evm, sstore_refill_pays_for_the_rest_of_the_block)
+{
+    // The second SSTORE clears the slot set by the first one and refills its state gas
+    // to gas_left (EIP-8037). The instructions after it in the same basic block are paid from
+    // the refill, so they must not be charged before it.
+    rev = Revision::AMSTERDAM;
+    const auto code = sstore(0, 1) + sstore(0, 0) + 5000 * (push0() + OP_POP);
+
+    // The first SSTORE spills 97920 to gas_left and leaves 9974 of the 120000.
+    // The 20000 of base gas after the second SSTORE is paid only after its refill.
+    execute(120000, code);
+    EXPECT_GAS_USED(EVMC_SUCCESS, 32212);
+    EXPECT_EQ(host.accounts[msg.recipient].storage[{}].current, evmc::bytes32{});
+}

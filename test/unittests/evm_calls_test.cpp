@@ -5,6 +5,7 @@
 /// This file contains EVM unit tests that perform any kind of calls.
 
 #include "evm_fixture.hpp"
+#include <evmone/constants.hpp>
 #include <evmone/create_address.hpp>
 #include <evmone/vm_context.hpp>
 #include <test/state/hash_utils.hpp>
@@ -956,4 +957,42 @@ TEST_P(evm, vm_context_nested_call)
     EXPECT_STATUS(EVMC_SUCCESS);
     EXPECT_OUTPUT_INT(2);
     EXPECT_EQ(reentrant_host.result.status_code, EVMC_SUCCESS);
+}
+
+TEST_P(evm, call_refill_pays_for_the_rest_of_the_block)
+{
+    // The child clears the slot set by the caller and returns the state gas it refilled.
+    // The caller moves it to gas_left, up to the state gas it spilled (EIP-8037).
+    rev = Revision::AMSTERDAM;
+    host.call_result.state_gas.left = evmone::STORAGE_SET_STATE_GAS;
+    for (const auto op : {OP_CALL, OP_CALLCODE, OP_DELEGATECALL})
+    {
+        host.accounts[msg.recipient].storage.clear();
+        const auto args = (op == OP_DELEGATECALL ? 4 : 5) * push(0) + OP_ADDRESS + push(0);
+        const auto code = sstore(0, 1) + args + op + 5000 * (push0() + OP_POP);
+
+        // The SSTORE spills 97920 to gas_left and leaves 9974 of the 120000.
+        // The 20000 of base gas after the call is paid only after the refill.
+        execute(120000, code);
+        EXPECT_GAS_USED(EVMC_SUCCESS, op == OP_DELEGATECALL ? 32223 : 32226);
+    }
+}
+
+TEST_P(evm, create_refill_pays_for_the_rest_of_the_block)
+{
+    // The init code calls back the caller, which clears the two slots it set.
+    // The creation returns this refill, which exceeds its new-account charge (EIP-8037).
+    rev = Revision::AMSTERDAM;
+    host.call_result.state_gas.left = 2 * evmone::STORAGE_SET_STATE_GAS;
+    for (const auto op : {OP_CREATE, OP_CREATE2})
+    {
+        host.accounts[msg.recipient].storage.clear();
+        const auto args = (op == OP_CREATE2 ? 4 : 3) * push(0);
+        const auto code = sstore(0, 1) + sstore(1, 1) + args + op +
+                          1800 * (bytecode{OP_ADDRESS} + OP_BALANCE + OP_POP);
+
+        // The 187200 of base gas after the creation is paid only after the refill.
+        execute(417000, code);
+        EXPECT_GAS_USED(EVMC_SUCCESS, 408340);
+    }
 }

@@ -95,21 +95,6 @@ const Instruction* op(const Instruction* /*instr*/, AdvancedExecutionState& stat
     return state.exit(result.status);
 }
 
-const Instruction* op_sstore(const Instruction* instr, AdvancedExecutionState& state) noexcept
-{
-    const auto gas_left_correction = state.current_block_cost - instr->arg.number;
-    state.gas_left += gas_left_correction;
-
-    const auto status = instr::impl<OP_SSTORE>(state);
-    if (status != EVMC_SUCCESS)
-        return state.exit(status);
-
-    if ((state.gas_left -= gas_left_correction) < 0)
-        return state.exit(EVMC_OUT_OF_GAS);
-
-    return ++instr;
-}
-
 const Instruction* opx_beginblock(const Instruction* instr, AdvancedExecutionState& state) noexcept
 {
     auto& block = instr->arg.block;
@@ -124,6 +109,21 @@ const Instruction* opx_beginblock(const Instruction* instr, AdvancedExecutionSta
 
     state.current_block_cost = block.gas_cost;
     return ++instr;
+}
+
+/// Executes an instruction that may refill state gas to gas_left (EIP-8037),
+/// then begins the next basic block.
+template <Opcode Op>
+const Instruction* op_refilling(const Instruction* instr, AdvancedExecutionState& state) noexcept
+{
+    // The instruction ends its block, so no base gas was charged in advance: it needs no
+    // gas_left correction. Like JUMPI, it holds the metadata of the next block, whose base gas
+    // is charged after the refill.
+    const auto status = instr::impl<Op>(state);
+    if (status != EVMC_SUCCESS)
+        return state.exit(status);
+
+    return opx_beginblock(instr, state);
 }
 
 const Instruction* op_jump(const Instruction*, AdvancedExecutionState& state) noexcept
@@ -179,29 +179,12 @@ const Instruction* op_push_full(const Instruction* instr, AdvancedExecutionState
     return ++instr;
 }
 
-template <Opcode Op>
-const Instruction* op_call(const Instruction* instr, AdvancedExecutionState& state) noexcept
+const Instruction* op_staticcall(const Instruction* instr, AdvancedExecutionState& state) noexcept
 {
     const auto gas_left_correction = state.current_block_cost - instr->arg.number;
     state.gas_left += gas_left_correction;
 
-    const auto status = instr::impl<Op>(state);
-    if (status != EVMC_SUCCESS)
-        return state.exit(status);
-
-    if ((state.gas_left -= gas_left_correction) < 0)
-        return state.exit(EVMC_OUT_OF_GAS);
-
-    return ++instr;
-}
-
-template <Opcode Op>
-const Instruction* op_create(const Instruction* instr, AdvancedExecutionState& state) noexcept
-{
-    const auto gas_left_correction = state.current_block_cost - instr->arg.number;
-    state.gas_left += gas_left_correction;
-
-    const auto status = instr::impl<Op>(state);
+    const auto status = instr::impl<OP_STATICCALL>(state);
     if (status != EVMC_SUCCESS)
         return state.exit(status);
 
@@ -226,7 +209,7 @@ constexpr std::array<instruction_exec_fn, 256> instruction_implementations = [] 
 #undef ON_OPCODE
 
     // Overwrite with Advanced-specific implementations.
-    table[OP_SSTORE] = op_sstore;
+    table[OP_SSTORE] = op_refilling<OP_SSTORE>;
     table[OP_JUMP] = op_jump;
     table[OP_JUMPI] = op_jumpi;
     table[OP_PC] = op_pc;
@@ -238,12 +221,12 @@ constexpr std::array<instruction_exec_fn, 256> instruction_implementations = [] 
     for (auto op = size_t{OP_PUSH9}; op <= OP_PUSH32; ++op)
         table[op] = op_push_full;
 
-    table[OP_CREATE] = op_create<OP_CREATE>;
-    table[OP_CALL] = op_call<OP_CALL>;
-    table[OP_CALLCODE] = op_call<OP_CALLCODE>;
-    table[OP_DELEGATECALL] = op_call<OP_DELEGATECALL>;
-    table[OP_CREATE2] = op_create<OP_CREATE2>;
-    table[OP_STATICCALL] = op_call<OP_STATICCALL>;
+    table[OP_CREATE] = op_refilling<OP_CREATE>;
+    table[OP_CALL] = op_refilling<OP_CALL>;
+    table[OP_CALLCODE] = op_refilling<OP_CALLCODE>;
+    table[OP_DELEGATECALL] = op_refilling<OP_DELEGATECALL>;
+    table[OP_CREATE2] = op_refilling<OP_CREATE2>;
+    table[OP_STATICCALL] = op_staticcall;
 
     table[OP_DUPN] = op_undefined;
     table[OP_SWAPN] = op_undefined;
